@@ -6,7 +6,7 @@ One Vite + React 19 + TypeScript app with three roles that share all client code
 2. **Phone UI inside the Even Hub plugin**: the same app, mobile-first (touch targets of at least 44 px). Covers pairing, connection status and controls.
 3. **Glasses renderer** (`src/glasses/`): runs in the phone WebView and draws the G2 display through the Even Hub SDK.
 
-The glasses show one thing at a time. The default home page has the workshop countdown, the current section's time left or overtime, and a short teaching cue. When the server picks a new focus alert, the glasses switch to one alert ("ISSUE: Audio issue · 4 people"). The teacher acknowledges, saves or dismisses it with a scroll and a tap.
+The glasses show one thing at a time. The default home page has the workshop countdown, the current section's time left or overtime, and a short teaching cue. When the server picks a new focus alert, the glasses switch to one alert ("Audio issue · 4 people"). The teacher acknowledges, saves or dismisses it with a scroll and a tap.
 
 ## Development
 
@@ -24,7 +24,7 @@ The server's CORS default is `*` and auth uses bearer tokens (no cookies), so th
 ### Launch URL parameters (automation / sideload)
 
 - `?server=<url>` pre-fills the server URL, but only if this device is not paired yet.
-- `?server=<url>&pair=<PLUGIN-CODE>` redeems a **plugin** pairing code automatically (`POST /api/pair`, label "Even plugin"), saves the token and opens the live view. If a token is already stored for that server, `pair` is ignored.
+- `?server=<url>&pair=<PLUGIN-CODE>` redeems a **plugin** pairing code automatically (`POST /api/pair`, label "Even plugin"), saves the token and opens the live view. If a still-valid token is already stored for that server (checked with `GET /api/me`), `pair` is ignored; if the stored token is rejected (revoked / database reset) the code is redeemed. Pairing resolves before the live connection starts.
 
 Both parameters are removed from the address bar with `history.replaceState`.
 
@@ -38,7 +38,7 @@ The preview reports `renderMode: 'preview'` and never claims `sdk`. Only a plugi
 
 | Concern | Implementation |
 | --- | --- |
-| Bridge detection | `waitForEvenAppBridge()` raced against a 2.5 s timeout (`detectBridge`). Bridge found → SDK mode; otherwise preview mode. |
+| Bridge detection | **Verified:** in a plain browser `waitForEvenAppBridge()` resolves immediately (and `getDeviceInfo()` returns `null`), so it cannot detect the Even app on its own. `detectBridge` first waits (≤2.5 s) for the `flutter_inappwebview` host transport that the Even app and the official simulator inject (confirmed present in simulator 0.9.5), then takes the SDK bridge. Otherwise → labelled preview mode. |
 | First page | `createStartUpPageContainer` is called once. If it fails, the renderer tries `rebuildPageContainer` (a page may already exist after a WebView reload). Otherwise the failure is reported as `invalid`, `oversize` or `outOfMemory`. |
 | Layout change (`layoutKey` differs: other page or menu items) | `rebuildPageContainer` |
 | Text change (timer ticks every 1 s, counts) | `textContainerUpgrade` only for containers whose text changed. Never a rebuild. |
