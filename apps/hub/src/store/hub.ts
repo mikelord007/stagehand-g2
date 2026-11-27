@@ -159,6 +159,9 @@ export class Hub {
         onAuthFailed: (message) => this.store.set({ authProblem: message }),
       },
     });
+    // Re-send the latest glasses report on every new connection: renders that
+    // happened before pairing/connecting would otherwise never reach the server.
+    if (cfg.role === 'plugin' && this.state.glasses) this.live.sendClientStatus(this.state.glasses);
     this.live.start();
     void this.refresh();
     if (typeof document !== 'undefined') {

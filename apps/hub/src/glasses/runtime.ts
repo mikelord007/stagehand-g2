@@ -7,16 +7,33 @@ import { interpretEvent } from './input';
 import { SdkRenderer, type BridgeLike } from './sdkRenderer';
 
 /**
- * `waitForEvenAppBridge()` never resolves in a normal browser, so race it
- * against a timeout: bridge ⇒ SDK mode (Even app / simulator), else preview.
+ * Verified behaviour (TEST_RESULTS.md): in a plain browser the SDK's
+ * `waitForEvenAppBridge()` resolves immediately with a bridge whose calls go
+ * nowhere, so it cannot be used for detection on its own. The Even app and the
+ * official simulator both inject the `flutter_inappwebview` host transport the
+ * SDK talks through, so we require that transport (waiting briefly for it to
+ * appear) before treating the bridge as real; otherwise → labelled preview.
  */
-export async function detectBridge(timeoutMs = 2500, wait: () => Promise<BridgeLike> = waitForEvenAppBridge): Promise<BridgeLike | null> {
+export function hasHostTransport(): boolean {
+  return typeof (globalThis as { flutter_inappwebview?: unknown }).flutter_inappwebview === 'object';
+}
+
+export async function detectBridge(
+  timeoutMs = 2500,
+  wait: () => Promise<BridgeLike> = waitForEvenAppBridge,
+  hostPresent: () => boolean = hasHostTransport,
+): Promise<BridgeLike | null> {
+  const deadline = Date.now() + timeoutMs;
+  while (!hostPresent()) {
+    if (Date.now() >= deadline) return null;
+    await new Promise((r) => setTimeout(r, 50));
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       wait().catch(() => null),
       new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), timeoutMs);
+        timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()));
       }),
     ]);
   } finally {

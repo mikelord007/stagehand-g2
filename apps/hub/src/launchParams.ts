@@ -1,4 +1,4 @@
-import { describeError } from './api/client';
+import { ApiRequestError, describeError } from './api/client';
 import { normalizeServerUrl } from './config';
 import type { Hub } from './store/hub';
 
@@ -6,7 +6,9 @@ import type { Hub } from './store/hub';
  * Launch URL parameters (used for automated simulator runs and QR sideloads):
  *   ?server=<url>                 prefill the server URL (when not yet paired)
  *   ?server=<url>&pair=<CODE>     redeem a plugin pairing code automatically
- * A token already stored for that same server wins: `pair` is then ignored.
+ * A still-valid token already stored for that same server wins (`pair` is then
+ * ignored, e.g. when a cached QR link is relaunched). If the stored token is
+ * rejected (revoked, or the server's database was reset) the code is redeemed.
  * Params are stripped from the address bar afterwards (the code is single use).
  */
 export async function applyLaunchParams(
@@ -25,7 +27,16 @@ export async function applyLaunchParams(
     hub.notify('error', `Ignoring invalid server address in the link: ${rawServer ?? ''}`);
     return 'failed';
   }
-  if (cfg.token && cfg.serverUrl === server) return 'ignored';
+  if (cfg.token && cfg.serverUrl === server) {
+    if (!code) return 'ignored';
+    try {
+      const me = await hub.apiFor(server, cfg.token).me();
+      if (me) return 'ignored';
+    } catch (e) {
+      // Only an explicit auth rejection means the stored token is dead; network errors keep it.
+      if (!(e instanceof ApiRequestError && e.isAuth)) return 'ignored';
+    }
+  }
   if (!code) {
     if (!cfg.token) hub.updateConfig({ serverUrl: server });
     return cfg.token ? 'ignored' : 'prefilled';

@@ -368,14 +368,26 @@ describe('launch params', () => {
     hub.stop();
   });
 
-  it('ignores pair when a token is already stored for that server; server alone prefills', async () => {
-    const env = makeHub();
+  it('ignores pair when a still-valid token is stored for that server; server alone prefills', async () => {
+    const env = makeHub({ routes: { 'GET /api/me': () => ({ body: { kind: 'plugin', ownerId: 'o', workshopId: 'w1', clientId: 'c' } }) } });
     const r1 = await applyLaunchParams(env.hub, { search: '?server=http://stagehand.test&pair=ABCD-EFGH', href: 'http://x/' }, null);
     expect(r1).toBe('ignored');
-    expect(env.fetchMock.calls).toHaveLength(0);
+    expect(env.fetchMock.calls.map((c) => c.url)).toEqual(['http://stagehand.test/api/me']);
     const env2 = makeHub({ config: { serverUrl: '', token: null, role: null, workshopId: null, onboarded: false } });
     const r2 = await applyLaunchParams(env2.hub, { search: '?server=10.0.0.2:8787', href: 'http://x/' }, null);
     expect(r2).toBe('prefilled');
     expect(env2.hub.state.config.serverUrl).toBe('http://10.0.0.2:8787');
+  });
+  it('redeems pair when the stored token for that server was rejected (e.g. database reset)', async () => {
+    const env = makeHub({
+      routes: {
+        'GET /api/me': () => ({ status: 401, body: { error: 'unauthorized', message: 'nope' } }),
+        'POST /api/pair': () => ({ body: { token: 'plugin_tok_new_0000', clientId: 'cl2', kind: 'plugin', workshopId: 'w2', workshopTitle: 'Fresh', expiresAt: T0 + 1e9 } }),
+      },
+    });
+    const r = await applyLaunchParams(env.hub, { search: '?server=http://stagehand.test&pair=ABCD-EFGH', href: 'http://x/' }, null);
+    expect(r).toBe('paired');
+    expect(env.hub.state.config.token).toBe('plugin_tok_new_0000');
+    env.hub.stop();
   });
 });

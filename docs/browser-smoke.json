@@ -1,0 +1,33 @@
+{
+  "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "steps": [
+    {
+      "step": "server ready",
+      "workshop": "wks_b17ddf3b874751b919f94b03"
+    },
+    {
+      "step": "extension service worker started",
+      "url": "chrome-extension://kmloijjmpojdpcdpnapoflikcijdkbjc/background.js"
+    },
+    {
+      "step": "popup rendered",
+      "title": "Stagehand capture"
+    },
+    {
+      "step": "dashboard served",
+      "title": "Stagehand"
+    },
+    {
+      "step": "phone viewport rendered"
+    },
+    {
+      "step": "live view rendered",
+      "name": "dashboard-live"
+    },
+    {
+      "step": "live view rendered",
+      "name": "phone-live"
+    }
+  ],
+  "ok": true
+}

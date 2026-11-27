@@ -211,10 +211,18 @@ async function main() {
 }
 
 main()
-  .catch((e) => {
+  .catch(async (e) => {
     results.ok = false;
     results.error = String(e?.stack ?? e);
     console.error(e);
+    try {
+      results.simulatorConsole = (await consoleLogs()).entries?.slice(-40);
+      const wv = await fetch(`${AUTO}/api/screenshot/webview`);
+      writeFileSync(join(SHOTS, 'failure-webview.png'), Buffer.from(await wv.arrayBuffer()));
+      await shot('failure-glasses');
+    } catch {
+      /* simulator not reachable */
+    }
   })
   .finally(async () => {
     results.finishedAt = new Date().toISOString();

@@ -372,7 +372,14 @@ describe('preview mode', () => {
 
   it('detectBridge times out to null when no bridge exists', async () => {
     vi.useRealTimers();
-    const r = await detectBridge(20, () => new Promise(() => undefined));
+    const r = await detectBridge(20, () => new Promise(() => undefined), () => true);
     expect(r).toBeNull();
+  });
+
+  it('detectBridge ignores the SDK bridge when no host transport is injected (plain browser)', async () => {
+    vi.useRealTimers();
+    const fake = {} as never;
+    expect(await detectBridge(60, () => Promise.resolve(fake), () => false)).toBeNull();
+    expect(await detectBridge(60, () => Promise.resolve(fake), () => true)).toBe(fake);
   });
 });

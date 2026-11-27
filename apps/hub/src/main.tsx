@@ -8,8 +8,9 @@ import { Hub } from './store/hub';
 import './styles.css';
 
 const hub = new Hub();
-hub.start();
-void applyLaunchParams(hub);
+// Resolve launch params (auto-pairing) BEFORE connecting, so a stale stored
+// token never races the freshly redeemed one.
+void applyLaunchParams(hub).finally(() => hub.start());
 
 /**
  * Detect the Even app bridge once. With a bridge this WebView drives the real
