@@ -1,7 +1,9 @@
 /** Text normalisation and lightweight similarity used by dedupe and fallback grouping. */
 
+const INVISIBLE = new RegExp('[' + String.fromCharCode(0x200b, 0x2d, 0x200d, 0xfeff) + ']', 'g');
+
 export function normalizeWhitespace(s: string): string {
-  return s.replace(/[​-‍﻿]/g, '').replace(/\s+/g, ' ').trim();
+  return s.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
 }
 
 /** Lowercased, punctuation-light form used for matching (keeps error codes intact). */

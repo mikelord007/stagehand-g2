@@ -24,7 +24,7 @@ export interface Ctx {
   pluginToken: string;
   ingest(lines: { author: string; text: string; key?: string; authorId?: string | null }[]): Promise<{ accepted: number; duplicates: number }>;
   snapshot(): Promise<Snapshot>;
-  action(body: Record<string, unknown>, token?: string): Promise<{ status: number; json: any }>;
+  action(body: Record<string, unknown>, token?: string): Promise<{ status: number; json: any }>; // eslint-disable-line @typescript-eslint/no-explicit-any
   close(): Promise<void>;
 }
 

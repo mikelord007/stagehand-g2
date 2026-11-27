@@ -28,6 +28,7 @@ export class LiveHub {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeat: ReturnType<typeof setInterval>;
   private unsubscribe: () => void;
+  private closed = false;
 
   constructor(private readonly core: Core) {
     this.unsubscribe = core.onChange((_sid, wid) => this.markDirty(wid));
@@ -36,6 +37,7 @@ export class LiveHub {
   }
 
   close(): void {
+    this.closed = true;
     clearInterval(this.heartbeat);
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.unsubscribe();
@@ -48,6 +50,7 @@ export class LiveHub {
   }
 
   private markDirty(workshopId: string): void {
+    if (this.closed) return;
     this.dirty.add(workshopId);
     if (!this.flushTimer) {
       this.flushTimer = setTimeout(() => {
@@ -177,6 +180,7 @@ export class LiveHub {
 
     ws.on('close', () => {
       clearTimeout(helloTimer);
+      if (this.closed) return;
       if (sub) {
         this.subs.delete(sub);
         if (sub.principal.kind === 'plugin' && sub.principal.clientId) {
