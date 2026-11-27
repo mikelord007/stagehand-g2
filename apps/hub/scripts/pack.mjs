@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-/* global process, console */
+/* global process, console, URL */
 /**
  * Build the Even Hub plugin package (.ehpk).
  *
  *   STAGEHAND_PLUGIN_SERVER_URL=https://stagehand.example.com npm run package -w apps/hub
  *
- * 1. vite build → dist-plugin/ with VITE_DEFAULT_SERVER_URL baked in (relative asset paths).
+ * 1. vite build → build/plugin/ with VITE_DEFAULT_SERVER_URL baked in (relative asset paths).
  * 2. write a manifest whose network whitelist is exactly that server's origin.
- * 3. run the official CLI: evenhub pack <manifest> dist-plugin -o artifacts/stagehand-<version>.ehpk --sdk-ver 0.0.16
+ * 3. run the official CLI: evenhub pack <manifest> build/plugin -o artifacts/stagehand-<version>.ehpk --sdk-ver 0.0.16
  *
  * Never logs in, creates, uploads or publishes anything.
  */
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, '..');
 const repoRoot = resolve(appDir, '../..');
-const outDir = join(appDir, 'dist-plugin');
+const outDir = join(appDir, 'build', 'plugin');
 const manifestDir = join(appDir, '.plugin');
 const artifactsDir = join(repoRoot, 'artifacts');
 const SDK_VERSION = '0.0.16';
@@ -68,8 +68,8 @@ if (forbidden.length) fail('manifest must not request microphone/camera/location
 
 // --- 1. build
 rmSync(outDir, { recursive: true, force: true });
-run('npx', ['vite', 'build', '--outDir', 'dist-plugin', '--emptyOutDir', '--base', './'], { VITE_DEFAULT_SERVER_URL: serverUrl });
-if (!existsSync(join(outDir, 'index.html'))) fail('vite build did not produce dist-plugin/index.html');
+run('npx', ['vite', 'build', '--outDir', outDir, '--emptyOutDir', '--base', './'], { VITE_DEFAULT_SERVER_URL: serverUrl });
+if (!existsSync(join(outDir, 'index.html'))) fail('vite build did not produce build/plugin/index.html');
 
 // --- 2. manifest with the network whitelist set to the server origin
 const manifest = {
@@ -86,7 +86,7 @@ const manifest = {
 mkdirSync(manifestDir, { recursive: true });
 const manifestPath = join(manifestDir, 'app.json');
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-// Also keep a copy next to the build for reference (dist-plugin/app.json).
+// Also keep a copy next to the build for reference (build/plugin/app.json).
 writeFileSync(join(outDir, 'app.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`[pack] manifest → ${manifestPath} (whitelist: ${origin})`);
 
