@@ -1,0 +1,24 @@
+{
+  "name": "@stagehand/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Stagehand chat-capture extension (Chromium MV3) for Google Meet and the Zoom Web App",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build.mjs",
+    "package": "node scripts/build.mjs && node scripts/package.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@stagehand/shared": "0.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.8",
+    "@types/jsdom": "^30.0.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "jsdom": "^31.0.1"
+  }
+}
