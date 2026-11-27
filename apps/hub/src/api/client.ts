@@ -215,7 +215,10 @@ function enc(s: string): string {
 
 export function describeError(e: unknown): string {
   if (e instanceof ApiRequestError) {
-    if (e.status === 401) return 'This device is no longer authorised. Sign in or pair again.';
+    // Token problems get a generic re-pair hint; login/pair code errors keep the server's message.
+    if (e.status === 401 && /^(unauthori[sz]ed|invalid_token|token_\w+|revoked|http_401)$/.test(e.code)) {
+      return 'This device is no longer authorised. Sign in or pair again.';
+    }
     if (e.status === 403) return 'This device is not allowed to do that.';
     if (e.status === 429) return 'Too many attempts. Wait a minute and try again.';
     return e.message;

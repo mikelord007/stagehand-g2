@@ -120,6 +120,7 @@ export function ConnectStep({ onDone }: { onDone: () => void }) {
   });
   return (
     <form
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         setHealth(null);
