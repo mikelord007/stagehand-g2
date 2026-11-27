@@ -116,7 +116,7 @@ async function main() {
   run('npm', ['run', 'dev', '-w', 'apps/hub', '--', '--port', String(HUB_PORT), '--strictPort'], { onOut: (s) => process.env.DEBUG && process.stdout.write('[hub] ' + s) });
   await waitFor(() => fetch(`http://localhost:${HUB_PORT}/`).then((r) => r.ok), 60000, 'hub dev server');
   const url = `http://localhost:${HUB_PORT}/?server=${encodeURIComponent(SERVER)}&pair=${encodeURIComponent(pluginCode)}`;
-  run('npx', ['evenhub-simulator', `"${url}"`, '--automation-port', String(AUTO_PORT)], { onOut: (s) => process.env.DEBUG && process.stdout.write('[sim] ' + s) });
+  run('node', ['node_modules/@evenrealities/evenhub-simulator/bin/index.js', `"${url}"`, '--automation-port', String(AUTO_PORT)], { onOut: (s) => process.env.DEBUG && process.stdout.write('[sim] ' + s) });
   await waitFor(() => fetch(`${AUTO}/api/ping`).then((r) => r.ok), 60000, 'simulator automation port');
   log('simulator up', { url });
 
