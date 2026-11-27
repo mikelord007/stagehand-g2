@@ -30,11 +30,16 @@ This file exists so work survives context compaction. Update after every milesto
 ## Status
 
 - [x] repo scaffold
-- [ ] shared
-- [ ] server
+- [x] shared (19 tests)
+- [x] server (70 tests: rules, intelligence, security, ws, integration, restart, replay); built bundle smoke-tested; Dockerfile/compose written (docker not installed → image unbuilt)
 - [ ] extension
 - [ ] hub + glasses
 - [ ] simulator verification
 - [ ] packaging
 - [ ] docs
 - [ ] GitHub push
+
+## Checkpoint log
+
+- 21:55 server done. Extension + hub built by background subagents (they commit only their own dirs). Next: integrate, run simulator via automation port, packaging, docs.
+- Gotcha: backslash-u escapes I type in file contents get turned into literal characters; use String.fromCharCode in source instead.
