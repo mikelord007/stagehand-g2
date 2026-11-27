@@ -1,0 +1,36 @@
+{
+  "name": "stagehand",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Stagehand: workshop-teacher assistant for Even Realities G2 glasses",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/fixtures",
+    "apps/server",
+    "apps/hub",
+    "apps/extension"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "build": "npm run build -w packages/shared && npm run build -w apps/hub && npm run build -w apps/server && npm run build -w apps/extension",
+    "package": "npm run package -w apps/extension && npm run package -w apps/hub",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run package && node scripts/verify-artifacts.mjs",
+    "dev:server": "npm run dev -w apps/server",
+    "dev:hub": "npm run dev -w apps/hub",
+    "bootstrap": "npm run bootstrap -w apps/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.15.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
