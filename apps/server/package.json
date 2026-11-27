@@ -1,0 +1,30 @@
+{
+  "name": "@stagehand/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "bootstrap": "tsx --env-file-if-exists=../../.env src/cli/bootstrap.ts",
+    "replay": "tsx --env-file-if-exists=../../.env src/cli/replay-http.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.7",
+    "@stagehand/fixtures": "0.1.0",
+    "@stagehand/shared": "0.1.0",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "ws": "^8.18.0"
+  }
+}
