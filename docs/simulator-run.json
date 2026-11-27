@@ -1,25 +1,25 @@
 {
-  "startedAt": "2026-11-27T16:46:00.182Z",
+  "startedAt": "2026-11-27T16:50:05.877Z",
   "steps": [
     {
       "step": "server up",
-      "at": "2026-11-27T16:46:03.040Z",
+      "at": "2026-11-27T16:50:08.105Z",
       "url": "http://localhost:8790"
     },
     {
       "step": "workshop + pairing codes",
-      "at": "2026-11-27T16:46:04.233Z",
-      "wid": "wks_6e052ef2d3b64de1528f22b0",
-      "sid": "ses_916731e278ecc6848d4cc957"
+      "at": "2026-11-27T16:50:09.286Z",
+      "wid": "wks_6a292121aba8fe495d22b96f",
+      "sid": "ses_1ba77c7d5a1915c56f9c3bc6"
     },
     {
       "step": "simulator up",
-      "at": "2026-11-27T16:46:05.213Z",
-      "url": "http://localhost:5173/?server=http%3A%2F%2Flocalhost%3A8790&pair=2XHB-WW3D"
+      "at": "2026-11-27T16:50:10.270Z",
+      "url": "http://localhost:5173/?server=http%3A%2F%2Flocalhost%3A8790&pair=GUQA-4HEP"
     },
     {
       "step": "plugin connected",
-      "at": "2026-11-27T16:46:06.156Z",
+      "at": "2026-11-27T16:50:10.892Z",
       "glasses": {
         "renderMode": "sdk",
         "bridge": true,
@@ -27,156 +27,156 @@
         "model": "g2",
         "batteryLevel": 100,
         "isWearing": true,
-        "lastRenderAt": 1795797966104,
+        "lastRenderAt": 1795798210708,
         "lastRenderOk": true,
         "lastRenderedAlertId": null
       }
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:07.674Z",
+      "at": "2026-11-27T16:50:12.416Z",
       "name": "01-home-ready",
-      "bytes": 8251
+      "bytes": 7819
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:10.192Z",
+      "at": "2026-11-27T16:50:14.940Z",
       "name": "02-home-running",
-      "bytes": 7914
+      "bytes": 7483
     },
     {
       "step": "alert rendered via SDK (reported by plugin)",
-      "at": "2026-11-27T16:46:10.525Z",
-      "msSinceFirstMessage": 333,
+      "at": "2026-11-27T16:50:15.260Z",
+      "msSinceFirstMessage": 320,
       "alert": "3 participants report no sound."
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:11.345Z",
+      "at": "2026-11-27T16:50:16.076Z",
       "name": "03-alert-audio",
       "bytes": 8137
     },
     {
       "step": "input",
-      "at": "2026-11-27T16:46:11.347Z",
+      "at": "2026-11-27T16:50:16.079Z",
       "action": "click",
       "status": 200
     },
     {
       "step": "acknowledged via simulator tap",
-      "at": "2026-11-27T16:46:11.654Z",
+      "at": "2026-11-27T16:50:16.384Z",
       "focusAfter": null
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:12.671Z",
+      "at": "2026-11-27T16:50:17.404Z",
       "name": "04-home-after-ack",
       "bytes": 7550
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:13.814Z",
+      "at": "2026-11-27T16:50:18.540Z",
       "name": "05-alert-blocker",
       "bytes": 10985
     },
     {
       "step": "input",
-      "at": "2026-11-27T16:46:13.815Z",
+      "at": "2026-11-27T16:50:18.541Z",
       "action": "down",
       "status": 200
     },
     {
       "step": "input",
-      "at": "2026-11-27T16:46:14.228Z",
+      "at": "2026-11-27T16:50:18.957Z",
       "action": "click",
       "status": 200
     },
     {
       "step": "saved question via simulator",
-      "at": "2026-11-27T16:46:14.540Z",
+      "at": "2026-11-27T16:50:19.271Z",
       "text": "deploy fails with 403 forbidden",
       "alertStatus": "acknowledged"
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:15.362Z",
+      "at": "2026-11-27T16:50:20.085Z",
       "name": "06-home-with-question",
       "bytes": 8195
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:16.874Z",
+      "at": "2026-11-27T16:50:21.608Z",
       "name": "07-home-section-2-cue",
       "bytes": 8258
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:18.090Z",
+      "at": "2026-11-27T16:50:22.831Z",
       "name": "08-during-disconnect",
-      "bytes": 8567
+      "bytes": 8135
     },
     {
       "step": "reconnected after drop and rendered new alert",
-      "at": "2026-11-27T16:46:19.646Z",
-      "focus": "alr_e5589dcf421b285c86b7be52"
+      "at": "2026-11-27T16:50:24.375Z",
+      "focus": "alr_4498bc2cb3224ca3da531adf"
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:20.456Z",
+      "at": "2026-11-27T16:50:25.193Z",
       "name": "09-after-reconnect-alert",
       "bytes": 9684
     },
     {
       "step": "input",
-      "at": "2026-11-27T16:46:20.457Z",
+      "at": "2026-11-27T16:50:25.195Z",
       "action": "double_click",
       "status": 200
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:21.670Z",
+      "at": "2026-11-27T16:50:26.411Z",
       "name": "10-home-after-back",
-      "bytes": 9190
+      "bytes": 8759
     },
     {
       "step": "input",
-      "at": "2026-11-27T16:46:21.671Z",
+      "at": "2026-11-27T16:50:26.413Z",
       "action": "double_click",
       "status": 200
     },
     {
       "step": "screenshot",
-      "at": "2026-11-27T16:46:23.187Z",
+      "at": "2026-11-27T16:50:27.931Z",
       "name": "11-root-double-tap-exit-dialog",
       "bytes": 3969
     },
     {
       "step": "simulator console",
-      "at": "2026-11-27T16:46:23.189Z",
+      "at": "2026-11-27T16:50:27.933Z",
       "total": 57,
       "errors": [
         {
           "id": 4,
           "level": "error",
           "message": "[fetch] 401 Unauthorized http://localhost:8790/api/me",
-          "ts": 1795797966085
+          "ts": 1795798210690
         }
       ]
     },
     {
       "step": "metrics",
-      "at": "2026-11-27T16:46:23.190Z",
+      "at": "2026-11-27T16:50:27.934Z",
       "captureToAlert": {
         "count": 3,
-        "p50": 1,
-        "p95": 1,
+        "p50": 0,
+        "p95": 0,
         "max": 1
       },
       "alertToRenderSdk": {
         "count": 3,
-        "p50": 212,
-        "p95": 212,
-        "max": 241
+        "p50": 215,
+        "p95": 215,
+        "max": 215
       },
       "alertToRenderPreview": {
         "count": 0,
@@ -187,5 +187,5 @@
     }
   ],
   "ok": true,
-  "finishedAt": "2026-11-27T16:46:23.190Z"
+  "finishedAt": "2026-11-27T16:50:27.934Z"
 }

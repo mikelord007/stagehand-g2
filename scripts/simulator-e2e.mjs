@@ -112,6 +112,12 @@ async function main() {
   const extCode = (await api('POST', `/api/workshops/${wid}/pairing-codes`, owner, { kind: 'extension' })).code;
   const extToken = (await api('POST', '/api/pair', null, { code: extCode, kind: 'extension', label: 'sim-e2e (replay)' })).token;
   log('workshop + pairing codes', { wid, sid });
+  // Capture-health heartbeat exactly as the extension sends it (labelled replay capture), repeated every 10 s.
+  const heartbeat = () =>
+    api('POST', '/api/ingest/heartbeat', extToken, { captureId: 'sim-e2e-capture', sentAt: Date.now(), platform: 'meet', state: 'capturing', detail: 'scripted replay capture (sim-e2e)', lastMessageObservedAt: null, bufferedCount: 0, droppedCount: 0, skippedPrivate: 0, skippedAmbiguous: 0 }).catch(() => {});
+  await heartbeat();
+  const hbTimer = setInterval(heartbeat, 10000);
+  procs.push({ pid: null, kill: () => clearInterval(hbTimer) });
 
   run('npm', ['run', 'dev', '-w', 'apps/hub', '--', '--port', String(HUB_PORT), '--strictPort'], { onOut: (s) => process.env.DEBUG && process.stdout.write('[hub] ' + s) });
   await waitFor(() => fetch(`http://localhost:${HUB_PORT}/`).then((r) => r.ok), 60000, 'hub dev server');
@@ -229,6 +235,10 @@ main()
     writeFileSync(join(ROOT, 'docs', 'simulator-run.json'), JSON.stringify(results, null, 2));
     for (const p of procs) {
       try {
+        if (!p.pid) {
+          p.kill();
+          continue;
+        }
         if (process.platform === 'win32') spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { shell: true });
         else p.kill('SIGTERM');
       } catch {
