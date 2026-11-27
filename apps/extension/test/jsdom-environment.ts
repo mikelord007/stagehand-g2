@@ -18,6 +18,7 @@ const env: Environment = {
     const saved = new Map(keep.map((k) => [k, g[k]] as const));
     const { keys, originals } = populateGlobal(global, dom.window, { bindFunctions: true });
     for (const [k, v] of saved) if (v !== undefined) g[k] = v;
+    g.jsdom = dom; // lets tests call jsdom.reconfigure({ url })
     return {
       teardown(g) {
         dom.window.close();
