@@ -1,0 +1,36 @@
+{
+  "name": "@stagehand/hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Stagehand host dashboard, Even Hub phone plugin and G2 glasses renderer",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit -p . && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5173",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "package": "node scripts/pack.mjs",
+    "simulate": "evenhub-simulator http://localhost:5173",
+    "qr": "evenhub qr --url http://localhost:5173"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "0.0.16",
+    "@stagehand/shared": "0.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "0.2.0",
+    "@evenrealities/evenhub-simulator": "0.9.5",
+    "@testing-library/jest-dom": "^6.9.0",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "vite": "^8.4.0"
+  }
+}

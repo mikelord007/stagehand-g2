@@ -1,0 +1,159 @@
+import { useEffect, useState } from 'react';
+import type { Snapshot } from '@stagehand/shared';
+import { AlertsPanel, MilestoneToast } from './components/Alerts';
+import { GlassesPreview, GlassesSdkPanel } from './components/GlassesPanel';
+import { ConnectionBanner, StatusBar } from './components/StatusBar';
+import { Countdown, SessionControls } from './components/Timer';
+import { Button, Empty, ErrorNote, useTask } from './components/ui';
+import type { GlassesRuntime } from './glasses/runtime';
+import { AgendaScreen } from './screens/Agenda';
+import { DataScreen, DemoScreen } from './screens/DataDemo';
+import { Onboarding } from './screens/Onboarding';
+import { PairingScreen } from './screens/Pairing';
+import { QuestionsScreen } from './screens/Questions';
+import { SettingsScreen } from './screens/Settings';
+import { useHub, useHubState, useServerNow } from './store/context';
+
+type Tab = 'live' | 'questions' | 'agenda' | 'settings' | 'pairing' | 'data' | 'demo';
+
+const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
+  { id: 'live', label: 'Live' },
+  { id: 'questions', label: 'Questions' },
+  { id: 'agenda', label: 'Agenda' },
+  { id: 'settings', label: 'Settings' },
+  { id: 'pairing', label: 'Pairing', ownerOnly: true },
+  { id: 'data', label: 'Data' },
+  { id: 'demo', label: 'Demo' },
+];
+
+export function App({ runtime }: { runtime: GlassesRuntime | null }) {
+  const hub = useHub();
+  const st = useHubState();
+  if (!st.config.onboarded || !hub.isReady()) return <Onboarding />;
+  return <Main runtime={runtime} />;
+}
+
+function NoticeToast() {
+  const hub = useHub();
+  const { notice } = useHubState();
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => hub.clearNotice(notice.id), 5000);
+    return () => clearTimeout(t);
+  }, [notice, hub]);
+  if (!notice) return null;
+  return (
+    <p className={`toast toast-${notice.tone}`} role="status">
+      {notice.text}
+    </p>
+  );
+}
+
+function Main({ runtime }: { runtime: GlassesRuntime | null }) {
+  const st = useHubState();
+  const [tab, setTab] = useState<Tab>('live');
+  const tabs = TABS.filter((t) => !t.ownerOnly || st.config.role === 'owner');
+  const openAlerts = st.snapshot?.alerts.filter((a) => a.status === 'open').length ?? 0;
+  const openQs = st.snapshot?.savedQuestions.filter((q) => q.status === 'open').length ?? 0;
+  return (
+    <div className="app">
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <header className="topbar">
+        <div className="topbar-id">
+          <p className="brand">Stagehand</p>
+          <p className="workshop-name">{st.snapshot?.workshop.title ?? st.config.workshopTitle ?? 'Workshop'}</p>
+        </div>
+        <nav aria-label="Sections">
+          <ul className="nav">
+            {tabs.map((t) => (
+              <li key={t.id}>
+                <button type="button" className={`nav-btn ${tab === t.id ? 'is-active' : ''}`} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+                  {t.label}
+                  {t.id === 'live' && openAlerts ? <span className="count count-alert">{openAlerts}<span className="sr-only"> open alerts</span></span> : null}
+                  {t.id === 'questions' && openQs ? <span className="count">{openQs}<span className="sr-only"> open questions</span></span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </header>
+      <StatusBar />
+      <ConnectionBanner />
+      <NoticeToast />
+      <main id="main" className="content">
+        <TabBody tab={tab} runtime={runtime} />
+      </main>
+    </div>
+  );
+}
+
+function TabBody({ tab, runtime }: { tab: Tab; runtime: GlassesRuntime | null }) {
+  const hub = useHub();
+  const st = useHubState();
+  const snap = st.snapshot;
+  const newRun = useTask(() => hub.newSession());
+  if (!snap) {
+    if (st.noSession) {
+      return (
+        <Empty title="No active run for this workshop">
+          <p>The previous run ended. Start a new run to use the timer and receive alerts.</p>
+          <Button tone="primary" onClick={() => void newRun.run()} busy={newRun.pending}>
+            Start a new run
+          </Button>
+          <ErrorNote error={newRun.error} />
+        </Empty>
+      );
+    }
+    if (tab === 'pairing' && st.config.workshopId) return <PairingScreen workshopId={st.config.workshopId} />;
+    return (
+      <div className="loading" role="status" aria-live="polite">
+        {st.loadError ? 'Waiting for the server…' : 'Loading workshop…'}
+      </div>
+    );
+  }
+  switch (tab) {
+    case 'live':
+      return <LiveScreen snapshot={snap} runtime={runtime} />;
+    case 'questions':
+      return <QuestionsScreen snapshot={snap} />;
+    case 'agenda':
+      return <AgendaScreen snapshot={snap} />;
+    case 'settings':
+      return <SettingsScreen snapshot={snap} />;
+    case 'pairing':
+      return <PairingScreen workshopId={snap.workshop.id} />;
+    case 'data':
+      return <DataScreen snapshot={snap} />;
+    case 'demo':
+      return <DemoScreen snapshot={snap} />;
+  }
+}
+
+function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: GlassesRuntime | null }) {
+  const now = useServerNow();
+  return (
+    <div className="live">
+      <div className="live-time">
+        <Countdown snapshot={snapshot} />
+        <MilestoneToast snapshot={snapshot} serverNow={now} />
+        <SessionControls snapshot={snapshot} />
+      </div>
+      <div className="live-alerts">
+        <AlertsPanel snapshot={snapshot} />
+      </div>
+      <div className="live-glasses">
+        {runtime ? (
+          runtime.mode === 'sdk' ? (
+            <GlassesSdkPanel controller={runtime.controller} />
+          ) : (
+            <GlassesPreview controller={runtime.controller} />
+          )
+        ) : (
+          <p className="muted">Looking for the Even app bridge…</p>
+        )}
+      </div>
+    </div>
+  );
+}

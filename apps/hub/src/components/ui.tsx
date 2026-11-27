@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { describeError } from '../api/client';
+import { LEVEL_WORD, type Level } from '../status';
+
+type Tone = 'primary' | 'quiet' | 'danger' | 'plain';
+
+export function Button({
+  tone = 'plain',
+  busy = false,
+  className = '',
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; busy?: boolean }) {
+  return (
+    <button type="button" {...rest} className={`btn btn-${tone} ${className}`} aria-busy={busy || undefined} disabled={rest.disabled || busy}>
+      {children}
+    </button>
+  );
+}
+
+/** Two-step confirmation inline (no modal): first press arms, second press runs. */
+export function ConfirmButton({
+  onConfirm,
+  children,
+  confirmLabel,
+  tone = 'danger',
+  busy,
+  disabled,
+}: {
+  onConfirm: () => void;
+  children: ReactNode;
+  confirmLabel: string;
+  tone?: Tone;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 6000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  if (!armed) {
+    return (
+      <Button tone={tone === 'danger' ? 'quiet' : tone} onClick={() => setArmed(true)} busy={busy} disabled={disabled}>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <span className="confirm" role="group" aria-label="Confirm">
+      <Button tone={tone} onClick={() => { setArmed(false); onConfirm(); }} autoFocus>
+        {confirmLabel}
+      </Button>
+      <Button tone="quiet" onClick={() => setArmed(false)}>
+        Cancel
+      </Button>
+    </span>
+  );
+}
+
+export function StatusMark({ level }: { level: Level }) {
+  // Shape differs per level so state is never conveyed by color alone.
+  const glyph = { ok: '●', warn: '▲', error: '■', unknown: '○' }[level];
+  return (
+    <span className={`mark mark-${level}`} aria-hidden="true">
+      {glyph}
+    </span>
+  );
+}
+
+export function LevelText({ level }: { level: Level }) {
+  return <span className="sr-only">{LEVEL_WORD[level]}: </span>;
+}
+
+export function ErrorNote({ error, children }: { error: string | null | undefined; children?: ReactNode }) {
+  if (!error) return null;
+  return (
+    <p className="note note-error" role="alert">
+      {error}
+      {children}
+    </p>
+  );
+}
+
+export function Field({
+  label,
+  hint,
+  children,
+  error,
+}: {
+  label: string;
+  hint?: ReactNode;
+  error?: string | null;
+  children: (id: string, describedBy: string | undefined) => ReactNode;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errId = `${id}-err`;
+  const describedBy = [hint ? hintId : null, error ? errId : null].filter(Boolean).join(' ') || undefined;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {children(id, describedBy)}
+      {hint ? (
+        <p className="hint" id={hintId}>
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="field-error" id={errId} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Wraps an async handler with pending + error state. */
+export function useTask<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [errorObj, setErrorObj] = useState<unknown>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  const run = useCallback(async (...args: A): Promise<R | undefined> => {
+    setPending(true);
+    setError(null);
+    setErrorObj(null);
+    try {
+      return await fnRef.current(...args);
+    } catch (e) {
+      if (mounted.current) {
+        setError(describeError(e));
+        setErrorObj(e);
+      }
+      return undefined;
+    } finally {
+      if (mounted.current) setPending(false);
+    }
+  }, []);
+  const reset = useCallback((msg: string | null) => {
+    setError(msg);
+    if (msg === null) setErrorObj(null);
+  }, []);
+  return { run, pending, error, errorObj, setError: reset };
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <p className="empty-title">{title}</p>
+      {children ? <div className="empty-body">{children}</div> : null}
+    </div>
+  );
+}
+
+export function timeAgo(ms: number | null, now = Date.now()): string {
+  if (ms === null) return 'never';
+  const d = Math.max(0, now - ms);
+  if (d < 10_000) return 'just now';
+  if (d < 60_000) return `${Math.floor(d / 1000)} s ago`;
+  if (d < 3_600_000) return `${Math.floor(d / 60_000)} min ago`;
+  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)} h ago`;
+  return new Date(ms).toLocaleDateString();
+}
+
+export function clockTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}

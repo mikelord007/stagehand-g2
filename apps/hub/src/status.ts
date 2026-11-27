@@ -1,0 +1,118 @@
+import type { GlassesStatus, Snapshot } from '@stagehand/shared';
+import type { HubState } from './store/hub';
+
+export type Level = 'ok' | 'warn' | 'error' | 'unknown';
+
+export interface StatusItem {
+  key: 'capture' | 'backend' | 'ai' | 'plugin' | 'glasses';
+  label: string;
+  level: Level;
+  text: string;
+  detail: string;
+}
+
+export const LEVEL_WORD: Record<Level, string> = { ok: 'OK', warn: 'Warning', error: 'Problem', unknown: 'Unknown' };
+
+/** Snapshot older than this (while "online") means the stream has silently stalled. */
+export const STALE_SNAPSHOT_MS = 45_000;
+
+export function captureStatus(s: Snapshot | null): StatusItem {
+  const base = { key: 'capture' as const, label: 'Chat capture' };
+  if (!s) return { ...base, level: 'unknown', text: 'Unknown', detail: 'No workshop data yet.' };
+  const c = s.status.capture[0];
+  if (!c) {
+    return { ...base, level: s.session.status === 'running' ? 'warn' : 'unknown', text: 'Not connected', detail: 'No browser extension is sending chat. Pair the extension and press Start in it.' };
+  }
+  const where = `${c.platform === 'meet' ? 'Google Meet' : 'Zoom'}${c.label ? ` · ${c.label}` : ''}`;
+  if (c.stale) return { ...base, level: 'error', text: 'Stale', detail: `${where}: no heartbeat recently. The meeting tab may be closed or asleep.` };
+  switch (c.state) {
+    case 'capturing':
+      return { ...base, level: 'ok', text: 'Live', detail: `${where}: capturing chat.${c.bufferedCount ? ` ${c.bufferedCount} buffered.` : ''}` };
+    case 'no_chat_panel':
+      return { ...base, level: 'warn', text: 'Chat panel closed', detail: `${where}: open the chat panel so messages can be read.` };
+    case 'unsupported_layout':
+      return { ...base, level: 'error', text: 'Layout not recognised', detail: `${where}: ${c.detail || 'the meeting page changed; capture cannot read chat.'}` };
+    case 'not_in_meeting':
+      return { ...base, level: 'warn', text: 'Not in a meeting', detail: `${where}: join the meeting to capture chat.` };
+    case 'meeting_ended':
+      return { ...base, level: 'warn', text: 'Meeting ended', detail: where };
+    case 'stopped':
+      return { ...base, level: 'warn', text: 'Stopped', detail: `${where}: capture was stopped in the extension.` };
+  }
+}
+
+export function backendStatus(st: Pick<HubState, 'live' | 'liveError' | 'lastSnapshotAt' | 'authProblem'>, now = Date.now()): StatusItem {
+  const base = { key: 'backend' as const, label: 'Backend' };
+  if (st.authProblem || st.live === 'auth_failed') {
+    return { ...base, level: 'error', text: 'Not authorised', detail: st.authProblem ?? 'Sign in or pair again.' };
+  }
+  switch (st.live) {
+    case 'open':
+      if (st.lastSnapshotAt !== null && now - st.lastSnapshotAt > STALE_SNAPSHOT_MS) {
+        return { ...base, level: 'warn', text: 'Stalled', detail: 'Connected, but no update from the server recently.' };
+      }
+      return { ...base, level: 'ok', text: 'Online', detail: 'Live updates connected.' };
+    case 'connecting':
+      return { ...base, level: 'unknown', text: 'Connecting…', detail: 'Opening the live connection.' };
+    case 'reconnecting':
+      return { ...base, level: 'error', text: 'Offline', detail: `Reconnecting automatically.${st.liveError ? ` Last error: ${st.liveError}` : ''}` };
+    default:
+      return { ...base, level: 'unknown', text: 'Not connected', detail: 'Finish setup to connect.' };
+  }
+}
+
+export function aiStatus(s: Snapshot | null): StatusItem {
+  const base = { key: 'ai' as const, label: 'AI' };
+  if (!s) return { ...base, level: 'unknown', text: 'Unknown', detail: '' };
+  const ai = s.status.ai;
+  if (ai.mode === 'ai') return { ...base, level: 'ok', text: 'AI on', detail: `${ai.provider}${ai.model ? ` · ${ai.model}` : ''}` };
+  if (ai.mode === 'fallback') {
+    return { ...base, level: 'warn', text: 'Rules only', detail: `AI unavailable, deterministic rules in use${ai.reason ? `: ${ai.reason}` : '.'}` };
+  }
+  return { ...base, level: 'unknown', text: 'Off', detail: `AI classification disabled; rules only${ai.reason ? ` (${ai.reason})` : ''}.` };
+}
+
+export function pluginStatus(s: Snapshot | null): StatusItem {
+  const base = { key: 'plugin' as const, label: 'Plugin' };
+  if (!s) return { ...base, level: 'unknown', text: 'Unknown', detail: '' };
+  const ps = s.status.plugins;
+  const connected = ps.filter((p) => p.connected);
+  if (connected.length) return { ...base, level: 'ok', text: connected.length > 1 ? `${connected.length} connected` : 'Connected', detail: connected.map((p) => p.label).join(', ') };
+  if (ps.length) return { ...base, level: 'warn', text: 'Paired, offline', detail: 'The phone plugin is paired but not connected. Open Stagehand in the Even app.' };
+  return { ...base, level: 'unknown', text: 'Not paired', detail: 'Pair the Even Hub plugin on your phone.' };
+}
+
+/** Best glasses report across connected plugins (plus this device's own, if any). */
+export function bestGlasses(s: Snapshot | null, local: GlassesStatus | null): GlassesStatus | null {
+  const reports = (s?.status.plugins ?? []).filter((p) => p.connected && p.glasses).map((p) => p.glasses!);
+  if (local) reports.push(local);
+  const score = (g: GlassesStatus) => (g.renderMode === 'sdk' ? 10 : 0) + (g.lastRenderOk ? 5 : 0) + (g.connectType === 'connected' ? 1 : 0);
+  return reports.sort((a, b) => score(b) - score(a))[0] ?? null;
+}
+
+export function isGlassesConfirmed(g: GlassesStatus | null): boolean {
+  return Boolean(g && g.renderMode === 'sdk' && g.bridge && g.lastRenderOk === true);
+}
+
+export function glassesStatus(s: Snapshot | null, local: GlassesStatus | null): StatusItem {
+  const base = { key: 'glasses' as const, label: 'Glasses' };
+  const g = bestGlasses(s, local);
+  if (!g) {
+    const anyPlugin = (s?.status.plugins ?? []).some((p) => p.connected);
+    return {
+      ...base,
+      level: anyPlugin ? 'warn' : 'unknown',
+      text: 'Not confirmed',
+      detail: anyPlugin ? 'The plugin is connected but has not reported a glasses render yet.' : 'No glasses render has been reported.',
+    };
+  }
+  if (g.renderMode === 'preview') return { ...base, level: 'warn', text: 'Preview only', detail: 'Only the browser preview is rendering; this is not the Even SDK.' };
+  if (g.lastRenderOk === false) return { ...base, level: 'error', text: 'Render failed', detail: 'The Even SDK rejected the last page.' };
+  if (g.connectType && g.connectType !== 'connected') return { ...base, level: 'warn', text: `Glasses ${g.connectType}`, detail: 'The Even app reports the glasses are not connected.' };
+  if (isGlassesConfirmed(g)) return { ...base, level: 'ok', text: 'Rendering', detail: `Rendered through the Even SDK${g.model ? ` on ${g.model.toUpperCase()}` : ''}.` };
+  return { ...base, level: 'warn', text: 'Waiting for render', detail: 'SDK bridge present, no successful render yet.' };
+}
+
+export function allStatuses(st: HubState, now = Date.now()): StatusItem[] {
+  return [captureStatus(st.snapshot), backendStatus(st, now), aiStatus(st.snapshot), pluginStatus(st.snapshot), glassesStatus(st.snapshot, st.glasses)];
+}
