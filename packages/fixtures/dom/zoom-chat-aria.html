@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+  SYNTHETIC Zoom Web App chat where items expose only an aria-label of the form
+  "<sender> to <receiver>, <time>, <text>" (fallback strategy, selectors.ts ZOOM.ariaLabelPattern).
+  Items also carry a native id attribute (data-msg-id). UNVERIFIED against live Zoom DOM.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Zoom Meeting</title></head>
+<body>
+  <div id="wc-footer"><button aria-label="Leave">Leave</button></div>
+  <div role="dialog" aria-label="Chat">
+    <h2>Chat</h2>
+    <div role="log">
+      <div class="row" data-msg-id="z-1" aria-label="Alice Chen to Everyone, 10:20 AM, build fails with exit code 137"><span>Alice Chen</span></div>
+      <div class="row" data-msg-id="z-2" aria-label="Bob Diaz to Alice Chen (Direct Message), 10:20 AM, dm text"><span>Bob Diaz</span></div>
+      <div class="row" data-msg-id="z-3" aria-label="Me to Everyone, 10:21 AM, check your memory limit"><span>Me</span></div>
+    </div>
+  </div>
+</body>
+</html>

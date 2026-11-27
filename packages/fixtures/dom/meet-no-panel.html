@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+  SYNTHETIC Google Meet in-call view with the chat panel CLOSED.
+  A new-message toast is visible outside any chat panel; it must not be captured.
+  Expected state: no_chat_panel. UNVERIFIED against live Meet DOM.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Meet - abc-defg-hij</title></head>
+<body>
+  <main>
+    <div class="video-grid"><div class="tile">Alice Chen</div></div>
+    <div role="toolbar"><button aria-label="Chat with everyone">chat</button><button aria-label="Leave call">leave</button></div>
+  </main>
+  <div class="toast" role="alert">
+    <div data-sender-name="Alice Chen" data-formatted-timestamp="10:09 AM">
+      <div data-message-id="toast-1" data-message-text="Is the recording on?">Is the recording on?</div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<!--
+  SYNTHETIC Zoom Web App (web client, /wc/<id>/...) in-meeting view with the chat panel open.
+  Models: selectors.ts ZOOM (.chat-container > #chat-list-content > .chat-item-container with
+  .chat-item__sender / .chat-item__receiver / .chat-item__chat-info-time-stamp /
+  .chat-message__text-box). Follow-up items in a group carry no header and inherit it.
+  Names and text are invented. UNVERIFIED against live Zoom DOM.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Zoom Meeting</title></head>
+<body>
+  <div id="wc-container-left"><div class="video-avatar">Alice Chen</div></div>
+  <div id="wc-container-right">
+    <div class="chat-container" role="complementary" aria-label="Chat">
+      <div class="chat-header"><h2 class="chat-header__title">Meeting Chat</h2></div>
+      <div id="chat-list-content" role="list" aria-label="chat message list">
+        <div class="chat-item-container" role="listitem" aria-label="Alice Chen to Everyone, 10:01 AM, Hello from Alice">
+          <div class="chat-item__chat-info">
+            <span class="chat-item__sender">Alice Chen</span>
+            <span class="chat-item__to">to</span>
+            <span class="chat-item__receiver">Everyone</span>
+            <span class="chat-item__chat-info-time-stamp">10:01 AM</span>
+          </div>
+          <div class="chat-message__text-box">Hello from Alice</div>
+        </div>
+        <div class="chat-item-container" role="listitem">
+          <div class="chat-message__text-box">Is the slide deck shared somewhere?</div>
+        </div>
+        <div class="chat-item-container" role="listitem">
+          <div class="chat-item__chat-info">
+            <span class="chat-item__sender">Bob Diaz</span>
+            <span class="chat-item__to">to</span>
+            <span class="chat-item__receiver">Everyone</span>
+            <span class="chat-item__chat-info-time-stamp">10:02 AM</span>
+          </div>
+          <div class="chat-message__text-box">Your audio is cutting out</div>
+        </div>
+        <div class="chat-item-container" role="listitem">
+          <div class="chat-item__chat-info">
+            <span class="chat-item__sender">Carol Evans</span>
+            <span class="chat-item__to">to</span>
+            <span class="chat-item__receiver">Everyone</span>
+            <span class="chat-item__chat-info-time-stamp">10:02 AM</span>
+          </div>
+          <div class="chat-message__text-box">Your audio is cutting out</div>
+        </div>
+        <div class="chat-item-container" role="listitem">
+          <div class="chat-item__chat-info">
+            <span class="chat-item__sender">Me</span>
+            <span class="chat-item__to">to</span>
+            <span class="chat-item__receiver">Everyone</span>
+            <span class="chat-item__chat-info-time-stamp">10:03 AM</span>
+          </div>
+          <div class="chat-message__text-box">Switching microphones, one moment</div>
+        </div>
+      </div>
+      <div class="chat-box"><textarea aria-label="Type message here"></textarea></div>
+    </div>
+  </div>
+  <div id="wc-footer" class="footer"><button class="footer__leave-btn" aria-label="Leave">Leave</button></div>
+</body>
+</html>

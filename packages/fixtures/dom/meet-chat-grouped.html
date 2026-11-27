@@ -1,0 +1,32 @@
+<!doctype html>
+<!--
+  SYNTHETIC Google Meet chat panel, grouped messages.
+  Models: selectors.ts MEET strategy B (messages with data-message-id; group header
+  structure = first child without messages → [sender, time] leaf texts).
+  The panel is found by aria-label "In-call messages" on a role=complementary landmark.
+  Names and text are invented. UNVERIFIED against live Meet DOM.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Meet - abc-defg-hij</title></head>
+<body>
+  <div role="toolbar"><button aria-label="Leave call">leave</button></div>
+  <div role="complementary" aria-label="In-call messages">
+    <div role="list" class="message-list">
+      <div class="group">
+        <div class="hdr"><div class="name">Dana Fox</div><div class="time">10:05 AM</div></div>
+        <div data-message-id="m-101"><div>Which port should the dev server use?</div></div>
+        <div data-message-id="m-102"><div>I'm getting EADDRINUSE on 3000</div></div>
+        <div data-message-id="m-103"><div>+1</div></div>
+      </div>
+      <div class="group">
+        <div class="hdr"><div class="name">Evan Gray</div><div class="time">10:06 AM</div></div>
+        <div data-message-id="m-104"><div>Same error here <button aria-label="More options">⋮</button></div></div>
+      </div>
+      <div class="group">
+        <div class="hdr"><div class="name">You</div><div class="time">10:06 AM</div></div>
+        <div data-message-id="m-105"><div>Try port 3001</div></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

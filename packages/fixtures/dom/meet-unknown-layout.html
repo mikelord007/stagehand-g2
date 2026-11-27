@@ -1,0 +1,18 @@
+<!doctype html>
+<!--
+  SYNTHETIC Google Meet chat panel whose message markup does NOT match any modelled
+  strategy (no data-sender-name / data-message-id). Expected state: unsupported_layout,
+  nothing captured. UNVERIFIED against live Meet DOM.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Meet - abc-defg-hij</title></head>
+<body>
+  <div role="toolbar"><button aria-label="Leave call">leave</button></div>
+  <aside aria-label="In-call messages">
+    <div role="list">
+      <div class="x1"><span class="y2">Alice Chen</span><span class="y3">10:01 AM</span><p class="z9">hello there</p></div>
+      <div class="x1"><span class="y2">Bob Diaz</span><span class="y3">10:02 AM</span><p class="z9">audio is choppy</p></div>
+    </div>
+  </aside>
+</body>
+</html>

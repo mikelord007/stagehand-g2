@@ -1,0 +1,56 @@
+<!doctype html>
+<!--
+  SYNTHETIC Google Meet in-call view with the chat panel open.
+  Models: selectors.ts MEET strategy A (group elements with data-sender-name /
+  data-formatted-timestamp; messages carrying data-message-text, no native ids).
+  The panel is found via its "In-call messages" heading (heading strategy).
+  Also contains a new-message toast OUTSIDE the panel that must never be captured.
+  Names and text are invented. UNVERIFIED against live Meet DOM.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Meet - abc-defg-hij</title></head>
+<body>
+  <main>
+    <div class="video-grid"><div class="tile">Alice Chen</div><div class="tile">Bob Diaz</div></div>
+    <div role="toolbar" aria-label="Call controls">
+      <button aria-label="Turn off microphone">mic</button>
+      <button aria-label="Chat with everyone">chat</button>
+      <button aria-label="Leave call">leave</button>
+    </div>
+  </main>
+
+  <!-- toast preview shown by Meet for new messages; NOT the chat panel -->
+  <div class="toast" role="alert">
+    <div data-sender-name="Mallory Toast" data-formatted-timestamp="10:00 AM">
+      <div data-message-text="toast preview must not be captured">toast preview must not be captured</div>
+    </div>
+  </div>
+
+  <aside aria-label="Side panel">
+    <div class="panel-header">
+      <h2 role="heading">In-call messages</h2>
+      <button aria-label="Close">x</button>
+    </div>
+    <div class="panel-note">Messages can only be seen by people in the call and are deleted when the call ends.</div>
+    <div aria-live="polite" class="message-list">
+      <div data-sender-name="Alice Chen" data-formatted-timestamp="10:01 AM">
+        <div class="hdr"><span>Alice Chen</span><span>10:01 AM</span></div>
+        <div data-message-text="Hi everyone, ready when you are">Hi everyone, ready when you are</div>
+      </div>
+      <div data-sender-name="Bob Diaz" data-formatted-timestamp="10:02 AM">
+        <div class="hdr"><span>Bob Diaz</span><span>10:02 AM</span></div>
+        <div data-message-text="I can't hear you">I can't hear you</div>
+      </div>
+      <div data-sender-name="You" data-formatted-timestamp="10:02 AM">
+        <div class="hdr"><span>You</span><span>10:02 AM</span></div>
+        <div data-message-text="Testing my microphone now">Testing my microphone now</div>
+      </div>
+      <div data-sender-name="Carol Evans" data-formatted-timestamp="10:03 AM">
+        <div class="hdr"><span>Carol Evans</span><span>10:03 AM</span></div>
+        <div data-message-text="I can't hear you">I can't hear you</div>
+      </div>
+    </div>
+    <div class="composer"><textarea aria-label="Send a message"></textarea><button aria-label="Send a message">send</button></div>
+  </aside>
+</body>
+</html>
