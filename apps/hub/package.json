@@ -11,8 +11,9 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "package": "node scripts/pack.mjs",
-    "simulate": "evenhub-simulator http://localhost:5173",
-    "qr": "evenhub qr --url http://localhost:5173"
+    "simulate": "node ../../node_modules/@evenrealities/evenhub-simulator/bin/index.js http://localhost:5173",
+    "qr": "evenhub qr --http --port 5173",
+    "simulate:auto": "node ../../node_modules/@evenrealities/evenhub-simulator/bin/index.js http://localhost:5173 --automation-port 9898"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "0.0.16",
