@@ -72,7 +72,9 @@ export function alertHeadline(a: Alert): string {
     a.distinctAuthorCount !== null
       ? `${a.distinctAuthorCount} ${a.distinctAuthorCount === 1 ? 'person' : 'people'}`
       : `${a.supportingMessageIds.length} msgs`;
-  return truncate(`${CATEGORY_LABEL[a.category]}: ${a.title} · ${who}`, LINE);
+  // Session problems already read as issues ("Audio issue · 3 people"); others get a category prefix.
+  const prefix = a.category === 'session_problem' ? '' : `${CATEGORY_LABEL[a.category]}: `;
+  return truncate(`${prefix}${a.title} · ${who}`, LINE);
 }
 
 export function captureLine(s: Snapshot): string {
