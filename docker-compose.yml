@@ -1,0 +1,29 @@
+# Single-instance deployment: Stagehand + Caddy (automatic HTTPS).
+# 1. Point a DNS name at this host and set STAGEHAND_DOMAIN.
+# 2. docker compose up -d --build
+# 3. docker compose exec stagehand node --disable-warning=ExperimentalWarning dist/bootstrap.js   # owner login code
+services:
+  stagehand:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      STAGEHAND_DB_FILE: /data/stagehand.sqlite
+    volumes:
+      - stagehand-data:/data
+    expose:
+      - "8787"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      STAGEHAND_DOMAIN: ${STAGEHAND_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+volumes:
+  stagehand-data:
+  caddy-data:

@@ -1,0 +1,4 @@
+{$STAGEHAND_DOMAIN} {
+	encode gzip
+	reverse_proxy stagehand:8787
+}

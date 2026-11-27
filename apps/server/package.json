@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
-    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../../.env dist/main.js",
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "bootstrap": "tsx --env-file-if-exists=../../.env src/cli/bootstrap.ts",
+    "bootstrap:prod": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../../.env dist/bootstrap.js",
     "replay": "tsx --env-file-if-exists=../../.env src/cli/replay-http.ts"
   },
   "dependencies": {
