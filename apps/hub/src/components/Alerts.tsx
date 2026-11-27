@@ -104,7 +104,9 @@ export function AlertCard({ alert, focused }: { alert: Alert; focused: boolean }
 export function AlertsPanel({ snapshot }: { snapshot: Snapshot }) {
   const open = snapshot.alerts.filter((a) => a.status === 'open');
   const focus = focusedAlert(snapshot);
-  const others = open.filter((a) => a.id !== focus?.id);
+  const others = open.filter((a) => a.id !== focus?.id && a.category !== 'question');
+  // Ordinary single questions are phone/desktop-only (unless opted in for glasses).
+  const chatQuestions = open.filter((a) => a.id !== focus?.id && a.category === 'question');
   // Announce only genuinely new focus alerts to screen readers.
   const [announce, setAnnounce] = useState('');
   const seen = useRef(new Set<string>());
@@ -129,6 +131,51 @@ export function AlertsPanel({ snapshot }: { snapshot: Snapshot }) {
           ))}
         </div>
       ) : null}
+      {chatQuestions.length ? <ChatQuestions alerts={chatQuestions} /> : null}
+    </section>
+  );
+}
+
+function ChatQuestionItem({ alert }: { alert: Alert }) {
+  const hub = useHub();
+  const task = useTask((f: () => Promise<unknown>) => f());
+  const q = alert.evidence[alert.evidence.length - 1];
+  return (
+    <li className="chat-q" data-testid="chat-question">
+      <div>
+        <p className="chat-q-text">{q?.text ?? alert.title}</p>
+        <p className="muted">
+          {q?.authorName ?? 'Unknown'}
+          {q ? ` · ${clockTime(q.observedAt)}` : ''}
+          {alert.isReplay ? ' · ' : ''}
+          {alert.isReplay ? <span className="badge badge-replay">REPLAY</span> : null}
+        </p>
+      </div>
+      <div className="chat-q-actions">
+        <Button onClick={() => void task.run(() => hub.act({ type: 'save_question', alertId: alert.id, text: null }))} disabled={task.pending}>
+          Save
+        </Button>
+        <Button tone="quiet" onClick={() => void task.run(() => hub.act({ type: 'dismiss_alert', alertId: alert.id }))} disabled={task.pending}>
+          Dismiss
+        </Button>
+      </div>
+      <ErrorNote error={task.error} />
+    </li>
+  );
+}
+
+function ChatQuestions({ alerts }: { alerts: Alert[] }) {
+  return (
+    <section className="chat-questions" aria-labelledby="cq-title">
+      <h3 className="subhead" id="cq-title">
+        Questions from chat ({alerts.length})
+      </h3>
+      <p className="hint">Single questions stay here, off the glasses. Save the ones to answer later.</p>
+      <ul>
+        {alerts.map((a) => (
+          <ChatQuestionItem key={a.id} alert={a} />
+        ))}
+      </ul>
     </section>
   );
 }

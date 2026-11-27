@@ -95,7 +95,8 @@ export function DemoScreen({ snapshot }: { snapshot: Snapshot }) {
     setLast(`Replaying “${SCENARIOS[scenario].name}” — ${r.messageCount} scripted messages at ${speed}× speed.`);
   });
   const demo = useTask(async () => {
-    const summary = await hub.api.createWorkshop(accelerateDemoInput());
+    // `isDemo` is an optional extra accepted by POST /api/workshops (marks the run as a demo).
+    const summary = await hub.api.createWorkshop({ ...accelerateDemoInput(), isDemo: true } as WorkshopInput);
     hub.updateConfig({ workshopId: summary.workshop.id, workshopTitle: summary.workshop.title, onboarded: true });
     hub.notify('ok', 'Demo workshop created: 6 minutes, three 2-minute sections.');
   });

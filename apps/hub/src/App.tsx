@@ -29,8 +29,12 @@ const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
 export function App({ runtime }: { runtime: GlassesRuntime | null }) {
   const hub = useHub();
   const st = useHubState();
-  if (!st.config.onboarded || !hub.isReady()) return <Onboarding />;
-  return <Main runtime={runtime} />;
+  return (
+    <>
+      {!st.config.onboarded || !hub.isReady() ? <Onboarding /> : <Main runtime={runtime} />}
+      <NoticeToast />
+    </>
+  );
 }
 
 function NoticeToast() {
@@ -81,7 +85,6 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
       </header>
       <StatusBar />
       <ConnectionBanner />
-      <NoticeToast />
       <main id="main" className="content">
         <TabBody tab={tab} runtime={runtime} />
       </main>

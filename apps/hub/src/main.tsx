@@ -2,12 +2,14 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { detectBridge, startPreviewGlasses, startSdkGlasses, type GlassesRuntime } from './glasses/runtime';
+import { applyLaunchParams } from './launchParams';
 import { HubProvider } from './store/context';
 import { Hub } from './store/hub';
 import './styles.css';
 
 const hub = new Hub();
 hub.start();
+void applyLaunchParams(hub);
 
 /**
  * Detect the Even app bridge once. With a bridge this WebView drives the real

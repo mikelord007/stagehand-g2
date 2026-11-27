@@ -96,8 +96,19 @@ export function captureLine(s: Snapshot): string {
   }
 }
 
-function openAlerts(s: Snapshot): Alert[] {
-  return s.alerts.filter((a) => a.status === 'open');
+/**
+ * Open alerts eligible for the glasses. Ordinary single `question` alerts stay
+ * on the phone/desktop unless the workshop opts in (ordinaryQuestionsOnGlasses).
+ */
+export function glassesEligibleAlerts(s: Snapshot): Alert[] {
+  const questionsToo = s.workshop.settings.ordinaryQuestionsOnGlasses;
+  return s.alerts.filter((a) => a.status === 'open' && (questionsToo || a.category !== 'question'));
+}
+
+/** The single alert the glasses may show: only the server's `focusAlertId` (never a fallback). */
+export function glassesFocusAlert(s: Snapshot): Alert | null {
+  if (!s.focusAlertId) return null;
+  return s.alerts.find((a) => a.id === s.focusAlertId && a.status === 'open') ?? null;
 }
 
 function openQuestions(s: Snapshot): SavedQuestion[] {
@@ -122,8 +133,8 @@ export function buildGlassesPage(
   }
   const offline = !conn.online && conn.offlineForMs > 3000;
   const offlineTag = offline ? `OFFLINE ${formatDuration(conn.offlineForMs)} ` : '';
-  const alerts = openAlerts(s);
-  const focus = alerts.find((a) => a.id === s.focusAlertId) ?? alerts[0] ?? null;
+  const alerts = glassesEligibleAlerts(s);
+  const focus = glassesFocusAlert(s);
   const questions = openQuestions(s);
 
   if (view.page === 'alert' && focus) {
@@ -191,7 +202,7 @@ export function buildGlassesPage(
   if (s.milestone && serverNow - s.milestone.at < 15_000) lines.push(truncate(`! ${s.milestone.message}`, LINE));
   const quietOrStale = captureLine(s);
   const footer = truncate(
-    `${quietOrStale} · ${s.status.ai.mode === 'ai' ? 'AI on' : 'AI fallback'}${alerts.length ? ` · ${alerts.length} alert` : ''}`,
+    `${quietOrStale} · ${s.status.ai.mode === 'ai' ? 'AI on' : s.status.ai.mode === 'disabled' ? 'AI off' : 'AI fallback'}${alerts.length ? ` · ${alerts.length} alert` : ''}`,
     LINE,
   );
   const menu: GlassesMenuItem[] = [];

@@ -1,5 +1,6 @@
 import {
   buildGlassesPage,
+  glassesFocusAlert,
   type Alert,
   type GlassesAction,
   type GlassesPage,
@@ -41,10 +42,9 @@ export interface ControllerState {
   exitRequested: boolean;
 }
 
+/** The one alert eligible for the glasses: the server's focusAlertId only (no fallback). */
 export function focusedAlert(s: Snapshot | null): Alert | null {
-  if (!s) return null;
-  const open = s.alerts.filter((a) => a.status === 'open');
-  return open.find((a) => a.id === s.focusAlertId) ?? open[0] ?? null;
+  return s ? glassesFocusAlert(s) : null;
 }
 
 export function openQuestions(s: Snapshot | null): SavedQuestion[] {
