@@ -32,14 +32,15 @@ This file exists so work survives context compaction. Update after every milesto
 - [x] repo scaffold
 - [x] shared (19 tests)
 - [x] server (70 tests: rules, intelligence, security, ws, integration, restart, replay); built bundle smoke-tested; Dockerfile/compose written (docker not installed → image unbuilt)
-- [ ] extension
-- [ ] hub + glasses
-- [ ] simulator verification
-- [ ] packaging
-- [ ] docs
-- [ ] GitHub push
+- [x] extension (83 tests, loads in Edge)
+- [x] hub + glasses (51 tests)
+- [x] simulator verification (scripts/simulator-e2e.mjs)
+- [x] packaging (zip + ehpk)
+- [x] docs (README, ARCHITECTURE, TEST_RESULTS, BLOCKERS, DEMO, HANDOFF)
+- [x] GitHub push (private repo mikelord007/stagehand-g2)
 
 ## Checkpoint log
 
 - 21:55 server done. Extension + hub built by background subagents (they commit only their own dirs). Next: integrate, run simulator via automation port, packaging, docs.
 - Gotcha: backslash-u escapes I type in file contents get turned into literal characters; use String.fromCharCode in source instead.
+- 22:35 all deliverables done; npm run check green (223 tests). Server left running on :8787 (apps/server/data). Remaining = BLOCKERS.md (live Meet/Zoom, real AI key, physical G2, docker).

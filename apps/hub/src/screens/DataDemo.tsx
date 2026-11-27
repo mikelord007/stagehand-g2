@@ -69,8 +69,8 @@ const SCENARIOS: Record<ReplayScenarioId, { name: string; what: string }> = {
   recovery: { name: 'Recovery', what: 'A problem, then people say it works again.' },
   duplicate_messages: { name: 'Duplicate messages', what: 'The same messages delivered twice (dedupe check).' },
   ai_outage: { name: 'AI outage', what: 'Classification falls back to deterministic rules.' },
-  disconnection: { name: 'Capture disconnection', what: 'The extension stops sending heartbeats.' },
-  full_demo: { name: 'Full demo', what: 'All of the above in a 2–3 minute story.' },
+  disconnection: { name: 'Disconnection', what: 'Drops every live connection (phone, glasses, dashboard), then a screen-share problem arrives; clients must reconnect and recover it.' },
+  full_demo: { name: 'Full demo', what: 'Audio complaints, then a shared deploy blocker, then a recurring question (about 1 minute).' },
 };
 
 export function accelerateDemoInput(): WorkshopInput {
