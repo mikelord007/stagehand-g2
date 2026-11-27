@@ -82,6 +82,13 @@ export class GlassesController {
   private renderedAlertId: string | null = null;
   device: DeviceSnapshot = { connectType: null, model: null, batteryLevel: null, isWearing: null };
   private disposed = false;
+  /**
+   * After asking the system for the exit dialog we stop drawing, so we never
+   * fight the system overlay. Any input / foreground event (or a timeout, in
+   * case the user cancelled) resumes with a full rebuild.
+   */
+  private suspendedUntil = 0;
+  static readonly EXIT_SUSPEND_MS = 10_000;
 
   constructor(
     private readonly hub: Hub,
@@ -162,6 +169,10 @@ export class GlassesController {
 
   async render(): Promise<void> {
     if (this.disposed) return;
+    if (this.suspendedUntil) {
+      if (Date.now() < this.suspendedUntil) return;
+      this.resumeDrawing();
+    }
     const page = this.currentPage();
     if (page.layoutKey !== this.lastLayoutKey) {
       this.lastLayoutKey = page.layoutKey;
@@ -175,6 +186,12 @@ export class GlassesController {
       this.lastRender = { ok: r.ok, at: Date.now(), error: r.error };
       this.report(false);
     }
+  }
+
+  private resumeDrawing(): void {
+    this.suspendedUntil = 0;
+    this.ui.set({ exitRequested: false });
+    this.sink.invalidate?.();
   }
 
   private lastRender: { ok: boolean; at: number; error: string | null } | null = null;
@@ -208,6 +225,7 @@ export class GlassesController {
   async handleInput(input: GlassesInput): Promise<void> {
     if (this.disposed) return;
     this.ui.set({ lastInput: input.type });
+    if (this.suspendedUntil && input.type !== 'exit') this.resumeDrawing();
     const page = this.ui.get().page ?? this.currentPage();
     switch (input.type) {
       case 'up':
@@ -237,6 +255,7 @@ export class GlassesController {
         if (page.kind === 'home' || page.kind === 'connecting') {
           this.ui.set({ exitRequested: true });
           await this.sink.exitToSystem();
+          if (this.sink.mode === 'sdk') this.suspendedUntil = Date.now() + GlassesController.EXIT_SUSPEND_MS;
         } else {
           this.view = { ...this.view, page: 'home' };
           await this.render();

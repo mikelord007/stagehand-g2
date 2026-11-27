@@ -644,8 +644,8 @@ input[type='radio'] {
 
 /* The one loud element: the stage clock. */
 .clock {
-  background: var(--ink);
-  color: var(--paper);
+  background: #18202e;
+  color: #f2f5f9;
   border-radius: var(--r-lg);
   padding: 1.25rem 1.25rem 1rem;
   display: grid;
@@ -1025,14 +1025,14 @@ details > summary {
 
 .g2-body {
   top: 12.5%;
-  height: 52.08%;
+  height: 43.06%;
   padding: 1cqw;
 }
 
 .g2-menu {
   position: absolute;
-  top: 64.58%;
-  height: 25%;
+  top: 55.56%;
+  height: 34.03%;
   left: 0;
   right: 0;
   border: 1px solid var(--g2-dim);

@@ -211,6 +211,19 @@ describe('SDK glasses renderer', () => {
     expect(exits).toEqual([{ method: 'shutDownPageContainer', arg: 1 }]);
   });
 
+  it('after the exit dialog is requested, drawing pauses (no fighting the system overlay) then resumes with a rebuild', async () => {
+    const env = await setup(runningSnapshot());
+    env.bridge.emit({ sysEvent: { eventType: 3 } });
+    await flush(10);
+    env.bridge.clear();
+    vi.setSystemTime(T0 + 2000);
+    await env.rt.controller.render();
+    expect(env.bridge.calls).toHaveLength(0);
+    vi.setSystemTime(T0 + 12_000);
+    await env.rt.controller.render();
+    expect(env.bridge.methods()).toEqual(['rebuildPageContainer']);
+  });
+
   it('double-tap on a non-root page goes home instead of exiting', async () => {
     const env = await setup(runningSnapshot({ alerts: [makeAlert()], focusAlertId: 'a1' }));
     expect(env.rt.controller.viewState.page).toBe('alert');
