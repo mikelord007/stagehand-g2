@@ -16,7 +16,7 @@ export default tseslint.config(
   },
   {
     // Node build/automation scripts.
-    files: ['**/*.mjs', 'scripts/**/*.js'],
+    files: ['scripts/*.mjs', 'apps/server/build.mjs'],
     languageOptions: {
       globals: {
         console: 'readonly', process: 'readonly', Buffer: 'readonly', URL: 'readonly', fetch: 'readonly',
