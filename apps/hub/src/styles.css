@@ -1548,3 +1548,14 @@ details > summary {
   display: flex;
   gap: 0.25rem;
 }
+
+/* Narrow screens: the section nav scrolls inside the viewport instead of widening the page. */
+.topbar > nav {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 720px) {
+  .topbar > nav {
+    flex: 1 1 100%;
+  }
+}
