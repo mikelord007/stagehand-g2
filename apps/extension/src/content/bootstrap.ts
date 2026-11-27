@@ -1,7 +1,8 @@
 import { meetAdapter } from '../adapters/meet.js';
 import { zoomAdapter } from '../adapters/zoom.js';
 import type { Adapter, LocationLike } from '../adapters/types.js';
-import { CONTENT_CONFIG_KEY, CONTENT_GUARD, ContentConfig, StopContentMsg, type ContentMessage } from '../messages.js';
+import type { ContentMessage } from '../messages.js';
+import { CONTENT_CONFIG_KEY, CONTENT_GUARD, isStopMessage, parseContentConfig } from '../protocol.js';
 import { CaptureEngine, type EngineOptions } from './engine.js';
 
 export const ADAPTERS: readonly Adapter[] = [meetAdapter, zoomAdapter];
@@ -40,12 +41,12 @@ type Guarded = { [CONTENT_GUARD]?: ContentController; [CONTENT_CONFIG_KEY]?: unk
  */
 export function bootstrapContent(env: BootstrapEnv): ContentController | null {
   const w = env.win as Guarded;
-  const cfg = ContentConfig.safeParse(w[CONTENT_CONFIG_KEY]);
-  if (!cfg.success) return null;
+  const config = parseContentConfig(w[CONTENT_CONFIG_KEY]);
+  if (!config) return null;
 
   const existing = w[CONTENT_GUARD];
   if (existing) {
-    if (existing.captureId === cfg.data.captureId) return existing;
+    if (existing.captureId === config.captureId) return existing;
     existing.stop();
   }
 
@@ -56,16 +57,15 @@ export function bootstrapContent(env: BootstrapEnv): ContentController | null {
   let stopped = false;
   const onMessage: Listener = (msg, sender) => {
     if (sender.id !== env.runtime.id || sender.tab) return; // only our own service worker
-    const p = StopContentMsg.safeParse(msg);
-    if (p.success) controller.stop();
+    if (isStopMessage(msg) && msg.captureId === config.captureId) controller.stop();
   };
   const win = env.win as Partial<Pick<Window, 'addEventListener' | 'removeEventListener'>>;
   const onPageHide = (): void => controller.stop();
 
   const engine = new CaptureEngine({
     adapter,
-    captureId: cfg.data.captureId,
-    includeExisting: cfg.data.includeExisting,
+    captureId: config.captureId,
+    includeExisting: config.includeExisting,
     doc: env.doc,
     getLocation: env.getLocation,
     send: (m) => env.runtime.sendMessage(m),
@@ -74,7 +74,7 @@ export function bootstrapContent(env: BootstrapEnv): ContentController | null {
   });
 
   const controller: ContentController = {
-    captureId: cfg.data.captureId,
+    captureId: config.captureId,
     engine,
     stop() {
       if (stopped) return;

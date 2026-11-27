@@ -69,20 +69,5 @@ export type PopupCommand = z.infer<typeof PopupCommand>;
 
 /* ----------------------------------------------------- worker → content */
 
-/** Config handed to the content script at injection time (no secrets). */
-export const ContentConfig = z.object({
-  captureId: CaptureId,
-  includeExisting: z.boolean(),
-});
-export type ContentConfig = z.infer<typeof ContentConfig>;
-
-export const StopContentMsg = z.object({
-  type: z.literal('stagehand_stop'),
-  captureId: CaptureId,
-});
-export type StopContentMsg = z.infer<typeof StopContentMsg>;
-
-/** Global (isolated-world) property names used by the injected scripts. */
-export const CONTENT_CONFIG_KEY = '__stagehandCaptureConfig';
-/** Idempotency guard: a window symbol (isolated world) holding the running controller. */
-export const CONTENT_GUARD: unique symbol = Symbol.for('stagehand.capture.controller');
+// Worker → content shapes are defined zod-free in protocol.ts (the content bundle must stay small).
+export { CONTENT_CONFIG_KEY, CONTENT_GUARD, type ContentConfig, type StopContentMsg } from './protocol.js';

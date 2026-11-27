@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stagehand capture</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icons/icon-32.png" width="20" height="20" alt="">
+    <h1>Stagehand capture</h1>
+  </header>
+
+  <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
+
+  <!-- ============================================================ pairing -->
+  <section aria-labelledby="pair-h">
+    <h2 id="pair-h">Pairing</h2>
+
+    <form id="pair-form" novalidate>
+      <p class="hint">In the Stagehand dashboard, create an <strong>extension</strong> pairing code, then enter it here.</p>
+      <label for="server-url">Server URL</label>
+      <input id="server-url" name="serverUrl" type="url" inputmode="url" autocomplete="url"
+             placeholder="https://stagehand.example.com" required>
+      <label for="pair-code">Pairing code</label>
+      <input id="pair-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"
+             placeholder="e.g. 7KQ2-MX9P" required minlength="6" maxlength="40">
+      <button id="pair-btn" type="submit" class="primary">Pair</button>
+      <p class="fine">Chrome will ask to allow access to that server only.</p>
+    </form>
+
+    <div id="paired" hidden>
+      <p class="paired-line">Paired to <strong id="workshop-title"></strong></p>
+      <p class="fine">Server: <span id="server-label"></span></p>
+      <p id="pair-invalid" class="warn" role="alert" hidden></p>
+      <button id="unpair-btn" type="button" class="secondary">Unpair</button>
+    </div>
+  </section>
+
+  <!-- ============================================================ tabs -->
+  <section aria-labelledby="tabs-h" id="capture-section">
+    <h2 id="tabs-h">Meeting tab</h2>
+    <fieldset id="tab-list-fs">
+      <legend class="sr-only">Choose the meeting tab to capture</legend>
+      <ul id="tab-list" class="tab-list"></ul>
+      <p id="no-tabs" class="hint" hidden>No Google Meet or Zoom Web App tabs are open. Join the meeting in a browser tab first.</p>
+    </fieldset>
+    <label class="check">
+      <input id="include-existing" type="checkbox">
+      Include messages already visible in the chat panel
+    </label>
+    <div class="row">
+      <button id="start-btn" type="button" class="primary">Start capture</button>
+      <button id="stop-btn" type="button" class="danger">Stop capture</button>
+    </div>
+  </section>
+
+  <!-- ============================================================ health -->
+  <section aria-labelledby="health-h">
+    <h2 id="health-h">Capture health</h2>
+    <p id="state-badge" class="badge" data-state="stopped">Stopped</p>
+    <p id="state-detail" class="fine"></p>
+    <dl class="health">
+      <dt>Platform</dt><dd id="h-platform">—</dd>
+      <dt>Last message seen</dt><dd id="h-last">—</dd>
+      <dt>Messages sent</dt><dd id="h-sent">0</dd>
+      <dt>Buffered</dt><dd id="h-buffered">0</dd>
+      <dt>Dropped</dt><dd id="h-dropped">0</dd>
+      <dt>Skipped private</dt><dd id="h-private">0</dd>
+      <dt>Skipped ambiguous</dt><dd id="h-ambiguous">0</dd>
+      <dt>Skipped (your own)</dt><dd id="h-self">0</dd>
+      <dt>Last delivery</dt><dd id="h-delivery">—</dd>
+      <dt>Server session</dt><dd id="h-session">—</dd>
+      <dt>Backend</dt><dd id="h-backend">—</dd>
+    </dl>
+  </section>
+
+  <!-- ============================================================ explanation -->
+  <section aria-labelledby="about-h">
+    <details>
+      <summary id="about-h">What is captured — please read</summary>
+      <ul class="facts">
+        <li><strong>Keep the chat panel open</strong> in the meeting tab. Stagehand reads the chat panel on screen; if it is closed, nothing is captured.</li>
+        <li>Only messages <strong>visible to you in that tab</strong> are captured, starting from when you press Start (unless you tick “include messages already visible”).</li>
+        <li>Chat history from before capture started, and messages the platform has already scrolled out of the page, are <strong>not available</strong>.</li>
+        <li><strong>Private / direct messages are never captured.</strong> On Zoom, messages whose recipient is not clearly “Everyone” are skipped and counted.</li>
+        <li><strong>Your own messages are excluded.</strong></li>
+        <li>Works with Google Meet and the <strong>Zoom Web App in the browser</strong> only. Chat in the native Zoom desktop app cannot be captured.</li>
+        <li>Platform page layouts change. If the state shows “unsupported layout”, capture is paused — nothing is guessed.</li>
+      </ul>
+    </details>
+    <p class="disclosure"><strong>AI processing:</strong> captured chat text, display names and times are sent to <em>your</em> Stagehand server, which may process them with the AI provider configured by the server owner to spot shared problems and questions.</p>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -73,6 +73,7 @@ describe('content bootstrap', () => {
     const l = [...listeners][0]!;
     l({ type: 'stagehand_stop', captureId: 'cap_abcdef01' }, { id: 'other-ext' });
     l({ type: 'stagehand_stop', captureId: 'cap_abcdef01' }, { id: 'ext-id', tab: { id: 1 } });
+    l({ type: 'stagehand_stop', captureId: 'cap_stale_99' }, { id: 'ext-id' }); // stale stop for an older run
     expect(c.engine.isRunning).toBe(true);
     l({ type: 'stagehand_stop', captureId: 'cap_abcdef01' }, { id: 'ext-id' });
     expect(c.engine.isRunning).toBe(false);

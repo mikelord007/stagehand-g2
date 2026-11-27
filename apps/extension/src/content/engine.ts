@@ -1,4 +1,5 @@
-import { BoundedSet, authorKeyFromName, computeSourceKeys, LIMITS, normalizeWhitespace, type CaptureState } from '@stagehand/shared';
+import { BoundedSet, authorKeyFromName, computeSourceKeys, normalizeWhitespace, type CaptureState } from '@stagehand/shared';
+import { AUTHOR_MAX, TEXT_MAX } from '../protocol.js';
 import type { Adapter, LocationLike, ParsedMessage } from '../adapters/types.js';
 import type { CapturedMessage, ContentMessage } from '../messages.js';
 
@@ -200,10 +201,10 @@ export class CaptureEngine {
       platform: this.o.adapter.platform,
       originalTimestamp: m.timeLabel,
       observedAt: now,
-      authorName: m.authorName.slice(0, LIMITS.authorNameMax),
+      authorName: m.authorName.slice(0, AUTHOR_MAX),
       authorId: m.authorId,
       identityQuality: m.identityQuality,
-      text: normalizeWhitespace(m.text).slice(0, LIMITS.messageTextMax),
+      text: normalizeWhitespace(m.text).slice(0, TEXT_MAX),
       scope: 'everyone',
     };
   }
