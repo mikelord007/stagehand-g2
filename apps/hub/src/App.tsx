@@ -11,7 +11,7 @@ import { CalendarScreen } from './screens/Calendar';
 import { DataScreen } from './screens/Data';
 import { MaterialsScreen } from './screens/Materials';
 import { Onboarding } from './screens/Onboarding';
-import { PairingScreen } from './screens/Pairing';
+import { FollowLine, PairingScreen } from './screens/Pairing';
 import { QuestionsScreen } from './screens/Questions';
 import { SettingsScreen } from './screens/Settings';
 import { useHub, useHubState, useServerNow } from './store/context';
@@ -70,7 +70,7 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
       <header className="topbar">
         <div className="topbar-id">
           <p className="brand">Stagehand</p>
-          <p className="workshop-name">{st.snapshot?.workshop.title ?? st.config.workshopTitle ?? 'Workshop'}</p>
+          <p className="workshop-name">{st.snapshot?.workshop.title ?? st.config.workshopTitle ?? (st.noWorkshop ? 'No workshop yet' : 'Workshop')}</p>
         </div>
         <nav aria-label="Sections">
           <ul className="nav">
@@ -102,7 +102,16 @@ function TabBody({ tab, runtime, onOpenWorkshop }: { tab: Tab; runtime: GlassesR
   const newRun = useTask(() => hub.newSession());
   // Calendar import does not depend on the current workshop's run.
   if (tab === 'calendar') return <CalendarScreen onOpenWorkshop={onOpenWorkshop} />;
+  // Devices are paired to the account, not to one workshop.
+  if (tab === 'pairing') return <PairingScreen />;
   if (!snap) {
+    if (st.noWorkshop) {
+      return (
+        <Empty title="Waiting for a workshop">
+          <p>Create or import one on your computer. This phone switches to it automatically — no need to pair again.</p>
+        </Empty>
+      );
+    }
     if (st.noSession) {
       return (
         <Empty title="No active run for this workshop">
@@ -114,7 +123,6 @@ function TabBody({ tab, runtime, onOpenWorkshop }: { tab: Tab; runtime: GlassesR
         </Empty>
       );
     }
-    if (tab === 'pairing' && st.config.workshopId) return <PairingScreen workshopId={st.config.workshopId} />;
     return (
       <div className="loading" role="status" aria-live="polite">
         {st.loadError ? 'Waiting for the server…' : 'Loading workshop…'}
@@ -132,8 +140,6 @@ function TabBody({ tab, runtime, onOpenWorkshop }: { tab: Tab; runtime: GlassesR
       return <MaterialsScreen snapshot={snap} />;
     case 'settings':
       return <SettingsScreen snapshot={snap} />;
-    case 'pairing':
-      return <PairingScreen workshopId={snap.workshop.id} />;
     case 'data':
       return <DataScreen snapshot={snap} />;
   }
@@ -147,6 +153,7 @@ function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: Glasse
         <Countdown snapshot={snapshot} />
         <MilestoneToast snapshot={snapshot} serverNow={now} />
         <SessionControls snapshot={snapshot} />
+        <FollowLine />
       </div>
       <div className="live-alerts">
         <AlertsPanel snapshot={snapshot} />

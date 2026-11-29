@@ -45,8 +45,8 @@ export function DataScreen({ snapshot }: { snapshot: Snapshot }) {
           <section className="panel panel-danger">
             <h2 className="panel-title">Delete workshop</h2>
             <p>
-              Permanently deletes “{snapshot.workshop.title}” with all its sessions, messages, alerts, questions and paired devices. Paired devices stop
-              working immediately.
+              Permanently deletes “{snapshot.workshop.title}” with all its sessions, messages, alerts and questions. Your paired extension and phone stay
+              paired and follow your next workshop.
             </p>
             <ConfirmButton confirmLabel="Delete workshop permanently" onConfirm={() => void delWorkshop.run()} busy={delWorkshop.pending}>
               Delete workshop…

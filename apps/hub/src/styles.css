@@ -1743,3 +1743,27 @@ textarea {
   max-width: 70ch;
   color: var(--ink-2);
 }
+
+/* Which workshop the paired devices follow (owner, quiet). */
+.follow-line {
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  margin: 0.5rem 0;
+}
+
+.follow-line strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.pair-another {
+  margin: 0.75rem 0;
+}
+
+.pair-another > summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}

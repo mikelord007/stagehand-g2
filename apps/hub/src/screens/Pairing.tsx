@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ClientKind, PairedClient } from '@stagehand/shared';
 import { Button, ConfirmButton, Empty, ErrorNote, timeAgo, useTask } from '../components/ui';
-import { useHub, useLocalNow } from '../store/context';
+import { useHub, useHubState, useLocalNow } from '../store/context';
 
 export const KIND_NAME: Record<ClientKind, string> = { extension: 'Chat-capture extension', plugin: 'Even Hub phone plugin' };
 
@@ -18,12 +18,18 @@ const INSTRUCTIONS: Record<ClientKind, string[]> = {
   ],
 };
 
-export function PairingCodeCard({ kind, workshopId, autoCreate = false }: { kind: ClientKind; workshopId: string; autoCreate?: boolean }) {
+/** Paired, not revoked and not expired. */
+export function isUsableClient(c: PairedClient, now = Date.now()): boolean {
+  return !c.revokedAt && c.expiresAt > now;
+}
+
+/** Account-level pairing code: the device follows whichever workshop is active. */
+export function PairingCodeCard({ kind, autoCreate = false }: { kind: ClientKind; autoCreate?: boolean }) {
   const hub = useHub();
   const now = useLocalNow(1000);
   const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
   const task = useTask(async () => {
-    const r = await hub.api.createPairingCode(workshopId, kind);
+    const r = await hub.api.createPairingCode(kind);
     // expiresAt is server time; convert to local for the countdown.
     setCode({ code: r.code, expiresAt: r.expiresAt - hub.state.clockOffset });
     return r;
@@ -62,12 +68,41 @@ export function PairingCodeCard({ kind, workshopId, autoCreate = false }: { kind
   );
 }
 
-export function PairingScreen({ workshopId }: { workshopId: string }) {
+/** Owner: one quiet line saying which workshop the paired devices follow right now. */
+export function FollowLine({ className = '' }: { className?: string }) {
+  const st = useHubState();
+  const a = st.activeWorkshop;
+  if (st.config.role !== 'owner' || !a) return null;
+  const cls = `follow-line ${className}`.trim();
+  if (!a.workshopId) {
+    return (
+      <p className={cls} data-testid="follow-line">
+        No workshop for your extension and phone to follow yet.
+      </p>
+    );
+  }
+  const other = a.workshopId !== st.config.workshopId;
+  return (
+    <p className={cls} data-testid="follow-line">
+      Your extension and phone follow: <strong>{a.workshopTitle ?? 'Untitled workshop'}</strong>
+      {other
+        ? a.otherIsLive
+          ? ' — it is running live, so they stay with it until that run ends or you start this one.'
+          : ' — not the workshop open here.'
+        : null}
+    </p>
+  );
+}
+
+export function PairingScreen() {
   const hub = useHub();
   const [clients, setClients] = useState<PairedClient[] | null>(null);
-  const load = useTask(async () => setClients(await hub.api.listClients(workshopId)));
+  const load = useTask(async () => setClients(await hub.api.listClients()));
   const { run: reload } = load;
-  const refresh = useCallback(() => void reload(), [reload]);
+  const refresh = useCallback(() => {
+    void reload();
+    void hub.loadActiveWorkshop();
+  }, [reload, hub]);
   useEffect(() => refresh(), [refresh]);
   const revoke = useTask(async (id: string) => {
     await hub.api.revokeClient(id);
@@ -81,9 +116,11 @@ export function PairingScreen({ workshopId }: { workshopId: string }) {
           Refresh list
         </Button>
       </div>
+      <p className="lede">Pair once — devices follow whichever workshop you start.</p>
+      <FollowLine />
       <div className="two-up">
-        <PairingCodeCard kind="extension" workshopId={workshopId} />
-        <PairingCodeCard kind="plugin" workshopId={workshopId} />
+        <PairingCodeCard kind="extension" />
+        <PairingCodeCard kind="plugin" />
       </div>
       <section className="panel" aria-labelledby="pc-title">
         <h2 className="panel-title" id="pc-title">
@@ -94,7 +131,7 @@ export function PairingScreen({ workshopId }: { workshopId: string }) {
           <p className="muted">Loading…</p>
         ) : clients.length === 0 ? (
           <Empty title="Nothing paired yet">
-            <p>Generate a code above for the chat-capture extension and the phone plugin.</p>
+            <p>Generate a code above for the chat-capture extension and the phone plugin. You only need to do this once.</p>
           </Empty>
         ) : (
           <table className="table">

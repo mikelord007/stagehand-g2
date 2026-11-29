@@ -196,7 +196,7 @@ export function SettingsScreen({ snapshot }: { snapshot: Snapshot }) {
           </div>
           <div>
             <dt>Signed in as</dt>
-            <dd>{config.role === 'owner' ? 'Owner (full access)' : 'Paired plugin (this workshop only)'}</dd>
+            <dd>{config.role === 'owner' ? 'Owner (full access)' : 'Paired plugin (follows your active workshop)'}</dd>
           </div>
         </dl>
         <ConfirmButton

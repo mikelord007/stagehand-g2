@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { WorkshopSummary } from '@stagehand/shared';
+import type { ClientKind, PairedClient, WorkshopSummary } from '@stagehand/shared';
 import type { HealthResponse } from '../api/client';
 import { AgendaForm, emptyDraft, validateDraft, type AgendaDraft, type DraftErrors } from '../components/AgendaForm';
 import { Button, ErrorNote, Field, LevelText, StatusMark, useTask } from '../components/ui';
@@ -7,7 +7,7 @@ import { normalizeServerUrl } from '../config';
 import { allStatuses, isGlassesConfirmed, bestGlasses } from '../status';
 import { useHub, useHubState, useLocalNow } from '../store/context';
 import { AI_DISCLOSURE } from './Settings';
-import { PairingCodeCard } from './Pairing';
+import { PairingCodeCard, isUsableClient } from './Pairing';
 import { CalendarScreen } from './Calendar';
 
 type StepId = 'connect' | 'auth' | 'workshop' | 'extension' | 'plugin' | 'test' | 'start';
@@ -31,12 +31,36 @@ export function Onboarding() {
   const st = useHubState();
   const inPlugin = st.bridgeMode === 'sdk';
   const [role, setRole] = useState<'owner' | 'plugin'>(st.config.role ?? (inPlugin ? 'plugin' : 'owner'));
-  const initial: StepId = st.config.token && st.config.workshopId ? 'test' : st.config.token && st.config.role === 'owner' ? 'workshop' : 'connect';
+  const initial: StepId =
+    st.config.token && (st.config.workshopId || st.config.role === 'plugin') ? 'test' : st.config.token && st.config.role === 'owner' ? 'workshop' : 'connect';
   const [step, setStep] = useState<StepId>(initial);
   const steps = stepsFor(role);
   const idx = steps.indexOf(step);
   const next = () => setStep(steps[Math.min(idx + 1, steps.length - 1)]!);
   const back = () => setStep(steps[Math.max(idx - 1, 0)]!);
+
+  // Devices are paired once to the account: a second workshop's setup must not ask again.
+  const [devices, setDevices] = useState<PairedClient[] | null>(null);
+  const isOwner = st.config.role === 'owner' && Boolean(st.config.token);
+  const pairingStep = step === 'workshop' || step === 'extension' || step === 'plugin';
+  useEffect(() => {
+    if (!isOwner || !pairingStep) return;
+    let cancelled = false;
+    hub.api
+      .listClients()
+      .then((list) => {
+        if (!cancelled) setDevices(list);
+      })
+      .catch(() => {
+        // Unknown: fall back to offering a pairing code.
+        if (!cancelled) setDevices((d) => d ?? []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hub, isOwner, pairingStep]);
+  const pairedOf = (kind: ClientKind): PairedClient[] => (devices ?? []).filter((c) => c.kind === kind && isUsableClient(c));
+  const alreadyPaired = (s: StepId) => (s === 'extension' || s === 'plugin') && pairedOf(s).length > 0;
 
   return (
     <main className="onboarding" id="main">
@@ -47,8 +71,12 @@ export function Onboarding() {
       </header>
       <ol className="stepper" aria-label="Setup steps">
         {steps.map((s, i) => (
-          <li key={s} className={i < idx ? 'is-done' : i === idx ? 'is-current' : undefined} aria-current={i === idx ? 'step' : undefined}>
-            <span className="step-num">{i + 1}</span>
+          <li
+            key={s}
+            className={i === idx ? 'is-current' : i < idx || alreadyPaired(s) ? 'is-done' : undefined}
+            aria-current={i === idx ? 'step' : undefined}
+          >
+            <span className="step-num">{alreadyPaired(s) ? <>✓<span className="sr-only"> already done</span></> : i + 1}</span>
             <span className="step-name">{STEP_NAME[s]}</span>
           </li>
         ))}
@@ -60,17 +88,8 @@ export function Onboarding() {
         {step === 'connect' ? <ConnectStep onDone={next} /> : null}
         {step === 'auth' ? <AuthStep role={role} setRole={setRole} inPlugin={inPlugin} onDone={(r) => setStep(r === 'owner' ? 'workshop' : 'test')} /> : null}
         {step === 'workshop' ? <WorkshopStep onDone={next} /> : null}
-        {step === 'extension' && st.config.workshopId ? (
-          <>
-            <PairingCodeCard kind="extension" workshopId={st.config.workshopId} autoCreate />
-            <StepNav onBack={back} onNext={next} nextLabel="Continue" skip />
-          </>
-        ) : null}
-        {step === 'plugin' && st.config.workshopId ? (
-          <>
-            <PairingCodeCard kind="plugin" workshopId={st.config.workshopId} autoCreate />
-            <StepNav onBack={back} onNext={next} nextLabel="Continue" skip />
-          </>
+        {step === 'extension' || step === 'plugin' ? (
+          <DeviceStep key={step} kind={step} devices={devices === null ? null : pairedOf(step)} onBack={back} onNext={next} />
         ) : null}
         {step === 'test' ? (
           <>
@@ -88,6 +107,42 @@ export function Onboarding() {
         </p>
       ) : null}
     </main>
+  );
+}
+
+/** Pair the extension / phone, or show that the account already has one (no new code is generated then). */
+function DeviceStep({ kind, devices, onBack, onNext }: { kind: ClientKind; devices: PairedClient[] | null; onBack: () => void; onNext: () => void }) {
+  if (devices === null) {
+    return (
+      <>
+        <p className="muted" role="status">
+          Checking your paired devices…
+        </p>
+        <StepNav onBack={onBack} onNext={onNext} nextLabel="Continue" />
+      </>
+    );
+  }
+  if (devices.length > 0) {
+    return (
+      <>
+        <p className="note note-ok" data-testid={`already-paired-${kind}`}>
+          <span aria-hidden="true">✓ </span>
+          Already paired: {devices.map((d) => d.label).join(', ')}. It follows whichever workshop you start, so there is nothing to do here.
+        </p>
+        <details className="pair-another">
+          <summary>Pair another {kind === 'extension' ? 'browser' : 'phone'}</summary>
+          <PairingCodeCard kind={kind} />
+        </details>
+        <StepNav onBack={onBack} onNext={onNext} nextLabel="Continue" />
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="muted">Pair once — the extension and phone follow whichever workshop you start.</p>
+      <PairingCodeCard kind={kind} autoCreate />
+      <StepNav onBack={onBack} onNext={onNext} nextLabel="Continue" skip />
+    </>
   );
 }
 

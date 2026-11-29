@@ -51,7 +51,7 @@ export async function applyLaunchParams(
       workshopTitle: r.workshopTitle,
       onboarded: true,
     });
-    hub.notify('ok', `Paired with “${r.workshopTitle}”.`);
+    hub.notify('ok', r.workshopTitle ? `Paired. Following “${r.workshopTitle}”.` : 'Paired. Waiting for a workshop — create or import one on your computer.');
     return 'paired';
   } catch (e) {
     if (!cfg.token) hub.updateConfig({ serverUrl: server });
