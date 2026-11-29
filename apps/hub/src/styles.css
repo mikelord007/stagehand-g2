@@ -2409,3 +2409,7 @@ input.num {
 .g2-canvas pre.g2-hdr.has-icon {
   left: 4.86cqw;
 }
+
+.add-reminder .reminder-time {
+  margin-bottom: 12px;
+}
