@@ -162,6 +162,7 @@ export class Background {
     const v = validateRuntimeMessage(raw, sender, { extensionId: this.d.extensionId, capture });
     if (!v.ok) return { ok: false, error: v.reason, ...(v.stop ? { stop: true } : {}) };
     if (v.kind === 'content') return this.handleContent(v.message, v.frameId);
+    if (v.kind === 'prompt') return this.handlePrompt(v.command.type, v.tabId);
     return this.handleCommand(v.command);
   }
 
@@ -175,6 +176,16 @@ export class Background {
         await this.stopCapture(`Meeting ended: ${msg.reason}`, { notifyTab: true, finalState: 'meeting_ended', captureId: msg.captureId });
         return { ok: true, stop: true };
     }
+  }
+
+  /** The join prompt in a meeting tab: may it offer to capture, and "start capturing this tab". */
+  async handlePrompt(type: 'prompt_state' | 'prompt_start', tabId: number): Promise<{ ok: boolean; paired?: boolean; capturing?: boolean; error?: string }> {
+    if (type === 'prompt_start') {
+      const r = await this.startCapture(tabId, false);
+      return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+    const s = await load(this.d.kv, ['pairing', 'capture']);
+    return { ok: true, paired: !!s.pairing && !s.pairing.invalid, capturing: s.capture?.tabId === tabId };
   }
 
   async handleCommand(cmd: PopupCommand): Promise<CommandResponse> {

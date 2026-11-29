@@ -71,6 +71,8 @@ export const MEET = {
     'textarea[aria-label*="message" i]',
   ],
   panelContainer: '[data-panel-id], aside, [role="complementary"]',
+  /** UNVERIFIED. Meet's own button that opens the chat panel (labelled "Chat with everyone"). */
+  chatToggle: ['button[aria-label*="Chat with everyone" i]', '[role="button"][aria-label*="Chat with everyone" i]', 'button[aria-label="Chat" i]'],
 
   /**
    * UNVERIFIED. The scrolling list of messages inside the panel. Meet announces new chat

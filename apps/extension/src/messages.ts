@@ -67,6 +67,12 @@ export const PopupCommand = z.discriminatedUnion('type', [
 ]);
 export type PopupCommand = z.infer<typeof PopupCommand>;
 
+/* ------------------------------------------- join prompt (meeting tab) → worker */
+
+/** Sent by the always-on prompt script in a meeting tab. Carries nothing: the worker uses the sender's tab. */
+export const PromptCommand = z.discriminatedUnion('type', [z.object({ type: z.literal('prompt_state') }), z.object({ type: z.literal('prompt_start') })]);
+export type PromptCommand = z.infer<typeof PromptCommand>;
+
 /* ----------------------------------------------------- worker → content */
 
 // Worker → content shapes are defined zod-free in protocol.ts (the content bundle must stay small).

@@ -51,6 +51,7 @@ const result = await build({
     background: join(root, 'src/background/index.ts'),
     content: join(root, 'src/content/index.ts'),
     popup: join(root, 'src/popup/popup.ts'),
+    prompt: join(root, 'src/prompt/index.ts'),
   },
   outdir: out,
   metafile: true,
@@ -71,11 +72,11 @@ copyFileSync(join(root, 'src/popup/popup.css'), join(out, 'popup.css'));
  * laid as an S, in a 32-unit box. Solid fills only. Each strip is [x, y, w, h, degrees, cx, cy, rgb].
  */
 const MARK = [
-  [6.5, 1.5, 24, 10, -5, 18.5, 6.5, [0x1c, 0x7a, 0x4b]],
-  [1.5, 20.5, 24, 10, -5, 13.5, 25.5, [0xa8, 0x59, 0x0a]],
-  [0.5, 11, 31, 10, 37, 16, 16, [0x17, 0x21, 0x1c]],
+  [6.5, 1.5, 24, 10, -5, 18.5, 6.5, [0x23, 0x23, 0x23]],
+  [1.5, 20.5, 24, 10, -5, 13.5, 25.5, [0x23, 0x23, 0x23]],
+  [0.5, 11, 31, 10, 37, 16, 16, [0x7b, 0x7b, 0x7b]],
 ];
-const PAPER = [0xf5, 0xf7, 0xf4];
+const PAPER = [0xee, 0xee, 0xee];
 
 function inRoundRect(x, y, x0, y0, x1, y1, r) {
   if (x < x0 || x > x1 || y < y0 || y > y1) return false;
@@ -142,6 +143,8 @@ const manifest = {
   icons,
   action: { default_title: 'Stagehand capture', default_popup: 'popup.html', default_icon: { 16: icons[16], 32: icons[32] } },
   background: { service_worker: 'background.js' },
+  // The join prompt: a small always-on script in the top frame of Meet tabs. The capture script itself is still injected only on Start.
+  content_scripts: [{ matches: ['https://meet.google.com/*'], js: ['prompt.js'], run_at: 'document_idle', all_frames: false }],
   // No `tabs` permission: host permissions below already expose URL/title of meeting tabs only.
   permissions: ['storage', 'scripting', 'alarms'],
   // Meeting origins only. Zoom Web App runs at app.zoom.us/wc/..., pwa.zoom.us/wc/... or <vanity>.zoom.us/wc/...
