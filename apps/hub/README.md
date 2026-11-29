@@ -16,6 +16,10 @@ The owner has five tabs, the phone four: **Live**, **Questions**, **Plan** (the 
 - **Settings save by themselves.** A change is sent 600 ms after the last edit (`patchWorkshop` with `expectedRevision`), and immediately if the screen is closed first. The header says "Saving…", "Saved" or "Not saved"; a 409 shows "Settings were changed elsewhere" with **Reload settings** and is not retried. Out-of-range numbers are not sent.
 - **Onboarding** is one column of steps with one primary action each. When the app is served by the Stagehand server itself (the stored server URL is this page's origin and `/api/health` answers), the "Connect to server" step is skipped; **Change server** brings it back.
 
+**Phone layout (720 px and below).** 16 px gutters and vertical steps of 12, 16, 24 and 32 px; every control is at least 44 px tall and form fields use 16 px text, so iOS does not zoom. In the header the mark stands in for the wordmark and the workshop picker takes the rest of the row (a paired phone shows the title, up to two lines). Status chips wrap in even rows with the details toggle at the right. The Questions filter is a full-width control of three equal segments. In an alert the main action fills the row and the quiet ones share the next. The alert sensitivity sentences ("Alert when 3 people report it within 45 seconds") become two labelled fields per rule on one grid; the inputs keep the same accessible names. Pairing cards, device rows and the destructive rows in Data stack, and the page ends with the tab bar's height plus the bottom safe-area inset.
+
+**Logo.** Three strips of spike tape (the tape a stagehand puts on the stage floor to mark positions) laid as an S: solid shapes in cue green, ink and amber, no outlines. The standalone file is `public/logo.svg` (served at `/logo.svg`; it switches to the dark-scheme colours by itself). The same drawing is the `Logo` component in `src/components/ui.tsx` (coloured by the CSS tokens), the inline favicon in `index.html`, and the extension icons, which `apps/extension/scripts/build.mjs` rasterises on a paper tile.
+
 Design tokens (paper, ink, one cue green, amber for attention, red for over time and errors; light by default, dark through `prefers-color-scheme`) are at the top of `src/styles.css`. Fonts are bundled with the app (`@fontsource-variable/bricolage-grotesque` for the clock and headings, `@fontsource-variable/hanken-grotesk` for everything else), because the phone WebView cannot reach a font CDN. Motion is limited to a 180 ms fade on tab change, opening disclosures and alerts arriving or leaving, and is off under `prefers-reduced-motion`.
 
 The glasses show one thing at a time. The default home page has the workshop countdown, the current section's time left or overtime, and a short teaching cue. When the server picks a new focus alert, the glasses switch to one alert ("Audio issue · 4 people"). The teacher acknowledges, saves or dismisses it with a scroll and a tap.
@@ -59,7 +63,7 @@ npx vitest run --project hub     # tests (jsdom, pinned jsdom 29 via test/jsdom-
 npx tsc --noEmit -p apps/hub && npx eslint apps/hub
 ```
 
-`node scripts/ui-shots.mjs <ownerToken> <workshopId> <outDir> [serverUrl] [light|dark]` (run from the repo root) saves a desktop and a phone screenshot of every tab from a running server.
+`node scripts/ui-shots.mjs <ownerToken> <workshopId> <outDir> [serverUrl] [light|dark] [phoneWidths] [owner|plugin]` (run from the repo root) saves a desktop and a phone screenshot of every tab from a running server; `phoneWidths` is a comma list such as `360,390,430`, and `plugin` with a paired phone's token captures the four-tab phone view.
 
 The server's CORS default is `*` and auth uses bearer tokens (no cookies), so the Vite dev origin can call a server on another port.
 
