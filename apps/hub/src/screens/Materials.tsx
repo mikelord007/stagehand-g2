@@ -3,6 +3,7 @@ import { AddContextSourceRequest, type ContextSource, type Snapshot, type Worksh
 import { Button, Empty, ErrorNote, Field, StatusMark, timeAgo, useTask } from '../components/ui';
 import type { Level } from '../status';
 import { useHub, useLocalNow } from '../store/context';
+import { AgendaSection } from './Agenda';
 import { RemindersSection } from './Reminders';
 import { WorkshopSection } from './Workshop';
 
@@ -41,7 +42,7 @@ function statusLine(ctx: WorkshopContext, now: number): string {
  * Workshop context: the calendar event, its slides/docs and any links or notes the teacher adds.
  * Answer drafts are grounded only in these.
  */
-/** The Materials tab: the workshop's title and length, then what answers are drafted from. */
+/** The Materials tab: the workshop's title and length, its agenda and reminders, then what answers are drafted from. */
 export function MaterialsScreen({ snapshot }: { snapshot: Snapshot }) {
   return (
     <section className="screen plan" aria-labelledby="mat-title">
@@ -50,6 +51,7 @@ export function MaterialsScreen({ snapshot }: { snapshot: Snapshot }) {
       </div>
       {/* Remount per workshop so a draft never leaks into another workshop. */}
       <WorkshopSection key={snapshot.workshop.id} snapshot={snapshot} />
+      <AgendaSection key={`ag-${snapshot.workshop.id}`} snapshot={snapshot} />
       <RemindersSection key={`rem-${snapshot.workshop.id}`} snapshot={snapshot} />
       <MaterialsList snapshot={snapshot} />
     </section>

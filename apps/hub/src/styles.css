@@ -1396,16 +1396,64 @@ p.loading {
 
 /* The workshop clock: its state, one large figure, one line under it. */
 .clock {
+  overflow: hidden;
+}
+
+.clock-main {
   padding: 20px var(--pad);
 }
 
-/* While the workshop runs the card takes the accent: an ongoing action. */
-.clock[data-status='running'] {
+/* While the workshop runs the block takes the accent: an ongoing action. */
+.clock[data-status='running'] > .clock-main {
   background: var(--accent);
 }
 
-.clock[data-status='running'] :is(.clock-state, .state, .clock-sub) {
+.clock[data-status='running'] > .clock-main :is(.clock-state, .state, .clock-sub) {
   color: var(--ink);
+}
+
+/* Where the agenda is: the current item, the next one in grey, and two small buttons to step by hand. */
+.agenda-now {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px var(--pad);
+}
+
+.agenda-now-text {
+  flex: 1;
+  min-width: 0;
+  margin-right: 6px;
+}
+
+.agenda-now-label,
+.agenda-now-next {
+  color: var(--ink-2);
+  font-size: 13px;
+  letter-spacing: -0.13px;
+}
+
+.agenda-now-title,
+.agenda-now-next {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agenda-now > .btn-icon,
+.agenda-tools > .btn-icon {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+}
+
+@media (pointer: coarse) {
+  .agenda-now > .btn-icon::after,
+  .agenda-tools > .btn-icon::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
 }
 
 .state {
@@ -1422,7 +1470,7 @@ p.loading {
 }
 
 .state-paused::before,
-.clock[data-status='running'] .state::before {
+.clock[data-status='running'] > .clock-main .state::before {
   background: var(--ink);
 }
 
@@ -2127,6 +2175,72 @@ input.num {
 
 .plan-section > form + .hint {
   padding: 6px 4px 0;
+}
+
+/* The agenda: a sequence, so it is numbered. Rows of one group, nothing between them. */
+.agenda-list {
+  padding: 6px var(--pad);
+  border-radius: var(--r);
+  background: var(--card);
+  --btn-bg: var(--fill-2);
+}
+
+.agenda-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.agenda-num {
+  flex: none;
+  width: 20px;
+  color: var(--ink-2);
+  font-size: 13px;
+  letter-spacing: -0.13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agenda-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.agenda-tools {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+.add-agenda {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.add-agenda > .field {
+  margin-top: 0;
+}
+
+.agenda-save {
+  margin-top: 12px;
+}
+
+.agenda-generate {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.candidate-agenda {
+  margin-top: 8px;
+}
+
+.candidate-agenda > ol {
+  display: grid;
+  gap: 4px;
+  padding: 0 0 8px 20px;
+  list-style: decimal;
 }
 
 /* ------------------------------------------------------------ questions */

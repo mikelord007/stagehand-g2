@@ -170,9 +170,13 @@ describe('calendar tab', () => {
     expect(cards[0]).toHaveTextContent('Google Meet');
     expect(cards[0]).toHaveTextContent('24 attendees');
     expect(cards[0]).toHaveTextContent('92% likely a workshop');
-    // A workshop is a title and a length: no proposed parts, nothing to edit before creating.
-    expect(within(cards[0]!).queryByText('Build the image')).toBeNull();
+    // The agenda prepared from the event is listed read-only, collapsed; there is nothing to edit here.
+    const agenda = within(cards[0]!).getByText('Agenda (2)').closest('details')!;
+    expect(agenda).not.toHaveAttribute('open');
+    expect([...agenda.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Intro', 'Build the image']);
+    expect(agenda).not.toHaveTextContent(/min|Dockerfile/);
     expect(within(cards[0]!).queryByRole('button', { name: /agenda/i })).toBeNull();
+    expect(within(cards[0]!).queryByRole('textbox')).toBeNull();
     expect(screen.getByText(/Scanned 2 events/)).toBeInTheDocument();
     const other = screen.getByText('Other events (1)').closest('details')!;
     expect(other).not.toHaveAttribute('open');
@@ -273,7 +277,7 @@ describe('materials', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Materials' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Workshop' })).toBeInTheDocument(); // title and length first, the sources below
     expect(screen.getByRole('heading', { name: 'Sources' })).toBeInTheDocument();
-    expect(screen.queryByText(/agenda|section/i)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Agenda' })).toBeInTheDocument();
     const items = await screen.findAllByTestId('source');
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('Google Slides, from the calendar event');

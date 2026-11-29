@@ -429,6 +429,17 @@ function CandidateCard({
         </p>
       ) : null}
 
+      {c.proposal && c.proposal.sections.length ? (
+        <details className="candidate-agenda">
+          <summary>Agenda ({c.proposal.sections.length})</summary>
+          <ol>
+            {c.proposal.sections.map((s) => (
+              <li key={s.id}>{s.title}</li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+
       {c.status === 'imported' ? (
         c.workshopId ? (
           <div className="form-actions">

@@ -194,6 +194,10 @@ export class ApiClient {
   patchWorkshop(wid: string, patch: WorkshopPatch) {
     return this.request('PATCH', `/api/workshops/${enc(wid)}`, patch, WorkshopSummary);
   }
+  /** Claude writes the agenda from the workshop's materials. Slow: it reads them first. */
+  generateAgenda(wid: string) {
+    return this.request('POST', `/api/workshops/${enc(wid)}/agenda/generate`, {}, WorkshopSummary, true, LONG_TIMEOUT_MS);
+  }
   deleteWorkshop(wid: string) {
     return this.request('DELETE', `/api/workshops/${enc(wid)}`);
   }

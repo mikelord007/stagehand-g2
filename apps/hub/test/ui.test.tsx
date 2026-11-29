@@ -235,16 +235,42 @@ describe('live view', () => {
     await user.keyboard('{Escape}');
   });
 
-  it('times the workshop as a whole: no parts, cues or step buttons, even when the stored workshop still has some', async () => {
+  it('shows where the agenda is under the timer and steps through it by hand, with nothing timed per item', async () => {
+    const user = userEvent.setup();
     const env = liveHub(running());
     mount(env.hub);
     const clock = screen.getByRole('region', { name: 'Workshop timer' });
     expect(clock).toHaveAttribute('data-status', 'running');
-    expect(clock).toHaveTextContent('Running');
     expect(clock).toHaveTextContent('left in the workshop');
-    expect(clock).not.toHaveTextContent(/Section|Next:|Cue|Deploy|Welcome/);
-    expect(screen.queryByRole('button', { name: /section/i })).toBeNull();
+    const row = within(clock).getByRole('group', { name: 'Agenda' });
+    // The running fixture is on the second of three items.
+    expect(within(row).getByTestId('agenda-now')).toHaveTextContent('Deploy');
+    expect(row).toHaveTextContent('Next: Q&A');
+    expect(row).not.toHaveTextContent(/min|left|Cue|Check audio/);
     expect(screen.queryByLabelText('Agenda running order')).toBeNull();
+    await user.click(within(row).getByRole('button', { name: 'Next agenda item' }));
+    await user.click(within(row).getByRole('button', { name: 'Previous agenda item' }));
+    await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(2));
+    expect(actions(env.fetchMock.calls).map((a) => a.type)).toEqual(['next_section', 'prev_section']);
+  });
+
+  it('disables the agenda buttons at the ends and hides the row when there is no agenda', async () => {
+    const first = makeSnapshot();
+    const at = (i: number) => ({ ...first, session: { ...first.session, timer: { ...first.session.timer, currentSectionIndex: i } } });
+    mount(liveHub(at(0)).hub);
+    expect(screen.getByTestId('agenda-now')).toHaveTextContent('Welcome');
+    expect(screen.getByRole('button', { name: 'Previous agenda item' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next agenda item' })).toBeEnabled();
+    cleanup();
+    // An index past the end (the agenda got shorter) lands on the last item.
+    mount(liveHub(at(7)).hub);
+    expect(screen.getByTestId('agenda-now')).toHaveTextContent('Q&A');
+    expect(screen.getByRole('group', { name: 'Agenda' })).toHaveTextContent('Last item');
+    expect(screen.getByRole('button', { name: 'Next agenda item' })).toBeDisabled();
+    cleanup();
+    mount(liveHub({ ...first, workshop: { ...first.workshop, sections: [] } }).hub);
+    expect(screen.getByRole('region', { name: 'Workshop timer' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Agenda' })).toBeNull();
   });
 
   it('an ended run offers only Start a new run', () => {
@@ -397,6 +423,101 @@ describe('saved questions', () => {
       ['q1', 'deferred'],
       ['q2', 'open'],
     ]);
+  });
+});
+
+describe('agenda', () => {
+  const noAgenda = () => {
+    const snap = makeSnapshot();
+    return { ...snap, workshop: { ...snap.workshop, sections: [] } };
+  };
+  type Sections = ReturnType<typeof makeSnapshot>['workshop']['sections'];
+  const summary = (snap: ReturnType<typeof makeSnapshot>, sections: Sections, revision: number) => ({ workshop: { ...snap.workshop, sections, revision }, currentSession: snap.session, clients: [] });
+  const titles = (list: HTMLElement) => within(list).getAllByTestId('agenda-item').map((li) => li.querySelector('.agenda-title')?.textContent);
+
+  it('edits the order by hand and saves titles only, with an even split and no cues', async () => {
+    const user = userEvent.setup();
+    let patched: { sections: Sections; expectedRevision: number } | null = null;
+    const snap = makeSnapshot();
+    const env = liveHub(snap, {
+      'PATCH /api/workshops/w1': (c) => {
+        patched = c.body as { sections: Sections; expectedRevision: number };
+        return { body: summary(snap, patched.sections, 4) };
+      },
+    });
+    mount(env.hub);
+    await user.click(screen.getByRole('button', { name: 'Materials' }));
+    const list = screen.getByRole('list', { name: 'Agenda items' });
+    expect(titles(list)).toEqual(['Welcome', 'Deploy', 'Q&A']);
+    expect(list).not.toHaveTextContent(/min|Check audio/);
+    expect(screen.queryByRole('button', { name: 'Save agenda' })).toBeNull(); // nothing changed yet
+    await user.click(screen.getByRole('button', { name: 'Move item 3 up' }));
+    await user.click(screen.getByRole('button', { name: 'Remove item 1: Welcome' }));
+    await user.type(screen.getByLabelText('Add item'), 'Wrap up');
+    await user.click(screen.getByRole('button', { name: 'Add item' }));
+    expect(titles(list)).toEqual(['Q&A', 'Deploy', 'Wrap up']);
+    // A refresh from the server must not undo edits that are not saved yet.
+    await env.hub.refresh();
+    expect(titles(list)).toEqual(['Q&A', 'Deploy', 'Wrap up']);
+    await user.click(screen.getByRole('button', { name: 'Save agenda' }));
+    expect(await screen.findByText('Agenda saved.')).toBeInTheDocument();
+    const sent = patched as unknown as { sections: Sections; expectedRevision: number };
+    expect(sent.expectedRevision).toBe(3);
+    expect(sent.sections.map((x) => [x.title, x.plannedSec, x.cue])).toEqual([
+      ['Q&A', 1200, ''],
+      ['Deploy', 1200, ''],
+      ['Wrap up', 1200, ''],
+    ]);
+    expect(new Set(sent.sections.map((x) => x.id)).size).toBe(3);
+  });
+
+  it('limits an item to 32 characters and does not add an empty one', async () => {
+    const user = userEvent.setup();
+    const env = liveHub(noAgenda());
+    mount(env.hub);
+    await user.click(screen.getByRole('button', { name: 'Materials' }));
+    expect(screen.getByText('No agenda yet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add item' }));
+    expect(await screen.findByText('Write the item.')).toBeInTheDocument();
+    const input = screen.getByLabelText('Add item');
+    expect(input).toHaveAttribute('maxlength', '32');
+    await user.type(input, 'x'.repeat(40));
+    await user.click(screen.getByRole('button', { name: 'Add item' }));
+    expect(screen.getByTestId('agenda-item')).toHaveTextContent('x'.repeat(32));
+    expect(screen.getByTestId('agenda-item')).not.toHaveTextContent('x'.repeat(33));
+    expect(env.fetchMock.calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('writes the agenda from the materials: at once when empty, after a confirmation when there are items; server errors are shown', async () => {
+    const user = userEvent.setup();
+    const empty = noAgenda();
+    let fail = false;
+    const written: Sections = [
+      { id: 'g1', title: 'Why containers', plannedSec: 1800, cue: '' },
+      { id: 'g2', title: 'Build the image', plannedSec: 1800, cue: '' },
+    ];
+    const env = liveHub(empty, {
+      'POST /api/workshops/w1/agenda/generate': () =>
+        fail ? { status: 409, body: { error: 'no_materials', message: 'Add materials first: there is nothing to write an agenda from.' } } : { body: summary(empty, written, 4) },
+    });
+    mount(env.hub);
+    await user.click(screen.getByRole('button', { name: 'Materials' }));
+    await user.click(screen.getByRole('button', { name: 'Write from my materials' }));
+    const list = await screen.findByRole('list', { name: 'Agenda items' });
+    expect(titles(list)).toEqual(['Why containers', 'Build the image']);
+    expect(screen.queryByRole('button', { name: 'Save agenda' })).toBeNull(); // already stored by the server
+    const posts = () => env.fetchMock.calls.filter((c) => c.url.endsWith('/agenda/generate'));
+    expect(posts()).toHaveLength(1);
+
+    // With items, writing again asks first.
+    fail = true;
+    await user.click(screen.getByRole('button', { name: 'Write from my materials' }));
+    const sheet = screen.getByRole('alertdialog', { name: 'Write from my materials?' });
+    expect(posts()).toHaveLength(1);
+    await user.click(within(sheet).getByRole('button', { name: 'Replace the agenda' }));
+    expect(await screen.findByText('Add materials first: there is nothing to write an agenda from.')).toBeInTheDocument();
+    expect(posts()).toHaveLength(2);
+    expect(titles(list)).toEqual(['Why containers', 'Build the image']); // a failure keeps what was there
   });
 });
 
