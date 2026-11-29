@@ -10,8 +10,12 @@ Authentication is `Authorization: Bearer <token>`. Tokens are random 256-bit val
 | Token kind | How obtained | Can do |
 | --- | --- | --- |
 | owner | `POST /api/auth/owner-login` with a single-use login code printed by `npm run bootstrap` (server CLI) | everything for the owner's workshops |
-| plugin | `POST /api/pair` with a pairing code of kind `plugin` | read one workshop + its sessions, perform `SessionAction`s, edit agenda/settings of that workshop |
-| extension | `POST /api/pair` with a pairing code of kind `extension` | ingest + heartbeat for one workshop only |
+| plugin | `POST /api/pair` with a pairing code of kind `plugin` | read the owner's **active** workshop + its sessions, perform `SessionAction`s, edit its agenda/settings |
+| extension | `POST /api/pair` with a pairing code of kind `extension` | ingest + heartbeat into the owner's **active** workshop only |
+
+Devices are paired **once to the account**. The *active workshop* is the most recently started run that is running or
+paused; otherwise the workshop the owner last created, imported or selected (`POST /api/active-workshop`); otherwise
+their newest workshop. It is resolved on every request, so devices follow without re-pairing.
 
 A session id alone never grants access.
 
@@ -33,8 +37,10 @@ A session id alone never grants access.
 - `PATCH /api/workshops/:wid` `WorkshopPatch` → `WorkshopSummary` (409 `revision_conflict` if `expectedRevision` is stale)
 - `DELETE /api/workshops/:wid` (owner) → deletes workshop, sessions, messages, alerts, questions, clients
 - `POST /api/workshops/:wid/sessions` (owner or plugin) → creates a new `ready` session (new run); previous non-ended session is ended
-- `POST /api/workshops/:wid/pairing-codes` `{ kind }` (owner) → `{ code, kind, expiresAt }` (10 min, single use)
-- `GET /api/workshops/:wid/clients` (owner) → `PairedClient[]`
+- `POST /api/pairing-codes` `{ kind }` (owner) → `{ code, kind, expiresAt }` (10 min, single use, account-level)
+- `GET /api/clients` (owner) → `PairedClient[]` (all devices of the account)
+- `GET /api/active-workshop` (any token) / `POST /api/active-workshop` `{ workshopId }` (owner) → `{ workshopId|null, workshopTitle|null }`
+- `POST /api/workshops/:wid/pairing-codes`, `GET /api/workshops/:wid/clients` — older aliases of the two account routes
 - `POST /api/clients/:cid/revoke` (owner) → `{ ok: true }` — revoked tokens fail immediately on HTTP and open sockets are closed
 
 ## Pairing (no auth, rate limited per IP)
@@ -108,4 +114,6 @@ Server replies `{ "type": "ready", serverTime, clientTime, kind }` then `{ "type
 full snapshot after every change (coalesced, ≤ 5/s) plus every 15 s. Snapshots are authoritative; clients replace
 their state wholesale, so missed frames never matter. Clients may send `{type:'ping', clientTime}` (→ `pong`, used for
 clock offset) and plugins send `{type:'client_status', glasses: GlassesStatus}` to report what the glasses actually
-rendered. Unauthorized/invalid hello → `{type:'error'}` and close code 4401/4403.
+rendered. Unauthorized/invalid hello → `{type:'error'}` and close code 4401/4403. A plugin's `hello.workshopId` is
+ignored: it receives the active workshop and simply starts receiving another workshop's snapshots when the active
+workshop changes, or `{type:'no_workshop'}` while the owner has none.
