@@ -32,16 +32,16 @@ export const meetAdapter: Adapter = {
       return { state: 'not_in_meeting', detail: 'In the lobby or still joining (no "Leave call" control found)', messages: [] };
     }
     if (!panel) {
-      return { state: 'no_chat_panel', detail: 'Open the "In-call messages" (chat) panel and keep it open', messages: [] };
+      return { state: 'no_chat_panel', detail: clip(`Open the chat panel and keep it open (${describeDom(doc)})`, 200), messages: [] };
     }
-    const list = queryFirst(panel, MEET.messageList);
+    const list = findMessageList(panel);
     if (!list) {
-      return { state: 'unsupported_layout', detail: 'Chat panel found but its message list was not recognised', messages: [] };
+      return { state: 'unsupported_layout', detail: clip(`Chat panel found but no message list (${describeDom(doc)})`, 200), messages: [] };
     }
     const parsed = parseGroupsA(list) ?? parseMessagesB(list);
     if (!parsed) {
       if (hasTextContent(list)) {
-        return { state: 'unsupported_layout', detail: 'Chat list has content but no message structure was recognised', messages: [] };
+        return { state: 'unsupported_layout', detail: clip(`Chat has content but no message structure (${describeDom(doc)})`, 200), messages: [] };
       }
       return { state: 'capturing', detail: 'Chat panel open — no messages yet', messages: [] };
     }
@@ -58,7 +58,42 @@ export const meetAdapter: Adapter = {
 };
 
 function findMeetPanel(doc: Document): Element | null {
-  return findPanel(doc, MEET.chatPanel, MEET.chatPanelHeadingSelectors, MEET.chatPanelHeadingText, MEET.chatPanelHeadingContainer);
+  const byLabel = findPanel(doc, MEET.chatPanel, MEET.chatPanelHeadingSelectors, MEET.chatPanelHeadingText, MEET.chatPanelHeadingContainer);
+  if (byLabel && (findMessageList(byLabel) || queryFirst(byLabel, MEET.chatInput.slice(0, 3)))) return byLabel;
+  // Fallback: the chat composer ("Send a message…") only exists inside the open chat panel.
+  // Climb from it to the smallest ancestor that also holds the message list.
+  const composer = queryFirst(doc, MEET.composerAnchors);
+  if (!composer) return byLabel;
+  let el: Element | null = composer.parentElement;
+  let fallback: Element | null = null;
+  for (let depth = 0; el && el !== doc.body && depth < 14; depth++, el = el.parentElement) {
+    if (el.matches(MEET.panelContainer)) return el;
+    if (!fallback && (queryFirst(el, MEET.messageList) || el.querySelector(MEET.messageB))) fallback = el;
+  }
+  return fallback ?? byLabel;
+}
+
+/**
+ * The element that holds the messages. Meet has more than one live region in the panel (one only
+ * announces), so prefer a candidate that actually contains messages; the panel itself is the last resort.
+ */
+function findMessageList(panel: Element): Element | null {
+  const candidates = MEET.messageList.flatMap((sel) => Array.from(panel.querySelectorAll(sel)));
+  const withMessages = candidates.find((c) => c.querySelector(MEET.messageB) || c.querySelector(MEET.groupA));
+  if (withMessages) return withMessages;
+  if (panel.querySelector(MEET.messageB) || panel.querySelector(MEET.groupA)) return panel;
+  return candidates[0] ?? (queryFirst(panel, MEET.chatInput.slice(0, 3)) ? panel : null);
+}
+
+/** A few counts for the status line, so a selector mismatch can be diagnosed from the app. No message text. */
+function describeDom(doc: Document): string {
+  const n = (sel: string) => doc.querySelectorAll(sel).length;
+  const headings = Array.from(doc.querySelectorAll('[role="heading"], h1, h2, h3'))
+    .map((h) => clip(normalizeWhitespace(h.textContent ?? ''), 24))
+    .filter(Boolean)
+    .slice(0, 4)
+    .join('|');
+  return `ta:${n('textarea')} ce:${n('[contenteditable="true"]')} msg:${n(MEET.messageB)} live:${n('[aria-live]')} aside:${n('aside')} panel:${n('[data-panel-id]')} h:${headings}`;
 }
 
 const MEET_POST: PostSpec = {
@@ -145,17 +180,26 @@ function parseMessagesB(list: Element): Parsed | null {
   let lastName = '';
   let lastTime: string | null = null;
   for (const m of nodes) {
-    let group: Element = m;
-    while (group.parentElement && group.parentElement !== list) group = group.parentElement;
-    if (group !== m) {
-      const header = Array.from(group.children).find((c) => !c.matches(MEET.messageB) && !c.querySelector(MEET.messageB));
-      if (header) {
-        const leaves = textLeaves(header);
+    // The sender header sits beside the messages of one group, at whatever depth Meet nests them:
+    // walk up from the message and take the nearest earlier sibling that holds text but no message.
+    let child: Element = m;
+    let found = false;
+    while (!found && child.parentElement && child !== list) {
+      const parent: Element = child.parentElement;
+      let sib = child.previousElementSibling;
+      while (sib && !found) {
+        if (sib.matches(MEET.messageB) || sib.querySelector(MEET.messageB)) break; // an earlier message: same sender run
+        const leaves = textLeaves(sib);
         if (leaves[0]) {
           lastName = leaves[0];
           lastTime = leaves[1] ?? null;
+          found = true;
         }
+        sib = sib.previousElementSibling;
       }
+      if (sib && !found) break;
+      if (parent === list) break;
+      child = parent;
     }
     messages.push(buildMessage(m.getAttribute(MEET.messageIdAttr), lastName, null, lastTime, messageText(m)));
   }

@@ -60,6 +60,17 @@ export const MEET = {
   chatPanelHeadingSelectors: '[role="heading"], h1, h2, h3',
   chatPanelHeadingText: /^\s*In-call messages\s*$/i,
   chatPanelHeadingContainer: 'aside, [role="complementary"], [role="dialog"], [role="region"]',
+  /**
+   * UNVERIFIED fallback. The composer exists only while the chat panel is open; the panel is found by
+   * climbing from it. `panelContainer` names ancestors that are certainly the side panel.
+   */
+  composerAnchors: [
+    'textarea[aria-label*="Send a message" i]',
+    'textarea[placeholder*="Send a message" i]',
+    '[contenteditable="true"][aria-label*="Send a message" i]',
+    'textarea[aria-label*="message" i]',
+  ],
+  panelContainer: '[data-panel-id], aside, [role="complementary"]',
 
   /**
    * UNVERIFIED. The scrolling list of messages inside the panel. Meet announces new chat
