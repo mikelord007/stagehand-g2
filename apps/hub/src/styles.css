@@ -1767,3 +1767,14 @@ textarea {
   display: flex;
   align-items: center;
 }
+
+select.workshop-name {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}

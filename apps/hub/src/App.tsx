@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Snapshot } from '@stagehand/shared';
+import type { Snapshot, WorkshopSummary } from '@stagehand/shared';
 import { AlertsPanel, MilestoneToast } from './components/Alerts';
 import { GlassesPreview, GlassesSdkPanel } from './components/GlassesPanel';
 import { ConnectionBanner, StatusBar } from './components/StatusBar';
@@ -70,7 +70,11 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
       <header className="topbar">
         <div className="topbar-id">
           <p className="brand">Stagehand</p>
-          <p className="workshop-name">{st.snapshot?.workshop.title ?? st.config.workshopTitle ?? (st.noWorkshop ? 'No workshop yet' : 'Workshop')}</p>
+          {st.config.role === 'owner' ? (
+            <WorkshopSwitcher current={st.snapshot?.workshop.id ?? st.config.workshopId} currentTitle={st.snapshot?.workshop.title ?? st.config.workshopTitle} />
+          ) : (
+            <p className="workshop-name">{st.snapshot?.workshop.title ?? st.config.workshopTitle ?? (st.noWorkshop ? 'No workshop yet' : 'Workshop')}</p>
+          )}
         </div>
         <nav aria-label="Sections">
           <ul className="nav">
@@ -170,5 +174,45 @@ function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: Glasse
         )}
       </div>
     </div>
+  );
+}
+
+const NEW_WORKSHOP = '__new__';
+
+/** Owner: switch between workshops (paired devices follow, unless another run is live) or start a new one. */
+function WorkshopSwitcher({ current, currentTitle }: { current: string | null; currentTitle: string | null }) {
+  const hub = useHub();
+  const [list, setList] = useState<WorkshopSummary[] | null>(null);
+  const load = () => {
+    hub.api.listWorkshops().then(setList, () => setList(null));
+  };
+  useEffect(load, [hub, current]);
+  const options = list ?? (current ? [{ workshop: { id: current, title: currentTitle ?? 'Workshop' } } as WorkshopSummary] : []);
+  return (
+    <label className="workshop-switch">
+      <span className="sr-only">Workshop</span>
+      <select
+        className="workshop-name"
+        value={current ?? ''}
+        onFocus={load}
+        onChange={(e) => {
+          const id = e.target.value;
+          if (id === NEW_WORKSHOP) {
+            hub.updateConfig({ workshopId: null, workshopTitle: null, onboarded: false });
+            return;
+          }
+          const w = options.find((o) => o.workshop.id === id);
+          if (w) hub.updateConfig({ workshopId: w.workshop.id, workshopTitle: w.workshop.title });
+        }}
+      >
+        {current ? null : <option value="">Choose a workshop</option>}
+        {options.map((o) => (
+          <option key={o.workshop.id} value={o.workshop.id}>
+            {o.workshop.title}
+          </option>
+        ))}
+        <option value={NEW_WORKSHOP}>+ New or import from calendar…</option>
+      </select>
+    </label>
   );
 }
