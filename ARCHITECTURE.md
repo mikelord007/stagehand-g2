@@ -24,8 +24,7 @@ most one short, evidence-backed alert when the chat says something needs their a
 | Path | What |
 | --- | --- |
 | `packages/shared` | zod schemas for every entity and the HTTP/WS contract; pure timer maths; dedupe keys; clock sync; the glasses view-model (`buildGlassesPage`) shared by the SDK renderer and the labelled browser preview. |
-| `packages/fixtures` | Labelled replay scenarios (scripted chat) and synthetic DOM fixtures for adapter tests. |
-| `apps/server` | Fastify 5 + `node:sqlite`. Auth/pairing, ingestion, intelligence engine, timers, WebSocket hub, replay, metrics. Serves the built dashboard. |
+| `apps/server` | Fastify 5 + `node:sqlite`. Auth/pairing, ingestion, intelligence engine, timers, WebSocket hub, metrics. Serves the built dashboard. |
 | `apps/extension` | Chromium MV3 extension with separate Meet and Zoom Web App adapters and a terminable service worker with a persisted queue. |
 | `apps/hub` | Vite + React app used as the desktop dashboard, the phone UI inside the Even Hub plugin, and the G2 renderer through `@evenrealities/even_hub_sdk`. |
 

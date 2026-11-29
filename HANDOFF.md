@@ -3,7 +3,7 @@
 ## TL;DR
 
 Stagehand is built end to end and pushed to the **private** GitHub repo `mikelord007/stagehand-g2` (branch `main`,
-micro-commits). `npm run check` passes: typecheck, lint, **223/223 tests**, all builds, extension ZIP, and the
+micro-commits). `npm run check` passes: typecheck, lint, **224/224 tests**, all builds, extension ZIP, and the
 `.ehpk` from the official CLI. The glasses UI was verified end to end on the **official Even Hub simulator**
 (alerts, acknowledge/save by tap and scroll, section cue, reconnect). Still unverified: live Meet/Zoom chat
 (selectors modelled, not live-tested), a real Anthropic API call (no key on this machine), and physical G2. Exact
@@ -19,8 +19,9 @@ npm run bootstrap                      # prints a single-use owner login code (1
 ```
 
 1. Open http://localhost:8787 → **Check connection** → owner role → paste the code → **Sign in**.
-2. Create a workshop, or **Demo → Create demo workshop**, then **Start**.
-3. **Demo → Audio complaints** → watch the alert appear (with the REPLAY badge) and the labelled glasses preview.
+2. Create a workshop with your agenda, then **Start**.
+3. Pair the extension (Pairing → Browser extension), open a Meet or Zoom Web App test meeting with the chat panel
+   open, choose that tab in the extension popup and press Start. Have someone post `no sound` / `can't hear you`.
 4. See the real glasses rendering in the official simulator:
    ```powershell
    npm run dev:hub                    # second terminal, Vite on :5173
@@ -73,10 +74,10 @@ Nothing else was left running (Vite, simulator and test servers were stopped).
 - Server: owner bootstrap, pairing codes → scoped revocable tokens, rate limits, ingestion with dedupe and retention,
   rules + Claude structured-output grouping with validation, budget, timeouts and a labelled fallback, clusters with
   rolling windows, distinct-author thresholds and cooldown/recurrence, prioritised focus alert, timers with milestones,
-  saved questions, idempotent actions, WebSocket snapshots, labelled replay scenarios, latency metrics, export,
+  saved questions, idempotent actions, WebSocket snapshots, latency metrics, export,
   deletion, SQLite migrations.
 - Hub: onboarding wizard, live controls, alert evidence, questions, agenda editor, sensitivity and AI settings with a
-  disclosure, pairing/revocation, data deletion, demo/replay, a status bar with five independent states, responsive
+  disclosure, pairing/revocation, data deletion, a status bar with five independent states, responsive
   desktop and phone layouts, a G2 renderer using the real SDK, and a labelled browser preview.
 - Optional features: **export unresolved questions** is done. Sending links into the meeting chat and the done/stuck
   check-in were not built; sending can't be validated without a live meeting.
@@ -94,7 +95,7 @@ Nothing else was left running (Vite, simulator and test servers were stopped).
 
 ## Next steps (in order)
 
-1. Add `ANTHROPIC_API_KEY`, then run Demo → Deployment blocker and Recurring question (BLOCKERS §3).
+1. Add `ANTHROPIC_API_KEY`, then check blocker and repeated-question grouping in a test meeting (BLOCKERS §3).
 2. Run a controlled Meet test and a Zoom Web App test, fixing selectors if needed (BLOCKERS §1–2).
 3. Sideload onto the phone and G2 (BLOCKERS §4).
 4. Rebuild the `.ehpk` against your final HTTPS URL before sharing it with testers.

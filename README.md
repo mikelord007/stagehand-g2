@@ -5,23 +5,23 @@
 > the current section — in one glance at their G2 glasses, acknowledge it with a tap, and keep teaching.
 
 Track: **AI Assistants & Work**. Status and evidence: [TEST_RESULTS.md](TEST_RESULTS.md) · Open items:
-[BLOCKERS.md](BLOCKERS.md) · Demo script: [DEMO.md](DEMO.md) · Morning handoff: [HANDOFF.md](HANDOFF.md) ·
+[BLOCKERS.md](BLOCKERS.md) · Live run-through: [DEMO.md](DEMO.md) · Morning handoff: [HANDOFF.md](HANDOFF.md) ·
 Design: [ARCHITECTURE.md](ARCHITECTURE.md) · API: [docs/API.md](docs/API.md)
 
 ![Simulator: audio alert](docs/screenshots/03-alert-audio.png)
 ![Simulator: home with section cue](docs/screenshots/07-home-section-2-cue.png)
 
 *(Both images are framebuffer captures from the official `evenhub-simulator` 0.9.5, driven by
-`scripts/simulator-e2e.mjs`. Chat author names are prefixed `[replay]` because the chat was scripted.)*
+`scripts/simulator-e2e.mjs`. Chat was scripted test messages sent through the extension ingestion API; author names are prefixed `Test`.)*
 
 ## What it does
 
 | Glasses (one thing at a time) | Phone / desktop (setup and detail) |
 | --- | --- |
 | Home: `LIVE · 47 min left`, current section with remaining time or **OVER by 1:05**, one short teaching cue | Onboarding: workshop → agenda → pair extension → connect plugin → connection test → start |
-| Alert: `Audio issue · 3 people` / "3 participants report no sound." + two quotes; actions Acknowledge / Save question / Dismiss | Full alert evidence (every quoted message, author, time, REPLAY badge, recoveries), alert history |
+| Alert: `Audio issue · 3 people` / "3 participants report no sound." + two quotes; actions Acknowledge / Save question / Dismiss | Full alert evidence (every quoted message, author, time, recoveries), alert history |
 | Questions: one saved question at a time; Mark answered / Defer / Next | Saved questions (open / deferred / answered, reopen, export unresolved) |
-| Stale states rendered explicitly: `OFFLINE 0:42`, `Chat: STALE`, `Chat: open the chat panel` | Session controls, agenda editor, sensitivity settings, pairing & revocation, data deletion, labelled demo/replay |
+| Stale states rendered explicitly: `OFFLINE 0:42`, `Chat: STALE`, `Chat: open the chat panel` | Session controls, agenda editor, sensitivity settings, pairing & revocation, data deletion |
 
 Alert categories: session problems (audio / video / screen share / unreadable screen), shared blockers (several people
 stuck on the same step), repeated substantive questions, ordinary questions (phone only by default), chatter (ignored).
@@ -35,7 +35,6 @@ apps/server      Fastify + node:sqlite backend (auth, ingestion, rules + Claude 
 apps/hub         Vite + React: desktop dashboard, phone UI in the Even Hub plugin, G2 renderer (Even Hub SDK)
 apps/extension   Chromium MV3 extension: Google Meet + Zoom Web App chat capture
 packages/shared  zod schemas, API/WS contract, pure timer, dedupe keys, glasses view-model
-packages/fixtures labelled replay scenarios + synthetic DOM fixtures
 scripts/         artifact verification, official-simulator e2e, browser smoke check
 ```
 
@@ -73,7 +72,7 @@ enter `http://localhost:8787` as the server address).
 ### Everything at once (CI-style)
 
 ```bash
-npm run check   # typecheck → lint → 223 tests → builds → extension ZIP + .ehpk → artifact verification
+npm run check   # typecheck → lint → 224 tests → builds → extension ZIP + .ehpk → artifact verification
 ```
 
 ## Configuration (.env)
@@ -195,14 +194,11 @@ buffers up to 500 messages while the server is unreachable and retries with back
 ## Testing
 
 ```bash
-npm test                          # all 223 unit/integration tests (vitest)
+npm test                          # all unit/integration tests (vitest)
 npx vitest run --project server   # or shared | extension | hub
 node scripts/simulator-e2e.mjs    # official simulator, scripted (opens the simulator window)
 node scripts/browser-smoke.mjs    # Edge/Chrome: extension service worker + popup, dashboard screenshots
 ```
-
-Replay/demo mode (always labelled REPLAY): dashboard → **Demo** tab, or
-`npm run replay -w apps/server -- --server http://localhost:8787 --token <extension token> --scenario audio_complaints`.
 
 ## Security notes
 

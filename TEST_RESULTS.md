@@ -8,7 +8,7 @@ Run on 2026-11-27 (local time, overnight build) on Windows 11 Home (10.0.26300),
 | --- | --- | --- |
 | Shared domain logic (timer, dedupe, clock, glasses view-model) | ✅ Verified by automated tests | 19 tests |
 | Server: auth, pairing, ingestion, intelligence, timers, WS, persistence | ✅ Verified by automated tests | 70 tests incl. restart with a real SQLite file and real WebSocket clients |
-| Extension adapters (Meet + Zoom Web App) | 🟨 Verified against **synthetic** DOM fixtures only | 83 tests; fixtures are hand-written models (`packages/fixtures/dom/`) — **not live-platform verification** |
+| Extension adapters (Meet + Zoom Web App) | 🟨 Verified against **synthetic** DOM fixtures only | 83 tests; fixtures are hand-written models (`apps/extension/test/fixtures/dom/`) — **not live-platform verification** |
 | Extension loads in a real Chromium browser | ✅ Verified (Edge 158, headless) | `scripts/browser-smoke.mjs`: MV3 service worker started, popup rendered → `docs/screenshots/extension-popup-unpaired.png` |
 | Live Google Meet capture | ❌ Not verified | No controlled Meet meeting/account was available. See BLOCKERS.md |
 | Live Zoom Web App capture | ❌ Not verified | No controlled Zoom meeting/account was available. See BLOCKERS.md |
@@ -26,7 +26,7 @@ Run on 2026-11-27 (local time, overnight build) on Windows 11 Home (10.0.26300),
 $ STAGEHAND_PLUGIN_SERVER_URL=http://192.168.1.4:8787 npm run check          # exit 0
   typecheck (all workspaces)                                                    → no errors
   lint (eslint .)                                                               → no problems
-  vitest run                                                                    → Test Files 14 passed (14), Tests 223 passed (223)
+  vitest run                                                                    → Test Files 14 passed (14), Tests 224 passed (224)
   build: shared → hub (vite) → server (esbuild) → extension (esbuild)           → ok
   package: extension zip + Even Hub .ehpk                                       → ok
   node scripts/verify-artifacts.mjs
@@ -40,7 +40,7 @@ $ STAGEHAND_PLUGIN_SERVER_URL=http://192.168.1.4:8787 npm run check          # e
     OK   Even Hub package (.ehpk): artifacts/stagehand-0.1.0.ehpk (168293 bytes)
 ```
 
-Per project (`npx vitest run --project <name>`): shared 19 · server 70 · extension 83 · hub 51 → **223 passed, 0 failed**.
+Per project (`npx vitest run --project <name>`): shared 19 · server 71 · extension 83 · hub 51 → **224 passed, 0 failed**.
 
 Built-bundle smoke test: `node apps/server/dist/main.js` with a scratch DB → `GET /api/health` → `{"ok":true,…,"ai":{"mode":"fallback",…,"reason":"No ANTHROPIC_API_KEY configured — deterministic rules only"}}`; `dist/bootstrap.js` printed a login code that `POST /api/auth/owner-login` accepted.
 
@@ -71,7 +71,7 @@ Built-bundle smoke test: `node apps/server/dist/main.js` with a scratch DB → `
 - **Integration:** ingestion → classification → WS snapshot → acknowledgement from the plugin token → desktop sees it →
   persisted; plugin render report → `alert_to_render` metric; duplicate delivery; session isolation for a new run;
   idempotent actions; saved questions save/defer/reopen/answer + export; **server restart** on a real SQLite file
-  keeps session, timer and alerts; labelled replay through the real pipeline.
+  keeps session, timer and alerts; migration 002 removes old demo/replay data; no replay endpoint exists.
 - **Hub UI / glasses renderer (fake bridge):** startup uses `createStartUpPageContainer`, timer ticks only
   `textContainerUpgrade`, layout change → `rebuildPageContainer`, SDK limits (≤12 containers, one event-capture,
   names ≤16, list ≤20×64, text ≤1000), click with missing `eventType`/index, scroll never acts, home double-tap →
@@ -85,7 +85,7 @@ Built-bundle smoke test: `node apps/server/dist/main.js` with a scratch DB → `
 `node scripts/simulator-e2e.mjs` (last run 2026-11-27 16:5x UTC, `docs/simulator-run.json`):
 server (tsx) + hub dev server (Vite) + `evenhub-simulator 0.9.5 --automation-port 9898`, plugin paired by URL
 params, chat injected through the **real extension ingestion endpoint** with an extension token (author names
-prefixed `[replay]`), glasses input via `POST /api/input`.
+prefixed `Test`), glasses input via `POST /api/input`.
 
 | Step | Result | Screenshot (simulator framebuffer) |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ prefixed `[replay]`), glasses input via `POST /api/input`.
 | Deploy-403 blocker → "BLOCKER: Shared blocker · 3 people" | ✅ | `05-alert-blocker.png` |
 | Scroll down + tap (Save question) → saved question with evidence, alert acknowledged | ✅ | `06-home-with-question.png` |
 | Next section → section 2 with cue "Show the logs tab" | ✅ | `07-home-section-2-cue.png` |
-| Labelled disconnection scenario drops all sockets → plugin reconnects, new screen-share alert rendered | ✅ | `08-during-disconnect.png`, `09-after-reconnect-alert.png` |
+| Server process killed (all sockets drop) and restarted on the same DB → plugin reconnects, new screen-share alert rendered | ✅ | `08-during-disconnect.png`, `09-after-reconnect-alert.png` |
 | Double-tap on alert page → home | ✅ | `10-home-after-back.png` |
 | Double-tap on home → `shutDownPageContainer(1)` | 🟨 call made (glasses framebuffer cleared); the system exit dialog itself is not part of the glasses screenshot, so its appearance is unverified | `11-root-double-tap-exit-dialog.png` (blank) |
 
@@ -110,7 +110,6 @@ storage, correctly replaced by the new pairing). The simulator is not an emulato
 | Capture → alert (server, `capture_to_alert`) | p50 0–1 ms, max 1 ms (n=3) | extension observation time mapped to server clock → alert raised; rules path, same machine |
 | Alert raised → plugin reports SDK render (`alert_to_render_sdk`) | p50 ~212–215 ms, max 241 ms (n=3 per run) | upper bound: WS push coalescing (≤200 ms) + bridge calls + status report |
 | First complaint POST → render confirmed on simulator | 320–333 ms | includes posting 3 messages sequentially |
-| Replay at 50× in tests | alert latency < 5 s asserted | `integration.test.ts` |
 
 These are local numbers (server, hub and simulator on one PC). Real-world latency adds extension batching (immediate
 flush), Internet RTT, phone WebView and BLE to the glasses — unmeasured without hardware. Blockers/questions with AI
@@ -121,8 +120,8 @@ enabled add the 1.2 s debounce plus model latency (unmeasured: no key).
 - Extension service worker `chrome-extension://…/background.js` started; popup rendered.
   (Note: Google Chrome 158 refuses `--load-extension` on the command line; Edge accepts it. Manual "Load unpacked"
   works in both.)
-- Dashboard served by the server at `/`; onboarding and live views rendered at desktop and phone sizes with labelled
-  replay data → `docs/screenshots/dashboard-*.png`, `phone-*.png`.
+- Dashboard served by the server at `/`; onboarding and live views rendered at desktop and phone sizes with scripted
+  test chat sent through the extension ingestion API → `docs/screenshots/dashboard-*.png`, `phone-*.png`.
 
 ## Bugs found and fixed during verification
 

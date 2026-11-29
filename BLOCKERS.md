@@ -19,7 +19,7 @@ knowledge of Meet's DOM and are marked UNVERIFIED. They are tested only against 
 5. If the popup shows `unsupported_layout` or nothing arrives: in DevTools on the host tab inspect a chat message
    and update the Meet entries in `selectors.ts` (follow "Re-verifying selectors against a live controlled
    meeting" in `apps/extension/README.md`). Save a sanitized copy of the chat panel HTML into
-   `packages/fixtures/dom/` and add a test, then rerun `npx vitest run --project extension`.
+   `apps/extension/test/fixtures/dom/` and add a test, then rerun `npx vitest run --project extension`.
 
 ## 2. Live Zoom Web App verification of the chat adapter
 
@@ -37,9 +37,10 @@ receives it (`GET /api/sessions/<sid>/messages` as owner). Update Zoom selectors
 **Steps (≈5 min):**
 1. Put `ANTHROPIC_API_KEY=...` in `.env` (server-side only). Optionally set `STAGEHAND_AI_MODEL`.
 2. Restart the server; the dashboard status bar should show **AI: AI on**.
-3. Dashboard → Demo → run **Deployment blocker** and **Recurring question**; alerts should say "Grouped by AI" with
-   short labels (e.g. "Deploy fails with 403"). `GET /api/sessions/<sid>/snapshot` → `status.ai.tokensUsed` > 0.
-4. Run **AI outage** to see the labelled fallback, then confirm it returns to AI on its own (≤60 s circuit breaker).
+3. In a live test meeting, have three people post differently worded versions of the same error (e.g. a deploy 403),
+   and two people ask the same question in different words; alerts should say "Grouped by AI" with short labels
+   (e.g. "Deploy fails with 403"). `GET /api/sessions/<sid>/snapshot` → `status.ai.tokensUsed` > 0.
+4. Temporarily set an invalid key and restart to see the labelled "Rules (AI fallback)" status, then restore the key.
 5. Record the observed latency for blocker alerts (debounce 1.2 s + model time) in TEST_RESULTS.md.
 
 ## 4. Physical Even G2 glasses and the Even Realities phone app
