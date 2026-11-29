@@ -41,7 +41,7 @@ function QuestionItem({ q }: { q: SavedQuestion }) {
       ) : null}
       <div className="question-actions">
         {q.status !== 'answered' ? (
-          <Button tone="primary" onClick={() => void task.run('answered')} disabled={task.pending}>
+          <Button onClick={() => void task.run('answered')} disabled={task.pending}>
             Mark answered
           </Button>
         ) : null}
@@ -77,11 +77,7 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
     <section className="screen" aria-labelledby="q-title">
       <div className="screen-head">
         <h1 id="q-title">Saved questions</h1>
-        <Button tone="quiet" onClick={() => void exportTask.run()} busy={exportTask.pending} title="Download open and deferred questions as Markdown">
-          Export unresolved
-        </Button>
       </div>
-      <ErrorNote error={exportTask.error} />
       <div className="segmented segmented-fill" role="tablist" aria-label="Filter questions">
         {FILTERS.map((f) => (
           <button
@@ -97,7 +93,7 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
         ))}
       </div>
       {list.length === 0 ? (
-        <Empty title={filter === 'open' ? 'No open questions' : `No ${filter} questions`}>
+        <Empty icon="question" title={filter === 'open' ? 'No open questions' : `No ${filter} questions`}>
           {filter === 'open' ? <p>Press Save question on an alert to keep it for later.</p> : null}
         </Empty>
       ) : (
@@ -107,6 +103,10 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
           ))}
         </ul>
       )}
+      <Button onClick={() => void exportTask.run()} busy={exportTask.pending} title="Download open and deferred questions as Markdown">
+        Export unresolved
+      </Button>
+      <ErrorNote error={exportTask.error} />
     </section>
   );
 }

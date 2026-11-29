@@ -140,7 +140,7 @@ export function DevicesSection() {
         <h2 id="dv-title">Devices</h2>
         <p className="hint">Every device signed in to your account follows whichever workshop you start.</p>
       </div>
-      <div className="set-body">
+      <div className="set-body set-plain">
         <FollowLine />
         <div className="two-up">
           <PairingCodeCard kind="plugin" />

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { describeError } from '../api/client';
 import { LEVEL_WORD, type Level } from '../status';
 
@@ -10,7 +11,7 @@ export function Button({
   className = '',
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; busy?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; busy?: boolean; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button type="button" {...rest} className={`btn btn-${tone} ${className}`} aria-busy={busy || undefined} disabled={rest.disabled || busy}>
       {children}
@@ -18,7 +19,42 @@ export function Button({
   );
 }
 
-/** Two-step confirmation inline (no modal): first press arms, second press runs. */
+/**
+ * Icons in the Even style: pixel art on a 24px frame, drawn from 2px square units (a 12×12 grid),
+ * so corners are stepped and there are no curves. One `#` is one unit.
+ */
+const ICONS = {
+  gear: ['............', '.....##.....', '..#.####.#..', '...######...', '..###..###..', '.###....###.', '.###....###.', '..###..###..', '...######...', '..#.####.#..', '.....##.....', '............'],
+  back: ['............', '.......#....', '......#.....', '.....#......', '....#.......', '...#........', '...#........', '....#.......', '.....#......', '......#.....', '.......#....', '............'],
+  'chevron-up': ['............', '............', '............', '.....##.....', '....#..#....', '...#....#...', '..#......#..', '.#........#.', '............', '............', '............', '............'],
+  'chevron-down': ['............', '............', '............', '............', '.#........#.', '..#......#..', '...#....#...', '....#..#....', '.....##.....', '............', '............', '............'],
+  alert: ['............', '.....##.....', '.....##.....', '....#..#....', '....#..#....', '...#.##.#...', '...#.##.#...', '..#..##..#..', '..#......#..', '.#...##...#.', '.#........#.', '.##########.'],
+  check: ['............', '............', '............', '.........#..', '........#...', '.......#....', '..#...#.....', '...#.#......', '....#.......', '............', '............', '............'],
+  plus: ['............', '............', '.....##.....', '.....##.....', '.....##.....', '..########..', '..########..', '.....##.....', '.....##.....', '.....##.....', '............', '............'],
+  chat: ['............', '.##########.', '.#........#.', '.#........#.', '.#.##.##..#.', '.#........#.', '.#........#.', '.###.######.', '...#.#......', '...##.......', '...#........', '............'],
+  question: ['............', '...######...', '..#......#..', '..#......#..', '.........#..', '.......##...', '.....##.....', '.....#......', '.....#......', '............', '.....#......', '............'],
+  calendar: ['............', '...#....#...', '.##########.', '.#.#....#.#.', '.##########.', '.#........#.', '.#.##.##..#.', '.#........#.', '.#.##.##..#.', '.#........#.', '.##########.', '............'],
+  doc: ['............', '..######....', '..#....##...', '..#.....##..', '..#......#..', '..#.####.#..', '..#......#..', '..#.####.#..', '..#......#..', '..#......#..', '..########..', '............'],
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+const ICON_PATHS = Object.fromEntries(
+  Object.entries(ICONS).map(([name, rows]) => [
+    name,
+    rows.flatMap((row, y) => [...row].flatMap((c, x) => (c === '#' ? [`M${x * 2} ${y * 2}h2v2h-2z`] : []))).join(''),
+  ]),
+) as Record<IconName, string>;
+
+export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
+  return (
+    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+      <path d={ICON_PATHS[name]} />
+    </svg>
+  );
+}
+
+/** Two-step confirmation: the first press opens a dialog, the button in the dialog runs the action. */
 export function ConfirmButton({
   onConfirm,
   children,
@@ -34,28 +70,75 @@ export function ConfirmButton({
   busy?: boolean;
   disabled?: boolean;
 }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 6000);
-    return () => clearTimeout(t);
-  }, [armed]);
-  if (!armed) {
-    return (
-      <Button tone={tone === 'danger' ? 'quiet' : tone} className={tone === 'danger' ? 'is-destructive' : ''} onClick={() => setArmed(true)} busy={busy} disabled={disabled}>
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  return (
+    <>
+      <Button ref={trigger} tone={tone === 'danger' ? 'quiet' : tone} className={tone === 'danger' ? 'is-destructive' : ''} aria-haspopup="dialog" onClick={() => setOpen(true)} busy={busy} disabled={disabled}>
         {children}
       </Button>
-    );
-  }
-  return (
-    <span className="confirm" role="group" aria-label="Confirm">
-      <Button tone={tone} onClick={() => { setArmed(false); onConfirm(); }} autoFocus>
-        {confirmLabel}
-      </Button>
-      <Button tone="quiet" onClick={() => setArmed(false)}>
-        Cancel
-      </Button>
-    </span>
+      {open
+        ? createPortal(
+            <div
+              className="overlay"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) close();
+              }}
+            >
+              <div
+                className="dialog"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    close();
+                    return;
+                  }
+                  if (e.key !== 'Tab') return;
+                  // Keep the focus inside the dialog.
+                  const buttons = [...e.currentTarget.querySelectorAll('button')];
+                  const first = buttons[0];
+                  const last = buttons[buttons.length - 1];
+                  if (e.shiftKey && document.activeElement === first) {
+                    e.preventDefault();
+                    last?.focus();
+                  } else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first?.focus();
+                  }
+                }}
+              >
+                <p className="dialog-title" id={titleId}>
+                  {children}?
+                </p>
+                <div className="dialog-actions">
+                  <Button
+                    tone={tone}
+                    autoFocus
+                    onClick={() => {
+                      setOpen(false);
+                      onConfirm();
+                    }}
+                  >
+                    {confirmLabel}
+                  </Button>
+                  <Button tone="quiet" onClick={close}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }
 
@@ -118,13 +201,19 @@ export function BrowserLink({ url, label }: { url: string; label: string }) {
   );
 }
 
+/** Pixel shapes on a 10px frame. The shape differs per level, so state is never conveyed by colour alone. */
+const MARKS: Record<Level, string> = {
+  ok: 'M2 0h6v2h2v6h-2v2h-6v-2h-2v-6h2z',
+  warn: 'M4 0h2v2h1v2h1v2h1v2h1v2h-10v-2h1v-2h1v-2h1v-2h1z',
+  error: 'M0 0h10v10h-10z',
+  unknown: 'M2 0h6v2h2v6h-2v2h-6v-2h-2v-6h2zM2 2v6h6v-6z',
+};
+
 export function StatusMark({ level }: { level: Level }) {
-  // Shape differs per level so state is never conveyed by color alone.
-  const glyph = { ok: '●', warn: '▲', error: '■', unknown: '○' }[level];
   return (
-    <span className={`mark mark-${level}`} aria-hidden="true">
-      {glyph}
-    </span>
+    <svg className={`mark mark-${level}`} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" fillRule="evenodd" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+      <path d={MARKS[level]} />
+    </svg>
   );
 }
 
@@ -229,7 +318,6 @@ export function Switch({
   const id = useId();
   return (
     <div className={`switch ${disabled ? 'is-disabled' : ''}`}>
-      <input id={id} type="checkbox" role="switch" checked={checked} disabled={disabled} aria-describedby={hint ? `${id}-hint` : undefined} onChange={(e) => onChange(e.target.checked)} />
       <div className="switch-text">
         <label htmlFor={id}>{label}</label>
         {hint ? (
@@ -238,6 +326,7 @@ export function Switch({
           </p>
         ) : null}
       </div>
+      <input id={id} type="checkbox" role="switch" checked={checked} disabled={disabled} aria-describedby={hint ? `${id}-hint` : undefined} onChange={(e) => onChange(e.target.checked)} />
     </div>
   );
 }
@@ -257,9 +346,10 @@ export function Logo({ size = 22 }: { size?: number }) {
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+export function Empty({ title, icon = 'chat', children }: { title: string; icon?: IconName; children?: ReactNode }) {
   return (
     <div className="empty">
+      <Icon name={icon} />
       <p className="empty-title">{title}</p>
       {children ? <div className="empty-body">{children}</div> : null}
     </div>

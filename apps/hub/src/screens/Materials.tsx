@@ -71,7 +71,7 @@ export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
           </p>
           <ErrorNote error={mutate.error} />
           {ctx.sources.length === 0 ? (
-            <Empty title="No materials yet">
+            <Empty icon="doc" title="No materials yet">
               <p>Add a link to slides, a doc or a web page, or paste a note.</p>
             </Empty>
           ) : (

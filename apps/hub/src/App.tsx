@@ -4,7 +4,7 @@ import { AlertsPanel, MilestoneToast } from './components/Alerts';
 import { GlassesPreview, GlassesSdkPanel } from './components/GlassesPanel';
 import { ConnectionBanner, StatusLine } from './components/StatusBar';
 import { Countdown, SessionControls } from './components/Timer';
-import { Button, Empty, ErrorNote, Logo, useTask } from './components/ui';
+import { Button, Empty, ErrorNote, Icon, Logo, useTask } from './components/ui';
 import type { GlassesRuntime } from './glasses/runtime';
 import { CalendarScreen } from './screens/Calendar';
 import { Onboarding } from './screens/Onboarding';
@@ -14,15 +14,19 @@ import { QuestionsScreen } from './screens/Questions';
 import { SettingsScreen } from './screens/Settings';
 import { useHub, useHubState, useServerNow } from './store/context';
 
-type Tab = 'live' | 'questions' | 'plan' | 'calendar' | 'settings';
+type Tab = 'live' | 'questions' | 'plan' | 'calendar';
+/** Settings is not a tab: it opens from the header and has its own way back. */
+type View = Tab | 'settings';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'live', label: 'Live' },
   { id: 'questions', label: 'Questions' },
   { id: 'plan', label: 'Plan' },
   { id: 'calendar', label: 'Calendar' },
-  { id: 'settings', label: 'Settings' },
 ];
+
+/** How long a notice stays: long enough to read an error, short for a plain confirmation. */
+const NOTICE_MS = { info: 3000, error: 5000 } as const;
 
 export function App({ runtime }: { runtime: GlassesRuntime | null }) {
   const hub = useHub();
@@ -40,13 +44,14 @@ function NoticeToast() {
   const { notice } = useHubState();
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => hub.clearNotice(notice.id), 5000);
+    const t = setTimeout(() => hub.clearNotice(notice.id), notice.tone === 'error' ? NOTICE_MS.error : NOTICE_MS.info);
     return () => clearTimeout(t);
   }, [notice, hub]);
   if (!notice) return null;
   return (
     <p className={`toast toast-${notice.tone}`} role="status">
-      {notice.text}
+      {notice.tone === 'error' ? <Icon name="alert" /> : null}
+      <span>{notice.text}</span>
     </p>
   );
 }
@@ -54,50 +59,70 @@ function NoticeToast() {
 function Main({ runtime }: { runtime: GlassesRuntime | null }) {
   const st = useHubState();
   const [tab, setTab] = useState<Tab>('live');
-  const tabs = TABS;
-  const current = tab;
+  const [settings, setSettings] = useState(false);
+  const view: View = settings ? 'settings' : tab;
   const openAlerts = st.snapshot?.alerts.filter((a) => a.status === 'open').length ?? 0;
   const openQs = st.snapshot?.savedQuestions.filter((q) => q.status === 'open').length ?? 0;
+  const openTab = (t: Tab) => {
+    setTab(t);
+    setSettings(false);
+  };
   return (
     <div className="app">
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="topbar">
-        <div className="topbar-id">
-          <p className="brand">
-            <Logo />
-            <span className="brand-word">Stagehand</span>
-          </p>
-          <WorkshopSwitcher current={st.snapshot?.workshop.id ?? st.config.workshopId} currentTitle={st.snapshot?.workshop.title ?? st.config.workshopTitle} />
-        </div>
-        {/* One nav: a top row on desktop, a bottom tab bar on the phone (CSS). */}
-        <nav className="tabbar" aria-label="Sections">
-          <ul className="nav">
-            {tabs.map((t) => (
-              <li key={t.id}>
-                <button type="button" className={`nav-btn ${current === t.id ? 'is-active' : ''}`} aria-current={current === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
-                  {t.label}
-                  {t.id === 'live' && openAlerts ? <span className="count count-alert">{openAlerts}<span className="sr-only"> open alerts</span></span> : null}
-                  {t.id === 'questions' && openQs ? <span className="count">{openQs}<span className="sr-only"> open questions</span></span> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </header>
-      <StatusLine />
-      <ConnectionBanner />
+      <div className="app-head">
+        {settings ? (
+          <header className="topbar">
+            <button type="button" className="icon-btn" aria-label="Back" onClick={() => setSettings(false)}>
+              <Icon name="back" />
+            </button>
+            <p className="topbar-title" aria-hidden="true">
+              Settings
+            </p>
+          </header>
+        ) : (
+          <>
+            <header className="topbar">
+              <p className="brand">
+                <Logo size={24} />
+                <span className="brand-word">Stagehand</span>
+              </p>
+              <WorkshopSwitcher current={st.snapshot?.workshop.id ?? st.config.workshopId} currentTitle={st.snapshot?.workshop.title ?? st.config.workshopTitle} />
+              <button type="button" className="icon-btn" aria-label="Settings" onClick={() => setSettings(true)}>
+                <Icon name="gear" />
+              </button>
+            </header>
+            {/* The Even app owns the bottom of the screen, so the sections are a row of tabs under the header. */}
+            <nav className="tabbar" aria-label="Sections">
+              <ul className="nav">
+                {TABS.map((t) => (
+                  <li key={t.id}>
+                    <button type="button" className={`nav-btn ${tab === t.id ? 'is-active' : ''}`} aria-current={tab === t.id ? 'page' : undefined} onClick={() => openTab(t.id)}>
+                      {t.label}
+                      {t.id === 'live' && openAlerts ? <span className="count count-alert">{openAlerts}<span className="sr-only"> open alerts</span></span> : null}
+                      {t.id === 'questions' && openQs ? <span className="count">{openQs}<span className="sr-only"> open questions</span></span> : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </>
+        )}
+      </div>
       <main id="main" className="content">
-        <div className="tab-body" key={current}>
-          <TabBody tab={current} runtime={runtime} onOpenWorkshop={() => setTab('live')} />
+        <ConnectionBanner />
+        {view === 'live' ? <StatusLine /> : null}
+        <div className="tab-body" key={view}>
+          <TabBody tab={view} runtime={runtime} onOpenWorkshop={() => openTab('live')} />
         </div>
       </main>
     </div>
   );
 }
 
-function TabBody({ tab, runtime, onOpenWorkshop }: { tab: Tab; runtime: GlassesRuntime | null; onOpenWorkshop: () => void }) {
+function TabBody({ tab, runtime, onOpenWorkshop }: { tab: View; runtime: GlassesRuntime | null; onOpenWorkshop: () => void }) {
   const st = useHubState();
   const snap = st.snapshot;
   // Calendar import does not depend on the current workshop's run.
@@ -122,7 +147,7 @@ function NoSnapshot() {
   const newRun = useTask(() => hub.newSession());
   if (st.noWorkshop) {
     return (
-      <Empty title="No workshop yet">
+      <Empty title="No workshop yet" icon="calendar">
         <p>Create one, or import it from your calendar. Every device signed in to your account switches to it by itself.</p>
         <Button tone="primary" onClick={() => hub.updateConfig({ workshopId: null, workshopTitle: null, onboarded: false })}>
           Create a workshop
@@ -170,7 +195,7 @@ function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: Glasse
             <GlassesPreview controller={runtime.controller} />
           )
         ) : (
-          <p className="muted">Looking for the Even app…</p>
+          <p className="loading">Looking for the Even app…</p>
         )}
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LIMITS, randomId, type AgendaSection, type WorkshopInput } from '@stagehand/shared';
-import { Button, Field } from './ui';
+import { Button, Field, Icon } from './ui';
 
 export interface SectionDraft {
   id: string;
@@ -66,14 +66,6 @@ export function validateDraft(d: AgendaDraft): { errors: DraftErrors; input: Wor
   return { errors, input: ok ? { title, totalDurationSec: Math.round(total * 60), sections } : null };
 }
 
-function Chevron({ up = false }: { up?: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={up ? 'M3.5 10 8 5.5 12.5 10' : 'M3.5 6 8 10.5 12.5 6'} />
-    </svg>
-  );
-}
-
 export function AgendaForm({
   draft,
   onChange,
@@ -133,10 +125,10 @@ export function AgendaForm({
                 </div>
                 <div className="section-tools">
                   <Button tone="quiet" className="btn-icon" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move section ${i + 1} up`}>
-                    <Chevron up />
+                    <Icon name="chevron-up" />
                   </Button>
                   <Button tone="quiet" className="btn-icon" onClick={() => move(i, 1)} disabled={i === draft.sections.length - 1} aria-label={`Move section ${i + 1} down`}>
-                    <Chevron />
+                    <Icon name="chevron-down" />
                   </Button>
                   <Button tone="quiet" className="btn-sm" onClick={() => onChange({ ...draft, sections: draft.sections.filter((x) => x.id !== s.id) })} aria-label={`Remove section ${i + 1}`}>
                     Remove
@@ -150,6 +142,7 @@ export function AgendaForm({
           onClick={() => onChange({ ...draft, sections: [...draft.sections, { id: randomId('sec'), title: '', minutes: '10', cue: '' }] })}
           disabled={draft.sections.length >= LIMITS.sectionsMax}
         >
+          <Icon name="plus" />
           Add section
         </Button>
         {errors?.form ? <p className="field-error">{errors.form}</p> : null}

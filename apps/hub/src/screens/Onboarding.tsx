@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSignInResponse, AuthMethodsResponse, GoogleStatus, PairedClient, WorkshopSummary } from '@stagehand/shared';
 import { ApiRequestError, describeError } from '../api/client';
 import { AgendaForm, emptyDraft, validateDraft, type AgendaDraft, type DraftErrors } from '../components/AgendaForm';
-import { BrowserLink, Button, ErrorNote, Field, LevelText, Logo, StatusMark, openBlankTab, openInBrowser, useTask } from '../components/ui';
+import { BrowserLink, Button, ErrorNote, Field, Icon, LevelText, Logo, openBlankTab, openInBrowser, StatusMark, useTask } from '../components/ui';
 import { bakedServerUrl, normalizeServerUrl } from '../config';
 import { allStatuses, isGlassesConfirmed, bestGlasses } from '../status';
 import { useHub, useHubState, useLocalNow } from '../store/context';
@@ -156,7 +156,7 @@ export function Onboarding() {
           return (
             <li key={s} className={i === idx ? 'is-current' : done ? 'is-done' : undefined} aria-current={i === idx ? 'step' : undefined}>
               <div className="step-head">
-                <span className="step-num">{done ? <>✓<span className="sr-only"> already done</span></> : i + 1}</span>
+                <span className="step-num">{done ? <><Icon name="check" /><span className="sr-only"> already done</span></> : i + 1}</span>
                 <h2 className="step-name">{STEP_NAME[s]}</h2>
                 {s === 'connect' && i < idx ? <span className="step-summary">{st.config.serverUrl}</span> : null}
                 {s === 'connect' && i < idx && !signedIn ? (

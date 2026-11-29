@@ -332,7 +332,7 @@ waitingFirst ? (
             Looking through your calendar for workshops. This can take up to a minute.
           </p>
         ) : (
-          <Empty title="No events yet">
+          <Empty icon="calendar" title="No events yet">
             <p>Press Scan calendar to look for workshops in your upcoming events.</p>
           </Empty>
         )
