@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, initialTimer, type Alert, type AnswerDraft, type SavedQuestion, type Snapshot, type WorkshopContext } from '@stagehand/shared';
+import { DEFAULT_SETTINGS, initialTimer, type Alert, type AnswerDraft, type PairedClient, type PairResponse, type SavedQuestion, type Snapshot, type WorkshopContext } from '@stagehand/shared';
 import type { EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import type { HubConfig } from '../src/config';
 import { Hub } from '../src/store/hub';
@@ -128,6 +128,26 @@ export function makeQuestion(over: Partial<SavedQuestion> = {}): SavedQuestion {
   };
 }
 
+/** A device paired to the owner's account (not to a workshop). */
+export function makeClient(over: Partial<PairedClient> = {}): PairedClient {
+  return {
+    id: 'cl1',
+    ownerId: 'o1',
+    kind: 'extension',
+    label: 'Chrome on laptop',
+    createdAt: T0,
+    lastSeenAt: T0,
+    revokedAt: null,
+    expiresAt: Date.now() + 30 * 86_400_000,
+    ...over,
+  };
+}
+
+/** POST /api/pair answer; the followed workshop may be null (owner has none yet). */
+export function makePairResponse(over: Partial<PairResponse> = {}): PairResponse {
+  return { token: 'plugin_tok_123456', clientId: 'cl1', kind: 'plugin', workshopId: 'w1', workshopTitle: 'Intro', expiresAt: T0 + 1e9, ...over };
+}
+
 export const READY_CONFIG: HubConfig = {
   serverUrl: 'http://stagehand.test',
   token: 'tok_plugin_0123456789',
@@ -218,10 +238,16 @@ export function asWsImpl(): typeof WebSocket {
 }
 
 export function makeHub(opts: { config?: Partial<HubConfig>; routes?: Record<string, Route> } = {}) {
-  const fetchMock = mockFetch(opts.routes ?? {});
+  const config = { ...READY_CONFIG, ...opts.config };
+  const fetchMock = mockFetch({
+    // Devices follow the owner's active workshop; by default that is the configured one.
+    'GET /api/active-workshop': () => ({ body: { workshopId: hub.state.config.workshopId, workshopTitle: hub.state.config.workshopTitle } }),
+    ...opts.routes,
+  });
   const saved: HubConfig[] = [];
-  const hub = new Hub({
-    config: { ...READY_CONFIG, ...opts.config },
+  // The default active-workshop route reads hub lazily (only once requests are made).
+  const hub: Hub = new Hub({
+    config,
     fetchImpl: fetchMock.impl,
     WebSocketImpl: asWsImpl(),
     persist: (c) => saved.push(c),
