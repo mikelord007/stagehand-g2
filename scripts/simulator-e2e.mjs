@@ -1,7 +1,7 @@
 // End-to-end run against the OFFICIAL Even Hub simulator (not a browser drawing):
 //   server (tsx) → hub dev server (vite) → evenhub-simulator --automation-port
 // Pairs the plugin through URL params, injects chat through the real extension ingestion API
-// (labelled replay author names), and drives glasses input through the simulator's automation API.
+// (test author names prefixed "Test "), and drives glasses input through the simulator's automation API.
 // Screenshots of the simulated G2 framebuffer land in docs/screenshots/.
 //
 //   node scripts/simulator-e2e.mjs
@@ -33,6 +33,10 @@ function run(cmd, args, opts = {}) {
   p.stderr.on('data', (d) => opts.onOut?.(d.toString()));
   procs.push(p);
   return p;
+}
+async function killTree(p) {
+  if (process.platform !== 'win32') return void p.kill('SIGTERM');
+  await new Promise((r) => spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { shell: true }).on('exit', r));
 }
 async function waitFor(fn, ms, label) {
   const end = Date.now() + ms;
@@ -77,7 +81,7 @@ async function ingest(extToken, author, text) {
   return api('POST', '/api/ingest/batch', extToken, {
     captureId: 'sim-e2e-capture',
     sentAt: now,
-    messages: [{ sourceKey: `sim:${n++}`, nativeId: null, platform: 'meet', originalTimestamp: null, observedAt: now, authorName: `[replay] ${author}`, authorId: null, identityQuality: 'display_name', text, scope: 'everyone' }],
+    messages: [{ sourceKey: `sim:${n++}`, nativeId: null, platform: 'meet', originalTimestamp: null, observedAt: now, authorName: `Test ${author}`, authorId: null, identityQuality: 'display_name', text, scope: 'everyone' }],
   });
 }
 const snapshot = (owner, sid) => api('GET', `/api/sessions/${sid}/snapshot`, owner);
@@ -85,7 +89,8 @@ const action = (owner, sid, body) => api('POST', `/api/sessions/${sid}/actions`,
 
 async function main() {
   const env = { STAGEHAND_DB_FILE: dbFile, STAGEHAND_PORT: String(SERVER_PORT), STAGEHAND_LOG_LEVEL: 'warn', STAGEHAND_AI_PROVIDER: process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'none' };
-  run('npx', ['tsx', 'apps/server/src/main.ts'], { env, onOut: (s) => process.env.DEBUG && process.stdout.write('[server] ' + s) });
+  const startServer = () => run('npx', ['tsx', 'apps/server/src/main.ts'], { env, onOut: (s) => process.env.DEBUG && process.stdout.write('[server] ' + s) });
+  const serverProc = startServer();
   await waitFor(() => fetch(SERVER + '/api/health').then((r) => r.ok), 30000, 'server health');
   log('server up', { url: SERVER });
 
@@ -97,9 +102,8 @@ async function main() {
   const code = /^\s{4}([A-Z0-9-]+)\s*$/m.exec(codeOut)?.[1];
   const owner = (await api('POST', '/api/auth/owner-login', null, { code })).token;
   const ws = await api('POST', '/api/workshops', owner, {
-    title: 'Simulator demo workshop',
+    title: 'Simulator test workshop',
     totalDurationSec: 1800,
-    isDemo: true,
     sections: [
       { id: 'intro', title: 'Intro & setup', plannedSec: 300, cue: 'Share the repo link' },
       { id: 'deploy', title: 'Deploy to cloud', plannedSec: 900, cue: 'Show the logs tab' },
@@ -110,11 +114,11 @@ async function main() {
   const sid = ws.currentSession.id;
   const pluginCode = (await api('POST', `/api/workshops/${wid}/pairing-codes`, owner, { kind: 'plugin' })).code;
   const extCode = (await api('POST', `/api/workshops/${wid}/pairing-codes`, owner, { kind: 'extension' })).code;
-  const extToken = (await api('POST', '/api/pair', null, { code: extCode, kind: 'extension', label: 'sim-e2e (replay)' })).token;
+  const extToken = (await api('POST', '/api/pair', null, { code: extCode, kind: 'extension', label: 'sim-e2e (test chat)' })).token;
   log('workshop + pairing codes', { wid, sid });
-  // Capture-health heartbeat exactly as the extension sends it (labelled replay capture), repeated every 10 s.
+  // Capture-health heartbeat exactly as the extension sends it (scripted test capture), repeated every 10 s.
   const heartbeat = () =>
-    api('POST', '/api/ingest/heartbeat', extToken, { captureId: 'sim-e2e-capture', sentAt: Date.now(), platform: 'meet', state: 'capturing', detail: 'scripted replay capture (sim-e2e)', lastMessageObservedAt: null, bufferedCount: 0, droppedCount: 0, skippedPrivate: 0, skippedAmbiguous: 0 }).catch(() => {});
+    api('POST', '/api/ingest/heartbeat', extToken, { captureId: 'sim-e2e-capture', sentAt: Date.now(), platform: 'meet', state: 'capturing', detail: 'scripted test capture (sim-e2e)', lastMessageObservedAt: null, bufferedCount: 0, droppedCount: 0, skippedPrivate: 0, skippedAmbiguous: 0 }).catch(() => {});
   await heartbeat();
   const hbTimer = setInterval(heartbeat, 10000);
   procs.push({ pid: null, kill: () => clearInterval(hbTimer) });
@@ -187,16 +191,23 @@ async function main() {
   await sleep(1500);
   await shot('07-home-section-2-cue');
 
-  // Reconnect: drop all live sockets (labelled disconnection scenario), wait for recovery.
-  await api('POST', `/api/sessions/${sid}/replay`, owner, { scenario: 'disconnection', speed: 1 });
+  // Reconnect: stop the server process (every live socket drops), restart it on the same database,
+  // then send a new complaint. The plugin must reconnect, fetch a fresh snapshot and render it.
+  await killTree(serverProc);
+  await waitFor(() => fetch(SERVER + '/api/health').then(() => false, () => true), 15000, 'server stopped');
   await sleep(1200);
   await shot('08-during-disconnect');
+  startServer(); // tracked in procs, stopped at the end
+  await waitFor(() => fetch(SERVER + '/api/health').then((r) => r.ok), 30000, 'server restarted');
+  log('server restarted on the same database');
+  await ingest(extToken, 'Ana', 'your screen share froze');
+  await ingest(extToken, 'Ben', 'screen is frozen for me too');
   const s5 = await waitFor(async () => {
     const s = await snapshot(owner, sid);
     const f = s.alerts.find((a) => a.id === s.focusAlertId);
     return f?.title === 'Screen share issue' && s.status.plugins.some((p) => p.connected && p.glasses?.lastRenderedAlertId === f.id) ? s : null;
   }, 30000, 'reconnected and rendered screen-share alert');
-  log('reconnected after drop and rendered new alert', { focus: s5.focusAlertId });
+  log('reconnected after server restart and rendered new alert', { focus: s5.focusAlertId });
   await sleep(800);
   await shot('09-after-reconnect-alert');
 

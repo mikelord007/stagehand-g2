@@ -51,9 +51,6 @@ A session id alone never grants access.
 - `DELETE /api/sessions/:sid/messages` (owner) → deletes chat messages + alerts evidence for the session
 - `GET /api/sessions/:sid/export` (owner or plugin) → `{ unresolvedQuestions: SavedQuestion[], markdown: string }`
 - `GET /api/sessions/:sid/metrics` (owner) → latency stats `{ captureToAlert: {count,p50,p95,max}, alertToRender: {...} }`
-- `POST /api/sessions/:sid/replay` `ReplayRequest` (owner or plugin) → `{ ok: true, scenario, messageCount }` —
-  runs a **labelled** replay scenario through the real ingestion → classification → alert → live-stream path.
-  Messages are stored with `isReplay=true`, `platform='replay'`.
 
 ## Ingestion (extension token)
 

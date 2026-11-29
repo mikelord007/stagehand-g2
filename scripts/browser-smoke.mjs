@@ -107,17 +107,17 @@ try {
   await phone.screenshot({ path: join(SHOTS, 'phone-onboarding.png') });
   log('phone viewport rendered');
 
-  // Live dashboard with labelled replay data flowing through the real extension ingestion API.
+  // Live dashboard with scripted test chat flowing through the real extension ingestion API.
   const extCode = (await api('POST', `/api/workshops/${w.workshop.id}/pairing-codes`, owner, { kind: 'extension' })).code;
-  const ext = (await api('POST', '/api/pair', null, { code: extCode, kind: 'extension', label: 'browser-smoke (replay)' })).token;
+  const ext = (await api('POST', '/api/pair', null, { code: extCode, kind: 'extension', label: 'browser-smoke (test chat)' })).token;
   const sid = w.currentSession.id;
   await api('POST', `/api/sessions/${sid}/actions`, owner, { clientActionId: 'smoke-start-0001', type: 'start' });
   let k = 0;
   const say = (author, text) => {
     const now = Date.now();
-    return api('POST', '/api/ingest/batch', ext, { captureId: 'smoke-capture-1', sentAt: now, messages: [{ sourceKey: `smoke:${k++}`, nativeId: null, platform: 'meet', originalTimestamp: null, observedAt: now, authorName: `[replay] ${author}`, authorId: null, identityQuality: 'display_name', text, scope: 'everyone' }] });
+    return api('POST', '/api/ingest/batch', ext, { captureId: 'smoke-capture-1', sentAt: now, messages: [{ sourceKey: `smoke:${k++}`, nativeId: null, platform: 'meet', originalTimestamp: null, observedAt: now, authorName: `Test ${author}`, authorId: null, identityQuality: 'display_name', text, scope: 'everyone' }] });
   };
-  await api('POST', '/api/ingest/heartbeat', ext, { captureId: 'smoke-capture-1', sentAt: Date.now(), platform: 'meet', state: 'capturing', detail: 'browser-smoke replay', lastMessageObservedAt: Date.now(), bufferedCount: 0, droppedCount: 0, skippedPrivate: 0, skippedAmbiguous: 0 });
+  await api('POST', '/api/ingest/heartbeat', ext, { captureId: 'smoke-capture-1', sentAt: Date.now(), platform: 'meet', state: 'capturing', detail: 'browser-smoke test chat', lastMessageObservedAt: Date.now(), bufferedCount: 0, droppedCount: 0, skippedPrivate: 0, skippedAmbiguous: 0 });
   for (const [a, t] of [['Ana', 'no sound'], ['Ben', "can't hear you"], ['Chloe', 'audio gone'], ['Eli', 'deploy fails with 403 forbidden'], ['Fay', 'I get a 403 error when I run the deploy command'], ['Hana', 'stuck on the deploy step, 403 here too'], ['Jon', 'where do we put the API key environment variable?'], ['Kai', 'what is the env variable name for the API key?']]) await say(a, t);
   const cfg = JSON.stringify({ serverUrl: SERVER, token: owner, role: 'owner', workshopId: w.workshop.id, workshopTitle: w.workshop.title, onboarded: true });
   for (const [pg, name] of [[page, 'dashboard-live'], [phone, 'phone-live']]) {
