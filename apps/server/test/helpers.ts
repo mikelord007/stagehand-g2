@@ -3,6 +3,7 @@ import { testConfig, type Config } from '../src/config.js';
 import { openDb, type DB } from '../src/db.js';
 import { createOwnerLoginCode, ensureOwner } from '../src/auth.js';
 import type { Classifier } from '../src/intelligence/ai.js';
+import type { AppOptions } from '../src/app.js';
 import { randomId, type IngestMessage, type Snapshot, type WorkshopSummary } from '@stagehand/shared';
 
 export class FakeClock {
@@ -28,11 +29,13 @@ export interface Ctx {
   close(): Promise<void>;
 }
 
-export async function setup(opts: { classifier?: Classifier; config?: Partial<Config>; db?: DB; settings?: Record<string, unknown> } = {}): Promise<Ctx> {
+export async function setup(
+  opts: { classifier?: Classifier; config?: Partial<Config>; db?: DB; settings?: Record<string, unknown> } & Pick<AppOptions, 'llm' | 'googleFetch' | 'web'> = {},
+): Promise<Ctx> {
   const clock = new FakeClock();
   const db = opts.db ?? openDb(':memory:');
   const config = testConfig(opts.config);
-  const app = await buildApp({ config, db, classifier: opts.classifier, now: clock.now, ticker: false });
+  const app = await buildApp({ config, db, classifier: opts.classifier, now: clock.now, ticker: false, llm: opts.llm, googleFetch: opts.googleFetch, web: opts.web });
   const ownerId = ensureOwner(db, clock.t);
   const { code } = createOwnerLoginCode(db, ownerId, clock.t);
   const login = await app.fastify.inject({ method: 'POST', url: '/api/auth/owner-login', payload: { code } });

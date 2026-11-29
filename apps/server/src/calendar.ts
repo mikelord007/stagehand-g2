@@ -163,7 +163,6 @@ export class CalendarService {
     }
 
     // 2. Claude: which pending events are workshops?
-    let aiUsed = false;
     if (this.d.llm.available) {
       const pending = this.list(ownerId).filter((c) => c.status === 'pending');
       for (let i = 0; i < pending.length; i += DETECT_BATCH) {
@@ -174,7 +173,6 @@ export class CalendarService {
         });
         try {
           const r = await detectWorkshops(this.d.llm, input);
-          aiUsed = true;
           for (const c of batch) {
             const res = r.results.get(c.eventId);
             if (!res) continue;
@@ -190,14 +188,13 @@ export class CalendarService {
       for (const c of needProposal) {
         try {
           await this.prepare(ownerId, c.eventId);
-          aiUsed = true;
         } catch (e) {
           this.d.log('agenda proposal failed', { eventId: c.eventId, error: String(e).slice(0, 200) });
         }
       }
     }
     this.d.google.setSyncResult(ownerId, null);
-    return { candidates: this.list(ownerId), scannedEvents: events.length, ai: aiUsed ? 'used' : 'unavailable' };
+    return { candidates: this.list(ownerId), scannedEvents: events.length, ai: this.d.llm.available ? 'used' : 'unavailable' };
   }
 
   private toStored(ev: GEvent): StoredEvent {
