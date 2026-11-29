@@ -1,5 +1,6 @@
 import { BoundedSet, authorKeyFromName, computeSourceKeys, normalizeWhitespace, type CaptureState } from '@stagehand/shared';
 import { AUTHOR_MAX, TEXT_MAX } from '../protocol.js';
+import { toPlainChatText } from '../adapters/post.js';
 import type { Adapter, LocationLike, ParsedMessage } from '../adapters/types.js';
 import type { CapturedMessage, ContentMessage } from '../messages.js';
 
@@ -34,6 +35,9 @@ export interface EngineOptions {
   onStopped?: () => void;
 }
 
+/** How long a posted answer is remembered for the own-post guard. */
+export const OWN_POST_TTL_MS = 120_000;
+
 const IN_MEETING: ReadonlySet<CaptureState> = new Set(['capturing', 'no_chat_panel', 'unsupported_layout']);
 
 export class CaptureEngine {
@@ -57,6 +61,8 @@ export class CaptureEngine {
   private deltas = { skippedPrivate: 0, skippedAmbiguous: 0, skippedSelf: 0 };
   /** Batches whose delivery to the worker failed; re-posted on the next scan (bounded). */
   private retry: CapturedMessage[] = [];
+  /** Answers this extension just posted into the chat; never forwarded, even if not labelled as own. */
+  private ownPosts: { text: string; at: number }[] = [];
 
   constructor(opts: EngineOptions) {
     this.o = {
@@ -70,6 +76,26 @@ export class CaptureEngine {
     };
     this.captureId = opts.captureId;
     this.seen = new BoundedSet(this.o.maxSeen);
+  }
+
+  /**
+   * Record an answer this extension is about to post. The first unseen chat message with exactly
+   * this text (within {@link OWN_POST_TTL_MS}) is treated as our own and not forwarded — a second
+   * guard next to the platform's "You"/"Me" label.
+   */
+  markOwnPost(text: string): void {
+    const t = toPlainChatText(text);
+    if (!t) return;
+    this.ownPosts.push({ text: t, at: this.o.now() });
+    if (this.ownPosts.length > 50) this.ownPosts = this.ownPosts.slice(-50);
+  }
+
+  private consumeOwnPost(text: string, now: number): boolean {
+    this.ownPosts = this.ownPosts.filter((p) => now - p.at <= OWN_POST_TTL_MS);
+    const i = this.ownPosts.findIndex((p) => p.text === text);
+    if (i < 0) return false;
+    this.ownPosts.splice(i, 1);
+    return true;
   }
 
   get isRunning(): boolean {
@@ -169,7 +195,8 @@ export class CaptureEngine {
       const key = keys[i]!;
       if (this.seen.has(key)) return;
       this.seen.add(key);
-      if (m.isSelf) return this.count('skippedSelf');
+      const ownPost = this.consumeOwnPost(toPlainChatText(m.text), now);
+      if (m.isSelf || ownPost) return this.count('skippedSelf');
       if (m.scope === 'private') return this.count('skippedPrivate');
       if (m.scope !== 'everyone') return this.count('skippedAmbiguous');
       out.push(this.toCaptured(key, m, now));

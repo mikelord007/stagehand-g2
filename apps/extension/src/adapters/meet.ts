@@ -1,5 +1,6 @@
 import { normalizeWhitespace } from '@stagehand/shared';
 import { anyMatch, clip, findPanel, findText, hasTextContent, queryFirst, visibleText } from './dom.js';
+import { postChatWith, type PostSpec } from './post.js';
 import { MEET } from './selectors.js';
 import { MAX_MESSAGE_NODES, type Adapter, type InspectResult, type ParsedMessage } from './types.js';
 
@@ -20,13 +21,7 @@ export const meetAdapter: Adapter = {
   },
 
   inspect(doc, location): InspectResult {
-    const panel = findPanel(
-      doc,
-      MEET.chatPanel,
-      MEET.chatPanelHeadingSelectors,
-      MEET.chatPanelHeadingText,
-      MEET.chatPanelHeadingContainer,
-    );
+    const panel = findMeetPanel(doc);
     if (findText(doc, MEET.endedTextSelectors, MEET.endedTextPatterns, panel)) {
       return { state: 'meeting_ended', detail: 'Meet shows the "left the meeting" screen', messages: [] };
     }
@@ -56,6 +51,21 @@ export const meetAdapter: Adapter = {
       messages: parsed.messages.slice(-MAX_MESSAGE_NODES),
     };
   },
+
+  postChat(ctx, text, opts) {
+    return postChatWith(MEET_POST, ctx, text, opts);
+  },
+};
+
+function findMeetPanel(doc: Document): Element | null {
+  return findPanel(doc, MEET.chatPanel, MEET.chatPanelHeadingSelectors, MEET.chatPanelHeadingText, MEET.chatPanelHeadingContainer);
+}
+
+const MEET_POST: PostSpec = {
+  inspect: (doc, location) => meetAdapter.inspect(doc, location),
+  findPanel: findMeetPanel,
+  inputSelectors: MEET.chatInput,
+  sendSelectors: MEET.sendButton,
 };
 
 interface Parsed {

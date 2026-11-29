@@ -94,6 +94,32 @@ export const MEET = {
 
   /** UNVERIFIED. The teacher's own messages are attributed to "You" in Meet's chat list. */
   selfNames: /^(you)$/i,
+
+  /* ---- posting approved answers (UNVERIFIED — never checked against live Meet) ---- */
+
+  /**
+   * UNVERIFIED. The message composer inside the chat panel (searched ONLY inside the panel
+   * found above). Assumed: a <textarea> labelled "Send a message" (Meet's placeholder text);
+   * contenteditable variants are accepted as a fallback.
+   */
+  chatInput: [
+    'textarea[aria-label*="Send a message" i]',
+    'textarea[placeholder*="Send a message" i]',
+    '[contenteditable="true"][aria-label*="Send a message" i]',
+    'textarea[aria-label*="message" i]',
+    'textarea',
+  ],
+  /**
+   * UNVERIFIED. The send button next to the composer (inside the panel). Assumed to carry an
+   * aria-label starting with "Send" (e.g. "Send a message" / "Send message").
+   * If none is found the adapter dispatches Enter on the input instead.
+   */
+  sendButton: [
+    'button[aria-label="Send a message" i]',
+    'button[aria-label="Send message" i]',
+    '[role="button"][aria-label="Send a message" i]',
+    'button[aria-label^="Send" i]',
+  ],
 } as const;
 
 /* ========================================================== Zoom Web App */
@@ -176,4 +202,28 @@ export const ZOOM = {
   privateMarkers: /\((?:direct message|privately)\)|\bprivately\b|\bdirect message\b/i,
   /** "Alice to Me" = a private message to the teacher. */
   selfNames: /^(me|you)$/i,
+
+  /* ---- posting approved answers (UNVERIFIED — never checked against live Zoom) ---- */
+
+  /**
+   * UNVERIFIED. The chat composer inside the chat panel. Older web-client builds use a
+   * <textarea> in `.chat-box`; newer builds are assumed to use a contenteditable rich-text box.
+   * Searched ONLY inside the chat panel. The recipient is whatever the composer currently has
+   * selected — the teacher must leave it on "Everyone" (not checked by the extension).
+   */
+  chatInput: [
+    '.chat-box textarea',
+    'textarea[aria-label*="Type message" i]',
+    '.chat-rtf-box__editor[contenteditable="true"]',
+    '.chat-box [contenteditable="true"]',
+    '[contenteditable="true"][aria-label*="message" i]',
+    'textarea[aria-label*="message" i]',
+  ],
+  /** UNVERIFIED. Send button; many Zoom builds have none (Enter sends) → Enter fallback. */
+  sendButton: [
+    'button.chat-box__send-btn',
+    'button.chat-rtf-box__send',
+    'button[aria-label="Send" i]',
+    'button[aria-label^="Send" i]',
+  ],
 } as const;

@@ -70,4 +70,20 @@ export type PopupCommand = z.infer<typeof PopupCommand>;
 /* ----------------------------------------------------- worker → content */
 
 // Worker → content shapes are defined zod-free in protocol.ts (the content bundle must stay small).
-export { CONTENT_CONFIG_KEY, CONTENT_GUARD, type ContentConfig, type StopContentMsg } from './protocol.js';
+export {
+  CONTENT_CONFIG_KEY,
+  CONTENT_GUARD,
+  POST_TEXT_MAX,
+  type ContentConfig,
+  type PostChatMsg,
+  type PostChatResult,
+  type StopContentMsg,
+} from './protocol.js';
+
+/** Validates the content script's reply to a post_chat request (the worker trusts nothing). */
+export const PostChatResultSchema = z.object({
+  ok: z.boolean(),
+  error: z.string().max(64).nullable(),
+  detail: z.string().max(200).catch(''),
+  dispatched: z.boolean(),
+});

@@ -1,4 +1,6 @@
 import type { CaptureState, IdentityQuality, MessageScope } from '@stagehand/shared';
+import type { PostChatResult } from '../protocol.js';
+import type { PostContext, PostOptions } from './post.js';
 
 export type CapturePlatform = 'meet' | 'zoom';
 
@@ -39,6 +41,11 @@ export interface Adapter {
   /** True if this frame is a meeting frame for this platform and capture should activate here. */
   detect(location: LocationLike, doc: Document): boolean;
   inspect(doc: Document, location: LocationLike): InspectResult;
+  /**
+   * Type a teacher-approved answer into the open chat panel's composer, send it and confirm it
+   * appears as an own message. Never opens panels. See post.ts.
+   */
+  postChat(ctx: PostContext, text: string, opts?: PostOptions): Promise<PostChatResult>;
 }
 
 export const MAX_MESSAGE_NODES = 200;

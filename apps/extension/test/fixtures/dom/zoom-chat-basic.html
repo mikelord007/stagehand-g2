@@ -4,6 +4,7 @@
   Models: selectors.ts ZOOM (.chat-container > #chat-list-content > .chat-item-container with
   .chat-item__sender / .chat-item__receiver / .chat-item__chat-info-time-stamp /
   .chat-message__text-box). Follow-up items in a group carry no header and inherit it.
+  Composer: .chat-box textarea + button.chat-box__send-btn (selectors.ts ZOOM.chatInput / sendButton).
   Names and text are invented. UNVERIFIED against live Zoom DOM.
 -->
 <html lang="en">
@@ -54,7 +55,8 @@
           <div class="chat-message__text-box">Switching microphones, one moment</div>
         </div>
       </div>
-      <div class="chat-box"><textarea aria-label="Type message here"></textarea></div>
+      <!-- composer (UNVERIFIED): textarea + send button that is disabled until text is typed -->
+      <div class="chat-box"><textarea aria-label="Type message here"></textarea><button class="chat-box__send-btn" aria-label="Send" disabled>send</button></div>
     </div>
   </div>
   <div id="wc-footer" class="footer"><button class="footer__leave-btn" aria-label="Leave">Leave</button></div>

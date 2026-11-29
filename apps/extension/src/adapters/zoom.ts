@@ -1,5 +1,6 @@
 import { normalizeWhitespace, type MessageScope } from '@stagehand/shared';
 import { anyMatch, clip, findPanel, findText, hasTextContent, queryFirst, visibleText } from './dom.js';
+import { postChatWith, type PostSpec } from './post.js';
 import { ZOOM } from './selectors.js';
 import { MAX_MESSAGE_NODES, type Adapter, type InspectResult, type ParsedMessage } from './types.js';
 
@@ -24,13 +25,7 @@ export const zoomAdapter: Adapter = {
   },
 
   inspect(doc, location): InspectResult {
-    const panel = findPanel(
-      doc,
-      ZOOM.chatPanel,
-      ZOOM.chatPanelHeadingSelectors,
-      ZOOM.chatPanelHeadingText,
-      ZOOM.chatPanelHeadingContainer,
-    );
+    const panel = findZoomPanel(doc);
     if (findText(doc, ZOOM.endedTextSelectors, ZOOM.endedTextPatterns, panel)) {
       return { state: 'meeting_ended', detail: 'Zoom shows a "meeting ended / left" notice', messages: [] };
     }
@@ -58,6 +53,21 @@ export const zoomAdapter: Adapter = {
       messages: messages.slice(-MAX_MESSAGE_NODES),
     };
   },
+
+  postChat(ctx, text, opts) {
+    return postChatWith(ZOOM_POST, ctx, text, opts);
+  },
+};
+
+function findZoomPanel(doc: Document): Element | null {
+  return findPanel(doc, ZOOM.chatPanel, ZOOM.chatPanelHeadingSelectors, ZOOM.chatPanelHeadingText, ZOOM.chatPanelHeadingContainer);
+}
+
+const ZOOM_POST: PostSpec = {
+  inspect: (doc, location) => zoomAdapter.inspect(doc, location),
+  findPanel: findZoomPanel,
+  inputSelectors: ZOOM.chatInput,
+  sendSelectors: ZOOM.sendButton,
 };
 
 function itemsOf(list: Element): Element[] {

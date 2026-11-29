@@ -1,0 +1,32 @@
+<!doctype html>
+<!--
+  SYNTHETIC Zoom Web App chat panel with a contenteditable rich-text composer and NO send button
+  (Enter sends). Models selectors.ts ZOOM.chatInput ('.chat-rtf-box__editor[contenteditable="true"]');
+  the adapter must fall back to dispatching Enter.
+  Names and text are invented. UNVERIFIED against live Zoom DOM.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Zoom Meeting</title></head>
+<body>
+  <div id="wc-container-right">
+    <div class="chat-container" role="complementary" aria-label="Chat">
+      <div class="chat-header"><h2 class="chat-header__title">Meeting Chat</h2></div>
+      <div id="chat-list-content" role="list" aria-label="chat message list">
+        <div class="chat-item-container" role="listitem">
+          <div class="chat-item__chat-info">
+            <span class="chat-item__sender">Alice Chen</span>
+            <span class="chat-item__to">to</span>
+            <span class="chat-item__receiver">Everyone</span>
+            <span class="chat-item__chat-info-time-stamp">10:01 AM</span>
+          </div>
+          <div class="chat-message__text-box">How do I mount a volume?</div>
+        </div>
+      </div>
+      <div class="chat-rtf-box">
+        <div class="chat-rtf-box__editor" contenteditable="true" role="textbox" aria-label="Type message here"></div>
+      </div>
+    </div>
+  </div>
+  <div id="wc-footer" class="footer"><button class="footer__leave-btn" aria-label="Leave">Leave</button></div>
+</body>
+</html>
