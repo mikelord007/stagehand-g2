@@ -100,6 +100,8 @@ export const MEET = {
    * non-empty leaf texts are (sender, time).
    */
   messageB: '[data-message-id]',
+  /** Longest text an empty chat may hold (its notice about who can see messages) before we call the layout unknown. */
+  emptyChatTextMax: 400,
 
   /** Shared message attributes. */
   messageIdAttr: 'data-message-id',

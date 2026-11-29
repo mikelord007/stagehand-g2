@@ -277,3 +277,15 @@ describe('meet capture engine', () => {
 beforeEach(() => {
   document.documentElement.innerHTML = '<head></head><body></body>';
 });
+
+describe('meet adapter: empty chat', () => {
+  it("an empty chat with Meet's notice is capturing, not an unknown layout", () => {
+    document.body.innerHTML = `
+      <div role="toolbar"><button aria-label="Leave call">leave</button></div>
+      <aside aria-label="In-call messages">
+        <div aria-live="polite"><div class="n1"><span>Messages can only be seen by people in the call when the message is sent. All messages are deleted when the call ends.</span></div></div>
+        <textarea aria-label="Send a message"></textarea>
+      </aside>`;
+    expect(meetAdapter.inspect(document, MEET_LOC)).toMatchObject({ state: 'capturing', messages: [] });
+  });
+});

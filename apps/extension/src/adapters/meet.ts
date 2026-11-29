@@ -1,5 +1,5 @@
 import { normalizeWhitespace } from '@stagehand/shared';
-import { anyMatch, clip, findPanel, findText, hasTextContent, queryFirst, visibleText } from './dom.js';
+import { anyMatch, clip, findPanel, findText, queryFirst, visibleText } from './dom.js';
 import { postChatWith, type PostSpec } from './post.js';
 import { MEET } from './selectors.js';
 import { MAX_MESSAGE_NODES, type Adapter, type InspectResult, type ParsedMessage } from './types.js';
@@ -40,7 +40,10 @@ export const meetAdapter: Adapter = {
     }
     const parsed = parseGroupsA(list) ?? parseMessagesB(list);
     if (!parsed) {
-      if (hasTextContent(list)) {
+      // Seen live (2026-11-29): an empty Meet chat still shows a short notice ("Messages can only be
+      // seen by people in the call…"), so text without messages is normal. Only a lot of text, or rows that
+      // repeat like messages do, with no recognisable message means Meet's layout changed.
+      if (visibleText(list).length > MEET.emptyChatTextMax || hasRepeatedBlocks(list)) {
         return { state: 'unsupported_layout', detail: clip(`Chat has content but no message structure (${describeDom(doc)})`, 200), messages: [] };
       }
       return { state: 'capturing', detail: 'Chat panel open — no messages yet', messages: [] };
@@ -56,6 +59,21 @@ export const meetAdapter: Adapter = {
     return postChatWith(MEET_POST, ctx, text, opts);
   },
 };
+
+/** Two or more sibling blocks of the same kind that each hold text: that is what a run of messages looks like. */
+function hasRepeatedBlocks(list: Element): boolean {
+  for (const parent of [list, ...Array.from(list.querySelectorAll('*')).slice(0, 300)]) {
+    const seen = new Map<string, number>();
+    for (const child of Array.from(parent.children)) {
+      if (child.children.length === 0 || !visibleText(child)) continue;
+      const key = `${child.tagName}.${child.className}`;
+      const n = (seen.get(key) ?? 0) + 1;
+      if (n >= 2) return true;
+      seen.set(key, n);
+    }
+  }
+  return false;
+}
 
 function findMeetPanel(doc: Document): Element | null {
   const byLabel = findPanel(doc, MEET.chatPanel, MEET.chatPanelHeadingSelectors, MEET.chatPanelHeadingText, MEET.chatPanelHeadingContainer);
