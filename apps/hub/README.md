@@ -8,6 +8,18 @@ One Vite + React 19 + TypeScript app with three roles that share all client code
 
 The glasses show one thing at a time. The default home page has the workshop countdown, the current section's time left or overtime, and a short teaching cue. When the server picks a new focus alert, the glasses switch to one alert ("Audio issue · 4 people"). The teacher acknowledges, saves or dismisses it with a scroll and a tap.
 
+## Pair once: devices follow the active workshop
+
+The chat-capture extension and the phone plugin are paired **once to the owner's account**, not to a workshop. They follow the owner's *active* workshop: the most recently started run that is running or paused; otherwise the workshop the owner last created, imported or selected; otherwise the newest one. A teacher running several workshops a day never re-pairs.
+
+- **Pairing tab** (owner): "Pair once — devices follow whichever workshop you start". Codes come from `POST /api/pairing-codes {kind}`, the device list from `GET /api/clients` (kind, label, last seen, expiry, Revoke). The tab works even when the open workshop has no run.
+- **Owner switches workshop** (onboarding pick or create, calendar import or "Switch to this workshop"): `Hub.updateConfig` sees the owner's `workshopId` change and fires `POST /api/active-workshop {workshopId}`. A failure shows an error toast; the dashboard switches anyway.
+- **Follow line** (owner, under the Live controls and on Pairing): "Your extension and phone follow: <title>", from `GET /api/active-workshop`. It is refetched on start, on resume, after a switch and whenever the open run's status changes. When devices follow a different workshop, the dashboard looks that workshop up. If it has a running or paused run, the line adds "it is running live, so they stay with it until that run ends or you start this one".
+- **Phone (role `plugin`)**: needs no workshop of its own (`isReady` = server + token + role). The socket `hello` carries the stored workshop or `''`, and the server ignores it. When a snapshot for another workshop arrives, the hub adopts it quietly: `workshopId`/`workshopTitle` are updated and persisted without reconnecting. The glasses controller resets its view (home, no flash or focused alert). The HTTP refresh asks `GET /api/active-workshop` before loading a summary. On a 404 for a stale workshop it looks the active one up again once.
+- **No workshop yet**: the server sends `{type:'no_workshop'}`. The phone shows "Waiting for a workshop — create or import one on your computer", with no error banner. The glasses keep the connecting page layout, with the body "Waiting for a workshop. Create or import one on your computer.", so only the text is upgraded and no new SDK calls are made. The next snapshot leaves this state.
+- **Onboarding** (owner): the "Pair the extension" and "Connect the phone plugin" steps are marked ✓ and collapsed ("Already paired: <names>", with an optional "Pair another…") when the account already has a non-revoked, unexpired device of that kind. No code is generated then. A phone can pair (by code or `?pair=`) while the owner has no workshop.
+- Deleting a workshop leaves paired devices paired; they follow the next workshop.
+
 ## Calendar, materials and answer drafts
 
 - **Calendar tab** (owner dashboard only; hidden for a paired phone). The tab has three states:
@@ -40,7 +52,7 @@ The server's CORS default is `*` and auth uses bearer tokens (no cookies), so th
 ### Launch URL parameters (automation / sideload)
 
 - `?server=<url>` pre-fills the server URL, but only if this device is not paired yet.
-- `?server=<url>&pair=<PLUGIN-CODE>` redeems a **plugin** pairing code automatically (`POST /api/pair`, label "Even plugin"), saves the token and opens the live view. If a still-valid token is already stored for that server (checked with `GET /api/me`), `pair` is ignored; if the stored token is rejected (revoked / database reset) the code is redeemed. Pairing resolves before the live connection starts.
+- `?server=<url>&pair=<PLUGIN-CODE>` redeems a **plugin** pairing code automatically (`POST /api/pair`, label "Even plugin"), saves the token and opens the live view. The returned workshop may be `null` (the owner has none yet); the phone then waits for one. If a still-valid token is already stored for that server (checked with `GET /api/me`), `pair` is ignored; if the stored token is rejected (revoked / database reset) the code is redeemed. Pairing resolves before the live connection starts.
 
 Both parameters are removed from the address bar with `history.replaceState`.
 
@@ -139,7 +151,8 @@ src/
   status.ts                Chat capture · Backend · AI · Plugin · Glasses status derivation
   api/client.ts            fetch wrapper (base URL, bearer, timeouts, typed ApiRequestError, zod-checked)
   api/live.ts              WebSocket: hello/ready/snapshot/pong/error, ping+ClockSync, backoff, stale detection
-  store/hub.ts             app core: config, snapshot state, refresh, act() with idempotent retries
+  store/hub.ts             app core: config, snapshot state, refresh, act() with idempotent retries,
+                           active-workshop following (plugin adopts, owner posts)
   store/context.tsx        React bindings (useSyncExternalStore), 1 s server-clock ticker
   glasses/layout.ts        page → container spec + SDK limit validation
   glasses/input.ts         EvenHubEvent → gesture (click/double/up/down/foreground/exit)
@@ -155,7 +168,7 @@ test/                      vitest + Testing Library (fake bridge, fake WebSocket
 
 ## Verification status (honest)
 
-- Unit and UI tests pass (`npx vitest run --project hub`, 67 tests). Calendar connect/scan/import, materials, answer approve/edit/skip/request and glasses approve/skip are tested against mocked fetch and the fake bridge only. They have **not** been run against the real server endpoints or real Google OAuth yet.
+- Unit and UI tests pass (`npx vitest run --project hub`, 77 tests). Account-level pairing and active-workshop following (`test/devices.test.tsx`) are tested against mocked fetch and the fake WebSocket only, not yet against the real server. Calendar connect/scan/import, materials, answer approve/edit/skip/request and glasses approve/skip are tested against mocked fetch and the fake bridge only. They have **not** been run against the real server endpoints or real Google OAuth yet.
 - They cover the renderer against a recording fake bridge, input quirks, focus rules, action mapping and idempotent retries, onboarding, controls, escaping, questions, 401/409 handling and offline versus quiet.
 - `scripts/smoke-e2e.ts` passed against the real `apps/server` (AI disabled, so deterministic rules only). Covered: pairing, the live socket, `client_status` recorded by the server, test chat sent through the extension ingestion API that raised an audio alert, a tap that acknowledged it, and a double-tap that called `shutDownPageContainer(1)`.
 - **Simulator** (evenhub-simulator 0.9.5, Windows), auto-paired via `?server=&pair=`. The real SDK path rendered the home page, a Start tap, the live countdown, an audio alert from test chat, and scroll + tap → Dismiss → "Done: Dismissed". Screenshots came from `/api/screenshot/glasses`.
