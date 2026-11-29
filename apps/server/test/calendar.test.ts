@@ -312,6 +312,9 @@ describe('answer drafts and the outbox', () => {
     const res = await ctx.app.fastify.inject({ method: 'POST', url: `/api/ingest/outbox/${items[0]!.id}/result`, headers: H(ctx.extToken), payload: { ok: true } });
     expect(res.statusCode).toBe(200);
     s = await ctx.snapshot();
+    // If it was a repeated question, its entry in Questions is now answered without anyone touching it.
+    const listed = s.savedQuestions.find((q) => q.sourceAlertId === alertId);
+    if (s.alerts.find((x) => x.id === alertId)!.category === 'repeated_question') expect(listed?.status).toBe('answered');
     expect(s.alerts.find((x) => x.id === alertId)!.answer?.status).toBe('posted');
   });
 

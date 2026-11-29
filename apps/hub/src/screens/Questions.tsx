@@ -76,7 +76,7 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
   return (
     <section className="screen" aria-labelledby="q-title">
       <div className="screen-head">
-        <h1 id="q-title">Saved questions</h1>
+        <h1 id="q-title">Questions</h1>
       </div>
       <div className="chips-filter" role="tablist" aria-label="Filter questions">
         {FILTERS.map((f) => (
@@ -94,7 +94,7 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
       </div>
       {list.length === 0 ? (
         <Empty icon="question" title={filter === 'open' ? 'No open questions' : `No ${filter} questions`}>
-          {filter === 'open' ? <p>Press Save question on an alert to keep it for later.</p> : null}
+          {filter === 'open' ? <p>Questions asked by more than one person appear here on their own. Save question on an alert adds others.</p> : null}
         </Empty>
       ) : (
         <ul className="questions">

@@ -97,6 +97,7 @@ export class Core {
   changed(sessionId: string): void {
     const rec = repo.getSession(this.db, sessionId);
     if (!rec) return;
+    this.syncQuestions(sessionId);
     repo.bumpSeq(this.db, sessionId);
     for (const l of this.listeners) l(sessionId, rec.session.workshopId);
   }
@@ -316,7 +317,15 @@ export class Core {
         const text = a.text ?? (alert ? representativeQuestion(alert) : null);
         if (!text) throw new HttpError(400, 'question_text_required', 'Provide question text or an alert');
         const existing = alert ? repo.listQuestions(this.db, session.id).find((q) => q.sourceAlertId === alert!.id) : undefined;
-        if (existing) return; // one saved question per alert
+        if (existing) {
+          // One saved question per alert (repeated questions are listed automatically): saving it
+          // again just means "noted", so the alert is acknowledged like a first save.
+          if (alert && alert.status === 'open') {
+            repo.upsertAlert(this.db, { ...alert, status: 'acknowledged', statusChangedAt: now, revision: alert.revision + 1 }, now);
+            this.engine.onAlertStatus(alert, 'acknowledged', now);
+          }
+          return;
+        }
         const q: SavedQuestion = {
           id: randomId('qst'),
           sessionId: session.id,
@@ -470,6 +479,51 @@ export class Core {
       if (alert && alert.sessionId === sessionId) {
         // Upper bound: includes WS delivery, bridge call and the status report round trip.
         repo.recordMetric(this.db, sessionId, glasses.renderMode === 'sdk' ? 'alert_to_render_sdk' : 'alert_to_render_preview', alert.id, now - alert.raisedAt, now);
+      }
+    }
+  }
+
+  /**
+   * The Questions list keeps itself: every repeated question from chat is listed there without
+   * anyone pressing "Save question", its askers stay up to date while it is open, and it is marked
+   * answered when the approved answer has been posted into the meeting chat. Changes the teacher
+   * makes afterwards (reopen, defer) are left alone.
+   */
+  private syncQuestions(sessionId: string): void {
+    const alerts = repo.listAlerts(this.db, sessionId, 60).filter((a) => a.category === 'repeated_question');
+    if (alerts.length === 0) return;
+    const now = this.now();
+    const bySource = new Map(repo.listQuestions(this.db, sessionId).filter((q) => q.sourceAlertId).map((q) => [q.sourceAlertId!, q]));
+    for (const alert of alerts) {
+      const evidence = alert.evidence.filter((e) => !e.isRecovery);
+      const posted = alert.answer?.status === 'posted' ? alert.answer.updatedAt : null;
+      const q = bySource.get(alert.id);
+      if (!q) {
+        // Not for alerts the teacher dismissed before they were listed, or whose chat was deleted.
+        if (alert.status === 'dismissed' || evidence.length === 0) continue;
+        const text = representativeQuestion(alert);
+        if (!text) continue;
+        const created: SavedQuestion = {
+          id: randomId('qst'),
+          sessionId,
+          text: text.slice(0, LIMITS.questionTextMax),
+          sourceAlertId: alert.id,
+          evidence,
+          status: posted !== null ? 'answered' : 'open',
+          createdAt: now,
+          updatedAt: now,
+          revision: 1,
+        };
+        repo.upsertQuestion(this.db, created);
+        this.event(sessionId, 'question_saved', { questionId: created.id, alertId: alert.id, auto: true }, now);
+        continue;
+      }
+      if (q.status !== 'open') continue;
+      if (posted !== null && q.updatedAt <= posted) {
+        repo.upsertQuestion(this.db, { ...q, evidence: evidence.length ? evidence : q.evidence, status: 'answered', updatedAt: now, revision: q.revision + 1 });
+        this.event(sessionId, 'question_status', { questionId: q.id, status: 'answered', auto: true }, now);
+      } else if (evidence.length > q.evidence.length) {
+        repo.upsertQuestion(this.db, { ...q, evidence, revision: q.revision + 1 }); // updatedAt marks status changes only
       }
     }
   }

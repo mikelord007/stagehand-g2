@@ -172,7 +172,8 @@ export function buildGlassesPage(
     if (answerReady) menu.push({ label: 'Post answer', action: 'approve_answer' });
     menu.push({ label: 'Acknowledge', action: 'ack_alert' });
     if (answerReady) menu.push({ label: 'Skip answer', action: 'skip_answer' });
-    if (focus.category !== 'session_problem') menu.push({ label: 'Save question', action: 'save_question' });
+    // Repeated questions are already listed in Questions; saving is for blockers and single questions.
+    if (focus.category !== 'session_problem' && focus.category !== 'repeated_question') menu.push({ label: 'Save question', action: 'save_question' });
     menu.push({ label: 'Dismiss', action: 'dismiss_alert' });
     // Two lines at most: the suggested answer when there is one, otherwise what people are saying.
     const body = answerReady

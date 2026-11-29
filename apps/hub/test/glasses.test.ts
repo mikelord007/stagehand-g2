@@ -323,7 +323,7 @@ describe('SDK glasses renderer', () => {
       const posting = runningSnapshot({ seq: 5, alerts: [makeAlert({ category: 'repeated_question', title: 'How to deploy?', answer: makeAnswer({ status: 'posting' }) })], focusAlertId: 'a1' });
       const env = await setup(withDraft(), { 'POST /api/sessions/sess1/actions': () => ({ body: { ok: true, duplicate: false, snapshot: posting } }) });
       const page = env.rt.controller.ui.get().page!;
-      expect(page.menu.map((m) => m.label)).toEqual(['Post answer', 'Acknowledge', 'Skip answer', 'Save question', 'Dismiss']);
+      expect(page.menu.map((m) => m.label)).toEqual(['Post answer', 'Acknowledge', 'Skip answer', 'Dismiss']);
       env.bridge.emit({ listEvent: { containerID: 4, containerName: 'menu', currentSelectItemName: 'Post answer' } });
       await flush(10);
       const sent = env.actionCalls();

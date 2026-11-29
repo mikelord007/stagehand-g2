@@ -261,8 +261,9 @@ export function AlertCard({ alert, focused }: { alert: Alert; focused: boolean }
       });
   // One primary action at a time: while a draft waits for a decision, that decision comes first.
   const draftReady = alert.answer?.status === 'ready';
+  // Repeated questions are listed in Questions automatically; saving is for blockers and single questions.
   const save =
-    alert.category !== 'session_problem' ? (
+    alert.category !== 'session_problem' && alert.category !== 'repeated_question' ? (
       <Button onClick={() => act('save')} disabled={task.pending}>
         Save question
       </Button>
@@ -353,6 +354,11 @@ export function AlertsPanel({ snapshot }: { snapshot: Snapshot }) {
   const others = open.filter((a) => a.id !== focus?.id && a.category !== 'question');
   // Ordinary single questions are phone/desktop-only (unless opted in for glasses).
   const chatQuestions = open.filter((a) => a.id !== focus?.id && a.category === 'question');
+  // What already happened in this run stays visible: an alert handled on the glasses does not vanish from the phone.
+  const handled = snapshot.alerts
+    .filter((a) => a.status !== 'open' && a.category !== 'question')
+    .sort((a, b) => (b.statusChangedAt ?? b.raisedAt) - (a.statusChangedAt ?? a.raisedAt))
+    .slice(0, 10);
   // Announce only genuinely new focus alerts to screen readers.
   const [announce, setAnnounce] = useState('');
   const seen = useRef(new Set<string>());
@@ -388,6 +394,45 @@ export function AlertsPanel({ snapshot }: { snapshot: Snapshot }) {
         </div>
       ) : null}
       {chatQuestions.length ? <ChatQuestions alerts={chatQuestions} /> : null}
+      {handled.length ? <HandledAlerts alerts={handled} /> : null}
+    </section>
+  );
+}
+
+const HANDLED_AS: Record<Exclude<Alert['status'], 'open'>, string> = {
+  acknowledged: 'Acknowledged',
+  dismissed: 'Dismissed',
+  resolved: 'Resolved in chat',
+};
+
+function handledNote(a: Alert): string {
+  if (a.answer?.status === 'posted') return 'Answer posted in chat';
+  if (a.answer?.status === 'posting') return 'Posting answer…';
+  if (a.answer?.status === 'post_failed') return 'Answer not posted';
+  return a.status === 'open' ? '' : HANDLED_AS[a.status];
+}
+
+function HandledAlerts({ alerts }: { alerts: Alert[] }) {
+  return (
+    <section className="chat-questions handled-alerts" aria-labelledby="ha-title">
+      <h3 className="subhead" id="ha-title">
+        Earlier in this run ({alerts.length})
+      </h3>
+      <ul>
+        {alerts.map((a) => (
+          <li className="chat-q" key={a.id} data-testid="handled-alert">
+            <div>
+              <p className="chat-q-text">{a.category === 'repeated_question' ? (a.evidence.find((e) => !e.isRecovery)?.text ?? a.title) : a.title}</p>
+              <p className="evidence-meta">
+                <span className="evidence-author">{CATEGORY_NAME[a.category]}</span>
+                <span>{peopleText(a)}</span>
+                <span>{handledNote(a)}</span>
+                <time dateTime={new Date(a.statusChangedAt ?? a.raisedAt).toISOString()}>{clockTime(a.statusChangedAt ?? a.raisedAt)}</time>
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

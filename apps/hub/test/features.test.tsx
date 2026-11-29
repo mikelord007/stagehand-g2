@@ -349,7 +349,7 @@ describe('answer drafts on alerts', () => {
     expect(within(within(card).getByTestId('alert-details')).getByText('From: Deploy slides')).toBeInTheDocument();
     expect(within(card).getByText('Nothing is posted until you press Post to chat.')).toBeVisible();
     // While a draft waits, Post to chat is the one primary action; Acknowledge returns once it is posted or skipped.
-    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Post to chat', 'Save question', 'Skip answer', 'Dismiss']);
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Post to chat', 'Skip answer', 'Dismiss']);
     expect(actions(env.fetchMock.calls)).toHaveLength(0); // never auto-approved
     await user.click(within(card).getByRole('button', { name: 'Post to chat' }));
     await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(1));

@@ -158,6 +158,23 @@ describe('end to end', () => {
     expect(v.deadlineMs).toBe(3900_000);
   });
 
+  it('repeated questions list themselves in Questions (no Save needed) and the alert stays open', async () => {
+    ctx = await setup();
+    await ctx.ingest([{ author: 'Jon', text: 'how do I set the API key env var?' }, { author: 'Kai', text: 'how do we set the API key env variable?' }]);
+    let s = await ctx.snapshot();
+    const a = openAlerts(s).find((x) => x.category === 'repeated_question')!;
+    expect(a).toBeTruthy();
+    expect(s.savedQuestions).toHaveLength(1);
+    expect(s.savedQuestions[0]).toMatchObject({ status: 'open', sourceAlertId: a.id });
+    expect(s.savedQuestions[0]!.evidence.map((e) => e.authorName).sort()).toEqual(['Jon', 'Kai']);
+    // Acknowledging the alert leaves the question open for later; a teacher's own change sticks.
+    await ctx.action({ type: 'ack_alert', alertId: a.id });
+    await ctx.action({ type: 'question_status', questionId: s.savedQuestions[0]!.id, status: 'deferred' });
+    s = await ctx.snapshot();
+    expect(s.savedQuestions).toHaveLength(1);
+    expect(s.savedQuestions[0]!.status).toBe('deferred');
+  });
+
   it('saved questions: save from alert, defer, reopen, answer; evidence retained', async () => {
     ctx = await setup();
     await ctx.ingest([{ author: 'Jon', text: 'how do I set the API key env var?' }, { author: 'Kai', text: 'how do we set the API key env variable?' }]);
