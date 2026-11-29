@@ -3,7 +3,7 @@
   "steps": [
     {
       "step": "server ready",
-      "workshop": "wks_da57acb27d2be50ed65b00e7"
+      "workshop": "wks_8c6540afb84dea46bf9447cb"
     },
     {
       "step": "extension service worker started",
@@ -27,6 +27,16 @@
     {
       "step": "live view rendered",
       "name": "phone-live"
+    },
+    {
+      "step": "tab rendered",
+      "tab": "Calendar",
+      "clicked": true
+    },
+    {
+      "step": "tab rendered",
+      "tab": "Materials",
+      "clicked": true
     }
   ],
   "ok": true
