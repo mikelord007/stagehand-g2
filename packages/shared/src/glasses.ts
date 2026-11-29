@@ -153,7 +153,7 @@ export function buildGlassesPage(
       kind: 'alert',
       layoutKey: `alert:${focus.id}:${menu.map((m) => m.action).join(',')}`,
       header: truncate(offlineTag + alertHeadline(focus), LINE),
-      body: [truncate(focus.body, LINE * 2), ...quotes].join('\n') + recovered + (focus.isReplay ? '\n[REPLAY]' : ''),
+      body: [truncate(focus.body, LINE * 2), ...quotes].join('\n') + recovered,
       footer: truncate(`${focus.classifiedBy === 'ai' ? 'AI grouped' : focus.classifiedBy === 'fallback' ? 'Rules (AI fallback)' : 'Rules'}${more}`, LINE),
       menu,
     };
@@ -187,7 +187,7 @@ export function buildGlassesPage(
       : t.workshopOvertime
         ? `${formatMinutes(t.totalRemainingMs)} OVER`
         : `${formatMinutes(t.totalRemainingMs)} left`;
-  const header = truncate(`${offlineTag}${statusWord} · ${totalText}${s.session.isDemo ? ' · DEMO' : ''}`, LINE);
+  const header = truncate(`${offlineTag}${statusWord} · ${totalText}`, LINE);
   const lines: string[] = [];
   if (t.section) {
     lines.push(truncate(`${t.section.index + 1}/${t.sectionCount} ${t.section.title}`, LINE));

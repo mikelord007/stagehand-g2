@@ -22,7 +22,7 @@ export const LIMITS = {
   messagesPerSessionMax: 5000,
 } as const;
 
-export const Platform = z.enum(['meet', 'zoom', 'replay']);
+export const Platform = z.enum(['meet', 'zoom']);
 export type Platform = z.infer<typeof Platform>;
 
 /**
@@ -133,8 +133,6 @@ export const Session = z.object({
   ownerId: z.string(),
   status: SessionStatus,
   timer: TimerState,
-  /** True when this session was created for a labelled replay/demo. */
-  isDemo: z.boolean(),
   createdAt: z.number(),
   updatedAt: z.number(),
   revision: z.number().int(),
@@ -175,7 +173,6 @@ export const ChatMessage = z.object({
   identityQuality: IdentityQuality,
   text: z.string(),
   scope: MessageScope,
-  isReplay: z.boolean(),
   classification: MessageClass.nullable(),
   classifiedBy: z.enum(['rules', 'ai', 'fallback']).nullable(),
 });
@@ -189,7 +186,6 @@ export const EvidenceMessage = z.object({
   authorName: z.string(),
   text: z.string(),
   observedAt: z.number(),
-  isReplay: z.boolean(),
   isRecovery: z.boolean(),
 });
 export type EvidenceMessage = z.infer<typeof EvidenceMessage>;
@@ -217,7 +213,6 @@ export const Alert = z.object({
   statusChangedAt: z.number().nullable(),
   recurrence: z.number().int().min(0),
   classifiedBy: z.enum(['rules', 'ai', 'fallback']),
-  isReplay: z.boolean(),
   /** Capture→alert latency of the message that made the alert fire (ms). */
   latencyMs: z.number().nullable(),
   revision: z.number().int(),
@@ -256,7 +251,6 @@ export const SessionEventType = z.enum([
   'question_status',
   'ai_status',
   'capture_status',
-  'replay_started',
   'data_deleted',
 ]);
 export type SessionEventType = z.infer<typeof SessionEventType>;

@@ -9,15 +9,13 @@
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "bootstrap": "tsx --env-file-if-exists=../../.env src/cli/bootstrap.ts",
-    "bootstrap:prod": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../../.env dist/bootstrap.js",
-    "replay": "tsx --env-file-if-exists=../../.env src/cli/replay-http.ts"
+    "bootstrap:prod": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../../.env dist/bootstrap.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@fastify/cors": "^11.4.3",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.7",
-    "@stagehand/fixtures": "0.1.0",
     "@stagehand/shared": "0.1.0",
     "fastify": "^5.12.8",
     "zod": "^4.6.7"

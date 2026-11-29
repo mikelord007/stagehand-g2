@@ -12,7 +12,6 @@ import {
   LIMITS,
   OwnerLoginRequest,
   PairRequest,
-  ReplayRequest,
   SessionAction,
   WorkshopInput,
   WorkshopPatch,
@@ -21,7 +20,6 @@ import type { Config } from './config.js';
 import { openDb, type DB } from './db.js';
 import { Core } from './core.js';
 import { LiveHub } from './live.js';
-import { Replayer } from './replay.js';
 import {
   HttpError,
   RateLimiter,
@@ -52,7 +50,6 @@ export interface App {
   fastify: FastifyInstance;
   core: Core;
   live: LiveHub;
-  replayer: Replayer;
   close(): Promise<void>;
 }
 
@@ -89,7 +86,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     log: (msg, extra) => fastify.log.info(extra ?? {}, msg),
   });
   const live = new LiveHub(core);
-  const replayer = new Replayer(core, live);
 
   const pairLimiter = new RateLimiter(10, 60_000);
   const loginLimiter = new RateLimiter(10, 60_000);
@@ -171,23 +167,18 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   fastify.get('/api/workshops', { preHandler: ownerOrPlugin }, async (req) => core.listWorkshops(P(req)));
   fastify.post('/api/workshops', { preHandler: ownerOnly }, async (req, reply) => {
-    const body = WorkshopInput.extend({ isDemo: z.boolean().optional() }).parse(req.body);
-    const { isDemo, ...input } = body;
-    return reply.status(201).send(core.createWorkshop(P(req), input, { isDemo }));
+    return reply.status(201).send(core.createWorkshop(P(req), WorkshopInput.parse(req.body)));
   });
   fastify.get('/api/workshops/:wid', { preHandler: ownerOrPlugin }, async (req) => core.summary(core.requireWorkshop(P(req), params(req).wid!, 'read')));
   fastify.patch('/api/workshops/:wid', { preHandler: ownerOrPlugin }, async (req) => core.patchWorkshop(P(req), params(req).wid!, WorkshopPatch.parse(req.body)));
   fastify.delete('/api/workshops/:wid', { preHandler: ownerOnly }, async (req) => {
     const wid = params(req).wid!;
-    const sessions = db.prepare('SELECT id FROM sessions WHERE workshop_id = ?').all(wid) as { id: string }[];
-    for (const s of sessions) replayer.cancel(s.id);
     core.deleteWorkshop(P(req), wid);
     live.revalidate();
     return { ok: true };
   });
   fastify.post('/api/workshops/:wid/sessions', { preHandler: ownerOrPlugin }, async (req, reply) => {
-    const body = z.object({ isDemo: z.boolean().optional() }).parse(req.body ?? {});
-    return reply.status(201).send(core.newSession(P(req), params(req).wid!, body.isDemo ?? false));
+    return reply.status(201).send(core.newSession(P(req), params(req).wid!));
   });
   fastify.post('/api/workshops/:wid/pairing-codes', { preHandler: ownerOnly }, async (req, reply) => {
     const w = core.requireWorkshop(P(req), params(req).wid!, 'manage');
@@ -221,17 +212,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const q = z.object({ limit: z.coerce.number().int().min(1).max(500).default(200) }).parse(req.query);
     return core.messages(P(req), params(req).sid!, q.limit);
   });
-  fastify.delete('/api/sessions/:sid/messages', { preHandler: ownerOnly }, async (req) => {
-    replayer.cancel(params(req).sid!);
-    return core.deleteMessages(P(req), params(req).sid!);
-  });
+  fastify.delete('/api/sessions/:sid/messages', { preHandler: ownerOnly }, async (req) => core.deleteMessages(P(req), params(req).sid!));
   fastify.get('/api/sessions/:sid/export', { preHandler: ownerOrPlugin }, async (req) => core.exportQuestions(P(req), params(req).sid!));
   fastify.get('/api/sessions/:sid/metrics', { preHandler: ownerOrPlugin }, async (req) => core.metrics(P(req), params(req).sid!));
-  fastify.post('/api/sessions/:sid/replay', { preHandler: ownerOrPlugin }, async (req) => {
-    const body = ReplayRequest.parse(req.body);
-    const r = replayer.start(P(req), params(req).sid!, body.scenario, body.speed);
-    return { ok: true, scenario: body.scenario, messageCount: r.messageCount };
-  });
 
   /* -------------------------------------------------------- ingestion */
 
@@ -283,10 +266,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     fastify,
     core,
     live,
-    replayer,
     async close() {
       if (ticker) clearInterval(ticker);
-      replayer.cancelAll();
       live.close();
       await fastify.close();
       if (!opts.db) db.close();

@@ -9,7 +9,7 @@ const external = Object.keys(pkg.dependencies).filter((d) => !d.startsWith('@sta
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist', { recursive: true });
 await build({
-  entryPoints: { main: 'src/main.ts', bootstrap: 'src/cli/bootstrap.ts', 'replay-http': 'src/cli/replay-http.ts' },
+  entryPoints: { main: 'src/main.ts', bootstrap: 'src/cli/bootstrap.ts' },
   outdir: 'dist',
   bundle: true,
   platform: 'node',

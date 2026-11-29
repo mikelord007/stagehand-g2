@@ -40,7 +40,6 @@ export interface Member {
   at: number;
   recovery: boolean;
   text: string;
-  isReplay: boolean;
 }
 
 export interface Cluster {
@@ -82,8 +81,6 @@ export class Engine {
   private pending = new Map<string, PendingAi[]>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private inflight = new Map<string, Promise<void>>();
-  /** Sessions in a labelled replay "AI outage" scenario. */
-  readonly forcedAiOutage = new Set<string>();
   private aiState: Omit<AiStatus, 'tokensUsed' | 'tokenBudget' | 'mode'> & { failing: boolean };
 
   constructor(private readonly d: EngineDeps) {
@@ -107,7 +104,6 @@ export class Engine {
     const { failing: _f, ...rest } = base;
     if (!settings.aiEnabled) return { ...rest, mode: 'disabled', reason: 'AI turned off in workshop settings — rules only' };
     if (!this.d.classifier.available) return { ...rest, mode: 'fallback' };
-    if (this.forcedAiOutage.has(sessionId)) return { ...rest, mode: 'fallback', reason: 'Simulated AI outage (labelled replay scenario)' };
     if (used >= this.d.aiConfig.sessionTokenBudget) return { ...rest, mode: 'fallback', reason: 'AI token budget for this session reached — rules only' };
     if (this.aiState.failing) return { ...rest, mode: 'fallback' };
     return { ...rest, mode: 'ai' };
@@ -119,7 +115,7 @@ export class Engine {
    * then probe the AI again so the system recovers on its own.
    */
   private aiUsable(sessionId: string, settings: SensitivitySettings): boolean {
-    if (!settings.aiEnabled || !this.d.classifier.available || this.forcedAiOutage.has(sessionId) || !this.budgetLeft(sessionId)) return false;
+    if (!settings.aiEnabled || !this.d.classifier.available || !this.budgetLeft(sessionId)) return false;
     if (this.aiState.failing && this.aiState.lastErrorAt !== null && this.d.now() - this.aiState.lastErrorAt < 60_000) return false;
     return true;
   }
@@ -164,7 +160,6 @@ export class Engine {
     const t = this.timers.get(sessionId);
     if (t) clearTimeout(t);
     this.timers.delete(sessionId);
-    this.forcedAiOutage.delete(sessionId);
   }
 
   private newCluster(sessionId: string, family: Family, topic: string, label: string, labelBy: Cluster['labelBy'], at: number): Cluster {
@@ -204,7 +199,6 @@ export class Engine {
       at: m.observedAt,
       recovery,
       text: truncate(m.text, 300),
-      isReplay: m.isReplay,
     });
     c.members.sort((a, b) => a.at - b.at);
     if (c.members.length > MEMBERS_MAX) c.members.splice(0, c.members.length - MEMBERS_MAX);
@@ -322,7 +316,7 @@ export class Engine {
     }
   }
 
-  /** Wait for all queued/in-flight AI work (tests, replay, shutdown). */
+  /** Wait for all queued/in-flight AI work (tests, shutdown). */
   async drain(): Promise<void> {
     for (let i = 0; i < 50; i++) {
       for (const [sid, t] of this.timers) {
@@ -376,7 +370,6 @@ export class Engine {
     let uncovered: string[] = batch.map((p) => p.message.id);
     let by: 'ai' | 'fallback' = 'fallback';
     try {
-      if (this.forcedAiOutage.has(sessionId)) throw new Error('Simulated AI outage (labelled replay scenario)');
       if (!this.budgetLeft(sessionId)) throw new Error('AI token budget for this session reached');
       const overall = new AbortController();
       const timer = setTimeout(() => overall.abort(), this.d.aiConfig.timeoutMs * (this.d.aiConfig.maxRetries + 1) + 1000);
@@ -394,7 +387,7 @@ export class Engine {
       const usage = (e as { usage?: { inputTokens: number; outputTokens: number } }).usage;
       if (usage) repo.addAiTokens(this.d.db, sessionId, usage.inputTokens + usage.outputTokens);
       const reason = describeAiError(e);
-      if (!this.forcedAiOutage.has(sessionId)) this.aiState = { ...this.aiState, failing: true, lastErrorAt: this.d.now(), reason: `${reason} — using rules fallback` };
+      this.aiState = { ...this.aiState, failing: true, lastErrorAt: this.d.now(), reason: `${reason} — using rules fallback` };
       this.d.log?.('ai classification failed; using fallback', { reason });
     }
 
@@ -581,11 +574,9 @@ export class Engine {
       authorName: x.authorName,
       text: x.text,
       observedAt: x.at,
-      isReplay: x.isReplay,
       isRecovery: x.recovery,
     }));
     const lastTrigger = trigger.filter((m) => episode.some((x) => x.messageId === m.id)).sort((a, b) => b.observedAt - a.observedAt)[0];
-    const isReplay = episode.length > 0 && episode.every((x) => x.isReplay);
     const classifiedBy: Alert['classifiedBy'] = c.family === 'session' ? 'rules' : c.labelBy === 'ai' ? 'ai' : by === 'ai' ? 'ai' : 'fallback';
     const base = {
       sessionId: c.sessionId,
@@ -604,7 +595,6 @@ export class Engine {
       lastObservedAt: episode[episode.length - 1]?.at ?? now,
       recurrence: c.recurrence,
       classifiedBy,
-      isReplay,
     };
     if (existing) {
       const escalated = existing.category === 'question' && category === 'repeated_question';

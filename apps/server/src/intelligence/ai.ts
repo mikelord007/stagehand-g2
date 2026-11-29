@@ -216,7 +216,7 @@ export class AnthropicClassifier implements Classifier {
   }
 }
 
-/** Test double / replay helper: deterministic scripted classifier. */
+/** Test double: deterministic scripted classifier. */
 export class ScriptedClassifier implements Classifier {
   readonly provider = 'scripted';
   readonly model = 'scripted-test';

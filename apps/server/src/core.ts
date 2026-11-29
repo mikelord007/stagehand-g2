@@ -125,7 +125,7 @@ export class Core {
     throw new HttpError(403, 'forbidden', 'Not allowed');
   }
 
-  createWorkshop(p: Principal, input: WorkshopInput, opts: { isDemo?: boolean } = {}): WorkshopSummary {
+  createWorkshop(p: Principal, input: WorkshopInput): WorkshopSummary {
     if (p.kind !== 'owner') throw new HttpError(403, 'forbidden', 'Only the owner can create workshops');
     validateSections(input.sections);
     const now = this.now();
@@ -142,19 +142,18 @@ export class Core {
     };
     tx(this.db, () => {
       repo.insertWorkshop(this.db, w);
-      this.insertNewSession(w, opts.isDemo ?? false, now);
+      this.insertNewSession(w, now);
     });
     return this.summary(w);
   }
 
-  private insertNewSession(w: Workshop, isDemo: boolean, now: number): Session {
+  private insertNewSession(w: Workshop, now: number): Session {
     const s: Session = {
       id: randomId('ses'),
       workshopId: w.id,
       ownerId: w.ownerId,
       status: 'ready',
       timer: initialTimer(),
-      isDemo,
       createdAt: now,
       updatedAt: now,
       revision: 1,
@@ -201,7 +200,7 @@ export class Core {
     this.log('workshop deleted', { workshopId });
   }
 
-  newSession(p: Principal, workshopId: string, isDemo = false): Session {
+  newSession(p: Principal, workshopId: string): Session {
     const w = this.requireWorkshop(p, workshopId, 'control');
     const now = this.now();
     const prev = repo.currentSession(this.db, workshopId);
@@ -210,7 +209,7 @@ export class Core {
         const t = prev.session.timer.startedAt === null ? { ...prev.session.timer, startedAt: now, endedAt: now } : timer.end(prev.session.timer, now);
         repo.saveSessionTimer(this.db, prev.session.id, t, now);
       }
-      return this.insertNewSession(w, isDemo, now);
+      return this.insertNewSession(w, now);
     });
     if (prev) this.changed(prev.session.id);
     this.changed(s.id);
@@ -327,12 +326,12 @@ export class Core {
 
   /* ---------------------------------------------------------- ingestion */
 
-  ingest(p: Principal, req: IngestBatchRequest, opts: { replay?: boolean } = {}): IngestBatchResponse {
+  ingest(p: Principal, req: IngestBatchRequest): IngestBatchResponse {
     if (p.kind !== 'extension' || !p.workshopId) throw new HttpError(403, 'forbidden', 'Extension token required');
     const workshop = this.requireWorkshopForIngest(p);
     const cur = repo.currentSession(this.db, workshop.id);
     if (!cur) throw new HttpError(409, 'no_active_session', 'Workshop has no active session; start a new run in the dashboard');
-    return this.ingestInto(workshop, cur.session.id, req, opts.replay ?? false);
+    return this.ingestInto(workshop, cur.session.id, req);
   }
 
   private requireWorkshopForIngest(p: Principal): Workshop {
@@ -341,8 +340,7 @@ export class Core {
     return w;
   }
 
-  /** Shared by live ingestion and labelled replay so both traverse the same pipeline. */
-  ingestInto(workshop: Workshop, sessionId: string, req: IngestBatchRequest, isReplay: boolean): IngestBatchResponse {
+  private ingestInto(workshop: Workshop, sessionId: string, req: IngestBatchRequest): IngestBatchResponse {
     const receivedAt = this.now();
     const fresh: ChatMessage[] = [];
     const rejected: IngestBatchResponse['rejected'] = [];
@@ -363,7 +361,7 @@ export class Core {
         const m: ChatMessage = {
           id: randomId('msg'),
           sessionId,
-          platform: isReplay ? 'replay' : im.platform,
+          platform: im.platform,
           nativeId: im.nativeId,
           sourceKey: im.sourceKey,
           originalTimestamp: im.originalTimestamp,
@@ -374,7 +372,6 @@ export class Core {
           identityQuality,
           text,
           scope: 'everyone',
-          isReplay,
           classification: null,
           classifiedBy: null,
         };
@@ -554,7 +551,7 @@ export class Core {
     const lines = [`# Unresolved questions — ${workshop.title}`, '', `Session ${session.id} · exported ${new Date(this.now()).toISOString()}`, ''];
     for (const q of qs) {
       lines.push(`- [${q.status}] ${q.text.replace(/\n/g, ' ')}`);
-      for (const e of q.evidence.slice(0, 5)) lines.push(`  - ${e.authorName}: “${e.text.replace(/\n/g, ' ')}”${e.isReplay ? ' (replay)' : ''}`);
+      for (const e of q.evidence.slice(0, 5)) lines.push(`  - ${e.authorName}: “${e.text.replace(/\n/g, ' ')}”`);
     }
     if (qs.length === 0) lines.push('_No unresolved questions._');
     return { unresolvedQuestions: qs, markdown: lines.join('\n') + '\n' };

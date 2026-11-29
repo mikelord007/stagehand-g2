@@ -195,35 +195,40 @@ describe('end to end', () => {
     db2.close();
   });
 
-  it('labelled replay traverses the real pipeline', async () => {
-    ctx = await setup();
-    // Replay uses real timers; run at high speed with the real clock.
-    await ctx.app.close();
-    const { buildApp } = await import('../src/app.js');
-    const { testConfig } = await import('../src/config.js');
-    const db = openDb(':memory:');
-    const app = await buildApp({ config: testConfig(), db, ticker: false });
-    const { ensureOwner, createOwnerLoginCode } = await import('../src/auth.js');
-    const code = createOwnerLoginCode(db, ensureOwner(db)).code;
-    const owner = (await app.fastify.inject({ method: 'POST', url: '/api/auth/owner-login', payload: { code } })).json().token;
-    const w = (await app.fastify.inject({ method: 'POST', url: '/api/workshops', headers: { authorization: `Bearer ${owner}` }, payload: { title: 'Demo', totalDurationSec: 600, sections: [] } })).json();
-    const sid = w.currentSession.id;
-    const r = await app.replayer.start((await import('../src/auth.js')).resolveToken(db, owner)!, sid, 'duplicate_messages', 50);
-    await r.done;
-    await app.core.engine.drain();
-    const snap = app.core.snapshot(sid);
-    expect(snap.messageCount).toBe(3); // dup-1 delivered twice counts once
-    expect(snap.alerts).toHaveLength(0); // one person repeating ≠ several people
-    const r2 = app.replayer.start((await import('../src/auth.js')).resolveToken(db, owner)!, sid, 'audio_complaints', 50);
-    await r2.done;
-    const s2 = app.core.snapshot(sid);
-    const audio = s2.alerts.find((a) => a.title === 'Audio issue')!;
-    expect(audio.isReplay).toBe(true);
-    expect(audio.distinctAuthorCount).toBe(4);
-    expect(audio.latencyMs).not.toBeNull();
-    expect(audio.latencyMs!).toBeLessThan(5000);
-    await app.close();
+  it('migration 002 removes old demo/replay data and keeps real chat', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const { readFileSync } = await import('node:fs');
+    const { migrate } = await import('../src/db.js');
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON;');
+    db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)');
+    db.exec(readFileSync(new URL('../migrations/001_init.sql', import.meta.url), 'utf8'));
+    db.prepare("INSERT INTO schema_migrations VALUES ('001_init.sql', 0)").run();
+    db.exec(`INSERT INTO owners (id, created_at) VALUES ('o', 0);
+      INSERT INTO workshops (id, owner_id, title, total_duration_sec, sections_json, settings_json, created_at, updated_at) VALUES ('w', 'o', 'W', 600, '[]', '{}', 0, 0);
+      INSERT INTO sessions (id, workshop_id, owner_id, status, timer_json, is_demo, created_at, updated_at) VALUES ('s', 'w', 'o', 'ready', '{}', 1, 0, 0);`);
+    const msg = db.prepare(
+      `INSERT INTO messages (id, session_id, platform, source_key, observed_at, received_at, author_key, author_name, identity_quality, text, scope, is_replay)
+       VALUES (?, 's', ?, ?, 0, 0, 'a', 'A', 'display_name', 't', 'everyone', ?)`,
+    );
+    msg.run('m-live', 'meet', 'k1', 0);
+    msg.run('m-replay', 'replay', 'k2', 1);
+    const alert = db.prepare("INSERT INTO alerts (id, session_id, cluster_id, status, data_json, raised_at, updated_at) VALUES (?, 's', 'c', 'open', ?, 0, 0)");
+    alert.run('a-live', JSON.stringify({ isReplay: false, evidence: [{ id: 'm-live', isReplay: false }] }));
+    alert.run('a-replay', JSON.stringify({ isReplay: true, evidence: [{ id: 'm-replay', isReplay: true }] }));
+
+    expect(migrate(db)).toEqual(['002_remove_demo_mode.sql']);
+    expect((db.prepare('SELECT id FROM messages').all() as { id: string }[]).map((r) => r.id)).toEqual(['m-live']);
+    expect((db.prepare('SELECT id FROM alerts').all() as { id: string }[]).map((r) => r.id)).toEqual(['a-live']);
+    const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
+    expect(cols('messages')).not.toContain('is_replay');
+    expect(cols('sessions')).not.toContain('is_demo');
     db.close();
-    ctx = null;
+  });
+
+  it('has no demo or replay endpoint', async () => {
+    ctx = await setup();
+    const r = await ctx.app.fastify.inject({ method: 'POST', url: `/api/sessions/${ctx.sessionId}/replay`, headers: { authorization: `Bearer ${ctx.owner}` }, payload: { scenario: 'audio_complaints' } });
+    expect(r.statusCode).toBe(404);
   });
 });

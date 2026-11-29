@@ -236,21 +236,3 @@ export const WorkshopSummary = z.object({
 });
 export type WorkshopSummary = z.infer<typeof WorkshopSummary>;
 
-export const ReplayScenarioId = z.enum([
-  'audio_complaints',
-  'deployment_blocker',
-  'recurring_question',
-  'ordinary_chatter',
-  'recovery',
-  'duplicate_messages',
-  'ai_outage',
-  'disconnection',
-  'full_demo',
-]);
-export type ReplayScenarioId = z.infer<typeof ReplayScenarioId>;
-
-export const ReplayRequest = z.object({
-  scenario: ReplayScenarioId,
-  /** 1 = real time; larger = faster. */
-  speed: z.number().min(0.25).max(50).default(1),
-});

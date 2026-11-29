@@ -53,7 +53,7 @@ export function updateWorkshop(db: DB, w: Workshop): void {
 }
 
 interface SessionRow {
-  id: string; workshop_id: string; owner_id: string; status: string; timer_json: string; is_demo: number;
+  id: string; workshop_id: string; owner_id: string; status: string; timer_json: string;
   created_at: number; updated_at: number; revision: number; seq: number; milestone_json: string | null; ai_tokens_used: number;
 }
 export interface SessionRecord {
@@ -71,7 +71,6 @@ function rowToSession(r: SessionRow): SessionRecord {
       ownerId: r.owner_id,
       status: statusOf(timer),
       timer,
-      isDemo: r.is_demo === 1,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
       revision: r.revision,
@@ -100,8 +99,8 @@ export function latestSession(db: DB, workshopId: string): SessionRecord | null 
 }
 export function insertSession(db: DB, s: Session): void {
   db.prepare(
-    'INSERT INTO sessions (id, workshop_id, owner_id, status, timer_json, is_demo, created_at, updated_at, revision, seq) VALUES (?,?,?,?,?,?,?,?,?,0)',
-  ).run(s.id, s.workshopId, s.ownerId, s.status, JSON.stringify(s.timer), s.isDemo ? 1 : 0, s.createdAt, s.updatedAt, s.revision);
+    'INSERT INTO sessions (id, workshop_id, owner_id, status, timer_json, created_at, updated_at, revision, seq) VALUES (?,?,?,?,?,?,?,?,0)',
+  ).run(s.id, s.workshopId, s.ownerId, s.status, JSON.stringify(s.timer), s.createdAt, s.updatedAt, s.revision);
 }
 export function saveSessionTimer(db: DB, id: string, timer: TimerState, now: number): void {
   db.prepare('UPDATE sessions SET timer_json = ?, status = ?, updated_at = ?, revision = revision + 1 WHERE id = ?').run(
@@ -127,7 +126,7 @@ export function addAiTokens(db: DB, id: string, n: number): void {
 interface MessageRow {
   id: string; session_id: string; platform: string; native_id: string | null; source_key: string;
   original_timestamp: string | null; observed_at: number; received_at: number; author_key: string; author_name: string;
-  identity_quality: string; text: string; scope: string; is_replay: number; classification: string | null;
+  identity_quality: string; text: string; scope: string; classification: string | null;
   classified_by: string | null; cluster_id: string | null;
 }
 export function rowToMessage(r: MessageRow): ChatMessage {
@@ -145,7 +144,6 @@ export function rowToMessage(r: MessageRow): ChatMessage {
     identityQuality: r.identity_quality as ChatMessage['identityQuality'],
     text: r.text,
     scope: r.scope as ChatMessage['scope'],
-    isReplay: r.is_replay === 1,
     classification: r.classification as ChatMessage['classification'],
     classifiedBy: r.classified_by as ChatMessage['classifiedBy'],
   };
@@ -155,12 +153,12 @@ export function insertMessageIfNew(db: DB, m: ChatMessage): boolean {
   const r = db
     .prepare(
       `INSERT OR IGNORE INTO messages (id, session_id, platform, native_id, source_key, original_timestamp, observed_at, received_at,
-        author_key, author_name, identity_quality, text, scope, is_replay, classification, classified_by)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        author_key, author_name, identity_quality, text, scope, classification, classified_by)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
       m.id, m.sessionId, m.platform, m.nativeId, m.sourceKey, m.originalTimestamp, m.observedAt, m.receivedAt,
-      m.authorKey, m.authorName, m.identityQuality, m.text, m.scope, m.isReplay ? 1 : 0, m.classification, m.classifiedBy,
+      m.authorKey, m.authorName, m.identityQuality, m.text, m.scope, m.classification, m.classifiedBy,
     );
   return r.changes > 0;
 }

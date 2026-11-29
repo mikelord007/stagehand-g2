@@ -199,16 +199,4 @@ export class LiveHub {
     const cur = repo.currentSession(this.core.db, workshopId);
     if (cur) this.core.changed(cur.session.id);
   }
-
-  /** Labelled "disconnection" replay scenario: drop every socket of a workshop; clients must reconnect. */
-  dropWorkshop(workshopId: string): number {
-    let n = 0;
-    for (const s of this.subs) {
-      if (s.workshopId === workshopId) {
-        s.ws.close(4000, 'simulated disconnection (replay scenario)');
-        n++;
-      }
-    }
-    return n;
-  }
 }
