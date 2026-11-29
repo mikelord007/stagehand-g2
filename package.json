@@ -6,7 +6,6 @@
   "type": "module",
   "workspaces": [
     "packages/shared",
-    "packages/fixtures",
     "apps/server",
     "apps/hub",
     "apps/extension"

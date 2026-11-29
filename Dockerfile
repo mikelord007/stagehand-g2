@@ -3,7 +3,6 @@ FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
-COPY packages/fixtures/package.json packages/fixtures/
 COPY apps/server/package.json apps/server/
 COPY apps/hub/package.json apps/hub/
 COPY apps/extension/package.json apps/extension/

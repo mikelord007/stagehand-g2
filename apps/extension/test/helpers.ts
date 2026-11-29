@@ -1,20 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { CaptureEngine, type EngineOptions } from '../src/content/engine.js';
 import type { Adapter, LocationLike } from '../src/adapters/types.js';
 import type { CapturedMessage, ContentMessage } from '../src/messages.js';
 
-/** Locate packages/fixtures/dom by walking up from the cwd (works from repo root or the package). */
-function findFixtureDir(): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) {
-    const candidate = join(dir, 'packages', 'fixtures', 'dom');
-    if (existsSync(candidate)) return candidate + '/';
-    dir = dirname(dir);
-  }
-  throw new Error('packages/fixtures/dom not found');
-}
-const FIXTURE_DIR = findFixtureDir();
+const FIXTURE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'dom') + '/';
 
 export function fixtureHtml(name: string): string {
   return readFileSync(FIXTURE_DIR + name, 'utf8');

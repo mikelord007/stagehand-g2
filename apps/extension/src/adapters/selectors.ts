@@ -6,8 +6,9 @@
  * │ inspecting a controlled meeting.                                             │
  * │                                                                              │
  * │ Every selector below is an *assumption*. The synthetic fixtures in           │
- * │ packages/fixtures/dom/*.html are written to match these assumptions, so      │
- * │ passing tests prove adapter logic, NOT that the selectors match production.  │
+ * │ apps/extension/test/fixtures/dom/*.html are written to match these           │
+ * │ assumptions, so passing tests prove adapter logic, NOT that the selectors    │
+ * │ match production.                                                            │
  * │ See apps/extension/README.md → "Re-verifying selectors" for the procedure.   │
  * └──────────────────────────────────────────────────────────────────────────────┘
  *

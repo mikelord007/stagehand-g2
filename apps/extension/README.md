@@ -142,7 +142,7 @@ Do this with **your own test meeting** and test accounts only.
 5. Update `selectors.ts` (and only it, ideally). Keep the “UNVERIFIED” marker on anything you did not confirm
    and note the date + platform version next to what you did confirm.
 6. Save a **sanitised** copy of the relevant DOM (replace names/text with invented ones, strip unrelated markup)
-   as a new fixture in `packages/fixtures/dom/` and add a test case in `test/meet.test.ts` / `test/zoom.test.ts`.
+   as a new fixture in `test/fixtures/dom/` and add a test case in `test/meet.test.ts` / `test/zoom.test.ts`.
 7. `npm run build -w apps/extension`, reload the extension in `chrome://extensions`, Start capture and confirm
    in the popup: state `capturing`, messages sent increasing, private/ambiguous counters for the DM test,
    own message not sent; confirm on the Stagehand dashboard that only everyone-visible messages arrived.
