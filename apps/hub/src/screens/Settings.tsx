@@ -75,16 +75,14 @@ function validate(form: SensitivitySettings, raw: Record<string, string>): { err
  */
 export function SettingsScreen({ snapshot, waiting }: { snapshot: Snapshot | null; waiting?: ReactNode }) {
   const hub = useHub();
-  const { config } = useHubState();
-  const isOwner = config.role === 'owner';
+  const { config, me } = useHubState();
   return (
     <section className="screen settings" aria-labelledby="st-title">
       <div className="screen-head">
         <h1 id="st-title">Settings</h1>
       </div>
       {snapshot ? <WorkshopSettings key={snapshot.workshop.id} snapshot={snapshot} /> : <div className="set-waiting">{waiting}</div>}
-      {/* Pairing codes and the device list are owner-only endpoints. */}
-      {isOwner ? <DevicesSection /> : null}
+      <DevicesSection />
       {snapshot ? <DataSection snapshot={snapshot} /> : null}
       <section className="set-section" aria-labelledby="dev-title">
         <div className="set-intro">
@@ -97,18 +95,19 @@ export function SettingsScreen({ snapshot, waiting }: { snapshot: Snapshot | nul
               <dd>{config.serverUrl}</dd>
             </div>
             <div>
-              <dt>Signed in as</dt>
-              <dd>{isOwner ? 'Owner (full access)' : 'Paired phone (follows the active workshop)'}</dd>
+              <dt>Account</dt>
+              <dd data-testid="account-email">{config.email ?? 'Signed in with a code (no Google account)'}</dd>
             </div>
+            {me?.label ? (
+              <div>
+                <dt>Device name</dt>
+                <dd>{me.label}</dd>
+              </div>
+            ) : null}
           </dl>
-          <ConfirmButton
-            confirmLabel={isOwner ? 'Sign out now' : 'Forget pairing'}
-            onConfirm={() => {
-              if (isOwner) void hub.api.logout().catch(() => undefined);
-              hub.forgetDevice();
-            }}
-          >
-            {isOwner ? 'Sign out' : 'Unpair this phone'}
+          <p className="hint">Signing out affects this device only. Your other devices stay signed in.</p>
+          <ConfirmButton confirmLabel="Sign out of this device" onConfirm={() => hub.signOut()}>
+            Sign out
           </ConfirmButton>
         </div>
       </section>

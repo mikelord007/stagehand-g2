@@ -6,15 +6,16 @@ export interface LiveEvents {
   onSnapshot(s: Snapshot): void;
   onState(state: LiveState, info: { attempt: number; nextRetryAt: number | null; error: string | null }): void;
   onOffset(offsetMs: number): void;
-  onAuthFailed(message: string): void;
-  /** Plugins only: the owner has no workshop yet (a snapshot follows once one exists). */
+  /** `code` is the socket close code when there was one: 4401 = not signed in, 4403 = not this account's workshop. */
+  onAuthFailed(message: string, code?: number): void;
+  /** Following sockets only: the account has no workshop yet (a snapshot follows once one exists). */
   onNoWorkshop?(message: string): void;
 }
 
 export interface LiveOptions {
   baseUrl: string;
   token: string;
-  /** Owners: the workshop to watch. Plugins: ignored by the server (they follow the active workshop); '' is fine. */
+  /** '' follows the account's active workshop (the default); an id shows that workshop and only that one. */
   workshopId: string;
   events: LiveEvents;
   /** Injectable for tests. */
@@ -136,7 +137,7 @@ export class LiveConnection {
       this.ws = null;
       this.stopPing();
       if (ev.code === 4401 || ev.code === 4403) {
-        this.authFailed(ev.reason || 'The server rejected this device. Sign in or pair again.');
+        this.authFailed(ev.reason || 'The server rejected this device. Sign in again.', ev.code);
         return;
       }
       this.scheduleReconnect(ev.reason || `Connection closed (${ev.code})`);
@@ -183,12 +184,12 @@ export class LiveConnection {
     }
   }
 
-  private authFailed(message: string): void {
+  private authFailed(message: string, code?: number): void {
     this.stopped = true;
     this.clearTimers();
     this.dropSocket();
     this.setState('auth_failed', message);
-    this.opts.events.onAuthFailed(message);
+    this.opts.events.onAuthFailed(message, code);
   }
 
   private scheduleReconnect(error: string | null): void {

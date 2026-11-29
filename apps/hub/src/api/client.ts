@@ -2,15 +2,19 @@ import type { z } from 'zod';
 import {
   ActiveWorkshopResponse,
   ApiError,
+  AppSignInResponse,
+  AuthMethodsResponse,
   CalendarCandidate,
   CalendarScanResponse,
   CreatePairingCodeResponse,
   GoogleConnectResponse,
+  GoogleLoginPollResponse,
+  GoogleLoginStartResponse,
   GoogleStatus,
   WorkshopContext,
   type AddContextSourceRequest,
   type ImportCandidateRequest,
-  OwnerLoginResponse,
+  MeResponse,
   PairResponse,
   PairedClient,
   SavedQuestion,
@@ -52,13 +56,7 @@ export const HealthResponse = zod.object({
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
-export const MeResponse = zod.object({
-  kind: zod.enum(['owner', 'plugin', 'extension']),
-  ownerId: zod.string(),
-  workshopId: zod.string().nullable(),
-  clientId: zod.string().nullable(),
-});
-export type MeResponse = z.infer<typeof MeResponse>;
+export type { MeResponse } from '@stagehand/shared';
 
 export const ActionResponse = zod.object({ ok: zod.literal(true), duplicate: zod.boolean(), snapshot: Snapshot });
 export type ActionResponse = z.infer<typeof ActionResponse>;
@@ -73,7 +71,7 @@ export interface ApiClientOptions {
   token?: string | null;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
-  /** Called on every 401/403 so the app can prompt to sign in / re-pair. */
+  /** Called on every 401/403 so the app can prompt to sign in again. */
   onAuthError?: (err: ApiRequestError) => void;
 }
 
@@ -159,9 +157,22 @@ export class ApiClient {
   health(): Promise<HealthResponse> {
     return this.request('GET', '/api/health', undefined, HealthResponse, false);
   }
-  ownerLogin(code: string) {
-    return this.request('POST', '/api/auth/owner-login', { code: code.trim() }, OwnerLoginResponse, false);
+  /** Which sign-in buttons to show. */
+  authMethods() {
+    return this.request('GET', '/api/auth/methods', undefined, AuthMethodsResponse, false);
   }
+  /** Start a Google sign-in: open `authUrl` in the system browser, then poll. */
+  googleLoginStart(label?: string) {
+    return this.request('POST', '/api/auth/google/start', label ? { label } : {}, GoogleLoginStartResponse, false);
+  }
+  googleLoginPoll(requestId: string, pollSecret: string) {
+    return this.request('POST', '/api/auth/google/poll', { requestId, pollSecret }, GoogleLoginPollResponse, false);
+  }
+  /** Redeem a setup code printed by the server into a token for this device. */
+  setupCode(code: string, label?: string) {
+    return this.request('POST', '/api/auth/setup-code', { code: code.trim(), ...(label ? { label } : {}) }, AppSignInResponse, false);
+  }
+  /** Signs out this device only. */
   logout() {
     return this.request('POST', '/api/auth/logout', {}, OkResponse);
   }
@@ -193,11 +204,11 @@ export class ApiClient {
   createPairingCode(kind: ClientKind) {
     return this.request('POST', '/api/pairing-codes', { kind }, CreatePairingCodeResponse);
   }
-  /** Every device paired to the owner's account (all workshops). */
+  /** Every device of the account. */
   listClients() {
     return this.request('GET', '/api/clients', undefined, zod.array(PairedClient));
   }
-  /** The workshop paired devices follow right now. */
+  /** The account's active workshop: the one every following device shows. */
   activeWorkshop() {
     return this.request('GET', '/api/active-workshop', undefined, ActiveWorkshopResponse);
   }
@@ -270,9 +281,9 @@ function enc(s: string): string {
 
 export function describeError(e: unknown): string {
   if (e instanceof ApiRequestError) {
-    // Token problems get a generic re-pair hint; login/pair code errors keep the server's message.
+    // Token problems get a generic sign-in hint; sign-in code errors keep the server's message.
     if (e.status === 401 && /^(unauthori[sz]ed|invalid_token|token_\w+|revoked|http_401)$/.test(e.code)) {
-      return 'This device is no longer authorised. Sign in or pair again.';
+      return 'This device is no longer signed in. Sign in again.';
     }
     if (e.status === 403) return 'This device is not allowed to do that.';
     if (e.status === 429) return 'Too many attempts. Wait a minute and try again.';

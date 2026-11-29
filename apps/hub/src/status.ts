@@ -73,16 +73,17 @@ export function aiStatus(s: Snapshot | null): StatusItem {
 }
 
 export function pluginStatus(s: Snapshot | null): StatusItem {
-  const base = { key: 'plugin' as const, label: 'Plugin' };
+  const base = { key: 'plugin' as const, label: 'Phone' };
   if (!s) return { ...base, level: 'unknown', text: 'Unknown', detail: '' };
-  const ps = s.status.plugins;
+  // Only the app inside the Even app reports its glasses, so those devices are the phones.
+  const ps = s.status.plugins.filter((p) => p.glasses?.bridge);
   const connected = ps.filter((p) => p.connected);
   if (connected.length) return { ...base, level: 'ok', text: connected.length > 1 ? `${connected.length} connected` : 'Connected', detail: connected.map((p) => p.label).join(', ') };
-  if (ps.length) return { ...base, level: 'warn', text: 'Paired, offline', detail: 'The phone plugin is paired but not connected. Open Stagehand in the Even app.' };
-  return { ...base, level: 'unknown', text: 'Not paired', detail: 'Pair the Even Hub plugin on your phone.' };
+  if (ps.length) return { ...base, level: 'warn', text: 'Offline', detail: 'The phone is signed in but not connected. Open Stagehand in the Even app.' };
+  return { ...base, level: 'unknown', text: 'Not open', detail: 'Open Stagehand in the Even app on your phone to drive the glasses.' };
 }
 
-/** Best glasses report across connected plugins (plus this device's own, if any). */
+/** Best glasses report across connected devices (plus this device's own, if any). */
 export function bestGlasses(s: Snapshot | null, local: GlassesStatus | null): GlassesStatus | null {
   const reports = (s?.status.plugins ?? []).filter((p) => p.connected && p.glasses).map((p) => p.glasses!);
   if (local) reports.push(local);
@@ -98,12 +99,11 @@ export function glassesStatus(s: Snapshot | null, local: GlassesStatus | null): 
   const base = { key: 'glasses' as const, label: 'Glasses' };
   const g = bestGlasses(s, local);
   if (!g) {
-    const anyPlugin = (s?.status.plugins ?? []).some((p) => p.connected);
     return {
       ...base,
-      level: anyPlugin ? 'warn' : 'unknown',
+      level: 'unknown',
       text: 'Not confirmed',
-      detail: anyPlugin ? 'The plugin is connected but has not reported a glasses render yet.' : 'No glasses render has been reported.',
+      detail: 'No glasses render has been reported.',
     };
   }
   if (g.renderMode === 'preview') return { ...base, level: 'warn', text: 'Preview only', detail: 'Only the browser preview is rendering; this is not the Even SDK.' };

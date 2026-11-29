@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import type { Snapshot } from '@stagehand/shared';
 import { ConfirmButton, ErrorNote, useTask } from '../components/ui';
-import { useHub, useHubState } from '../store/context';
+import { useHub } from '../store/context';
 
-/** What is stored, and (owner only) deleting it. A section of Settings. */
+/** What is stored, and deleting it. A section of Settings. */
 export function DataSection({ snapshot }: { snapshot: Snapshot }) {
   const hub = useHub();
-  const { config } = useHubState();
-  const isOwner = config.role === 'owner';
   const [done, setDone] = useState<string | null>(null);
   const delMessages = useTask(async () => {
     await hub.api.deleteMessages(snapshot.session.id);
@@ -32,8 +30,7 @@ export function DataSection({ snapshot }: { snapshot: Snapshot }) {
         <p className="muted" data-testid="message-count">
           This run holds {snapshot.messageCount} chat messages.
         </p>
-        {isOwner ? (
-          <ul className="danger-list">
+        <ul className="danger-list">
             <li>
               <div>
                 <p className="danger-title">Delete this run's chat</p>
@@ -47,17 +44,14 @@ export function DataSection({ snapshot }: { snapshot: Snapshot }) {
               <div>
                 <p className="danger-title">Delete workshop</p>
                 <p className="hint">
-                  Permanently deletes “{snapshot.workshop.title}” with all its runs, messages, alerts and questions. Paired devices stay paired.
+                  Permanently deletes “{snapshot.workshop.title}” with all its runs, messages, alerts and questions. Your devices stay signed in.
                 </p>
               </div>
               <ConfirmButton confirmLabel="Delete workshop permanently" onConfirm={() => void delWorkshop.run()} busy={delWorkshop.pending}>
                 Delete workshop
               </ConfirmButton>
             </li>
-          </ul>
-        ) : (
-          <p className="muted">Deleting data needs the owner dashboard on the computer.</p>
-        )}
+        </ul>
         <ErrorNote error={delMessages.error ?? delWorkshop.error} />
         {done ? <p role="status">{done}</p> : null}
       </div>

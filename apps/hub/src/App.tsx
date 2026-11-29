@@ -16,11 +16,11 @@ import { useHub, useHubState, useServerNow } from './store/context';
 
 type Tab = 'live' | 'questions' | 'plan' | 'calendar' | 'settings';
 
-const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
+const TABS: { id: Tab; label: string }[] = [
   { id: 'live', label: 'Live' },
   { id: 'questions', label: 'Questions' },
   { id: 'plan', label: 'Plan' },
-  { id: 'calendar', label: 'Calendar', ownerOnly: true },
+  { id: 'calendar', label: 'Calendar' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -54,8 +54,8 @@ function NoticeToast() {
 function Main({ runtime }: { runtime: GlassesRuntime | null }) {
   const st = useHubState();
   const [tab, setTab] = useState<Tab>('live');
-  const tabs = TABS.filter((t) => !t.ownerOnly || st.config.role === 'owner');
-  const current = tabs.some((t) => t.id === tab) ? tab : 'live';
+  const tabs = TABS;
+  const current = tab;
   const openAlerts = st.snapshot?.alerts.filter((a) => a.status === 'open').length ?? 0;
   const openQs = st.snapshot?.savedQuestions.filter((q) => q.status === 'open').length ?? 0;
   return (
@@ -69,11 +69,7 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
             <Logo />
             <span className="brand-word">Stagehand</span>
           </p>
-          {st.config.role === 'owner' ? (
-            <WorkshopSwitcher current={st.snapshot?.workshop.id ?? st.config.workshopId} currentTitle={st.snapshot?.workshop.title ?? st.config.workshopTitle} />
-          ) : (
-            <p className="workshop-name">{st.snapshot?.workshop.title ?? st.config.workshopTitle ?? (st.noWorkshop ? 'No workshop yet' : 'Workshop')}</p>
-          )}
+          <WorkshopSwitcher current={st.snapshot?.workshop.id ?? st.config.workshopId} currentTitle={st.snapshot?.workshop.title ?? st.config.workshopTitle} />
         </div>
         {/* One nav: a top row on desktop, a bottom tab bar on the phone (CSS). */}
         <nav className="tabbar" aria-label="Sections">
@@ -106,7 +102,7 @@ function TabBody({ tab, runtime, onOpenWorkshop }: { tab: Tab; runtime: GlassesR
   const snap = st.snapshot;
   // Calendar import does not depend on the current workshop's run.
   if (tab === 'calendar') return <CalendarScreen onOpenWorkshop={onOpenWorkshop} />;
-  // Devices are paired to the account, so Settings works without a run; its workshop sections wait for one.
+  // Devices belong to the account, so Settings works without a run; its workshop sections wait for one.
   if (tab === 'settings') return <SettingsScreen snapshot={snap} waiting={<NoSnapshot />} />;
   if (!snap) return <NoSnapshot />;
   switch (tab) {
@@ -126,8 +122,11 @@ function NoSnapshot() {
   const newRun = useTask(() => hub.newSession());
   if (st.noWorkshop) {
     return (
-      <Empty title="Waiting for a workshop">
-        <p>Create or import one on your computer. This phone switches to it by itself.</p>
+      <Empty title="No workshop yet">
+        <p>Create one, or import it from your calendar. Every device signed in to your account switches to it by itself.</p>
+        <Button tone="primary" onClick={() => hub.updateConfig({ workshopId: null, workshopTitle: null, onboarded: false })}>
+          Create a workshop
+        </Button>
       </Empty>
     );
   }
@@ -180,7 +179,7 @@ function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: Glasse
 
 const NEW_WORKSHOP = '__new__';
 
-/** Owner: switch between workshops (paired devices follow, unless another run is live) or start a new one. */
+/** Switch between workshops (every device follows, unless another run is live) or start a new one. */
 function WorkshopSwitcher({ current, currentTitle }: { current: string | null; currentTitle: string | null }) {
   const hub = useHub();
   const [list, setList] = useState<WorkshopSummary[] | null>(null);
@@ -206,7 +205,7 @@ function WorkshopSwitcher({ current, currentTitle }: { current: string | null; c
           if (w) hub.updateConfig({ workshopId: w.workshop.id, workshopTitle: w.workshop.title });
         }}
       >
-        {current ? null : <option value="">Choose a workshop</option>}
+        {current ? null : <option value="">{list && list.length === 0 ? 'No workshop yet' : 'Choose a workshop'}</option>}
         {options.map((o) => (
           <option key={o.workshop.id} value={o.workshop.id}>
             {o.workshop.title}

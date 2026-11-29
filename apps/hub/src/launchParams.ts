@@ -4,8 +4,8 @@ import type { Hub } from './store/hub';
 
 /**
  * Launch URL parameters (used for automated simulator runs and QR sideloads):
- *   ?server=<url>                 prefill the server URL (when not yet paired)
- *   ?server=<url>&pair=<CODE>     redeem a plugin pairing code automatically
+ *   ?server=<url>                 prefill the server URL (when not yet signed in)
+ *   ?server=<url>&pair=<CODE>     redeem an "add another device" code automatically
  * A still-valid token already stored for that same server wins (`pair` is then
  * ignored, e.g. when a cached QR link is relaunched). If the stored token is
  * rejected (revoked, or the server's database was reset) the code is redeemed.
@@ -42,20 +42,21 @@ export async function applyLaunchParams(
     return cfg.token ? 'ignored' : 'prefilled';
   }
   try {
-    const r = await hub.apiFor(server).pair(code, 'Even plugin', 'plugin');
+    const r = await hub.apiFor(server).pair(code, 'Phone (Even app)', 'plugin');
     hub.updateConfig({
       serverUrl: server,
       token: r.token,
-      role: 'plugin',
+      clientId: r.clientId,
+      email: null,
       workshopId: r.workshopId,
       workshopTitle: r.workshopTitle,
       onboarded: true,
     });
-    hub.notify('ok', r.workshopTitle ? `Paired. Following “${r.workshopTitle}”.` : 'Paired. Waiting for a workshop — create or import one on your computer.');
+    hub.notify('ok', r.workshopTitle ? `Signed in. Following “${r.workshopTitle}”.` : 'Signed in. No workshop yet: create one or import it from your calendar.');
     return 'paired';
   } catch (e) {
     if (!cfg.token) hub.updateConfig({ serverUrl: server });
-    hub.notify('error', `Automatic pairing failed: ${describeError(e)}`);
+    hub.notify('error', `Automatic sign-in failed: ${describeError(e)}`);
     return 'failed';
   }
 }

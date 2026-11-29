@@ -1826,8 +1826,87 @@ select.workshop-name option {
 .brief-more > summary,
 .pair-another > summary,
 .other-events > summary,
+.by-hand > summary,
 .onboarding-calendar > summary {
   font-weight: 550;
+}
+
+/* A page that opens in the system browser: the link itself and a way to copy it. */
+.browser-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+
+.browser-link > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.browser-link-url {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* Sign in: one main action, then the smaller ways in. */
+.signin > * + * {
+  margin-top: 16px;
+}
+
+.signin-google > .hint {
+  margin-top: 12px;
+  max-width: 46ch;
+}
+
+.signin-wait {
+  width: auto;
+  padding: 16px;
+}
+
+.signin-wait > p + p {
+  margin-top: 6px;
+}
+
+.signin-other {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-left: -10px;
+  padding-top: 4px;
+}
+
+.signin-server {
+  margin-left: -10px;
+  color: var(--muted);
+}
+
+.signin-server .btn {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.pair-server {
+  color: var(--muted);
+  font-size: var(--t-13);
+  overflow-wrap: anywhere;
+}
+
+.pair-server strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.device-name > .tag {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+
+.by-hand > form {
+  margin-top: 12px;
 }
 
 .rules {

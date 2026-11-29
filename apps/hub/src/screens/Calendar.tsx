@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CalendarCandidate, CalendarScanResponse, GoogleStatus, WorkshopProposal } from '@stagehand/shared';
 import { AgendaForm, draftFromWorkshop, validateDraft, type AgendaDraft, type DraftErrors } from '../components/AgendaForm';
-import { Button, ConfirmButton, Empty, ErrorNote, timeAgo, useTask } from '../components/ui';
-import { useHub, useLocalNow } from '../store/context';
+import { BrowserLink, Button, ConfirmButton, Empty, ErrorNote, openBlankTab, openInBrowser, timeAgo, useTask } from '../components/ui';
+import { useHub, useHubState, useLocalNow } from '../store/context';
 
 /** How often the connect flow re-checks the status while the Google tab is open. */
 const CONNECT_POLL_MS = 3000;
@@ -28,8 +28,39 @@ const OTHER_LABEL: Partial<Record<CalendarCandidate['status'], string>> = {
   ignored: 'Ignored',
 };
 
-/** Owner-only: import workshops from Google Calendar. */
-export function CalendarScreen({ onOpenWorkshop }: { onOpenWorkshop: () => void }) {
+/** After a Google sign-in the server starts a first scan by itself; wait for its result this long. */
+const FIRST_SCAN_POLL_MS = 4000;
+const FIRST_SCAN_POLL_MAX = 15;
+
+/**
+ * Why Google sign-in cannot be finished from where this app runs, or null when it can.
+ * Google accepts only a public HTTPS address, or localhost in a browser on the server's own computer.
+ */
+export function googleReachHint(status: GoogleStatus, serverUrl: string, host = typeof location !== 'undefined' ? location.hostname : ''): string | null {
+  const reach = status.redirectReachable;
+  if (!reach || reach === 'public_https') return null;
+  const onServerComputer = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  if (reach === 'localhost' && onServerComputer) return null;
+  let port = '8787';
+  for (const u of [status.redirectUri, serverUrl]) {
+    try {
+      if (u && new URL(u).port) {
+        port = new URL(u).port;
+        break;
+      }
+    } catch {
+      /* not a URL */
+    }
+  }
+  const local = `http://localhost:${port}`;
+  if (reach === 'localhost') {
+    return `Google sign-in for this server cannot be finished from a phone: it only works in a browser on the computer that runs the server. Open ${local} there once and connect the calendar; it then shows up here too.`;
+  }
+  return `This server's address cannot be used for Google sign-in from a phone, because Google only accepts a public HTTPS address. Until the server has one, set its address back to ${local} and open that once in a browser on the computer that runs the server to connect the calendar.`;
+}
+
+/** Import workshops from Google Calendar. `embedded` leaves out the page heading (inside the setup steps). */
+export function CalendarScreen({ onOpenWorkshop, embedded = false }: { onOpenWorkshop: () => void; embedded?: boolean }) {
   const hub = useHub();
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const load = useTask(async () => {
@@ -53,9 +84,15 @@ export function CalendarScreen({ onOpenWorkshop }: { onOpenWorkshop: () => void 
 
   return (
     <section className="screen" aria-labelledby="cal-title">
-      <div className="screen-head">
-        <h1 id="cal-title">Calendar</h1>
-      </div>
+      {embedded ? (
+        <h3 className="sr-only" id="cal-title">
+          Calendar
+        </h3>
+      ) : (
+        <div className="screen-head">
+          <h1 id="cal-title">Calendar</h1>
+        </div>
+      )}
       <ErrorNote error={load.error} />
       {!status ? (
         load.pending ? (
@@ -99,18 +136,18 @@ function NotConfigured({ status }: { status: GoogleStatus }) {
 
 function Connect({ status, onConnected, recheck }: { status: GoogleStatus; onConnected: (s: GoogleStatus) => void; recheck: () => Promise<unknown> }) {
   const hub = useHub();
+  const { config, bridgeMode } = useHubState();
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const unreachable = googleReachHint(status, config.serverUrl);
   const connect = useTask(async () => {
-    // Open the tab synchronously (inside the click) so popup blockers allow it, then point it at Google.
-    const tab = typeof window.open === 'function' ? window.open('', '_blank') : null;
+    // In a browser, open the tab inside the click so the popup blocker allows it, then point it at Google.
+    // Inside the Even app a blank tab could replace the app, so only the finished address is opened.
+    const tab = bridgeMode === 'sdk' ? null : openBlankTab();
     try {
       const r = await hub.api.googleConnect();
       setAuthUrl(r.authUrl);
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = r.authUrl;
-      }
+      openInBrowser(r.authUrl, tab);
       setWaiting(true);
     } catch (e) {
       tab?.close();
@@ -158,30 +195,27 @@ function Connect({ status, onConnected, recheck }: { status: GoogleStatus; onCon
       </div>
       {status.lastError ? <p className="note">Last attempt: {status.lastError}</p> : null}
       <ErrorNote error={connect.error} />
-      <div className="form-actions">
-        <Button tone="primary" onClick={() => void connect.run()} busy={connect.pending}>
-          Connect Google Calendar
-        </Button>
-        {waiting ? (
-          <Button tone="quiet" onClick={() => void recheck()}>
-            Check again
-          </Button>
-        ) : null}
-      </div>
-      {waiting ? (
-        <p className="note" role="status">
-          Finish signing in with Google in the new tab, then close that tab. This page updates by itself.
-          {authUrl ? (
-            <>
-              {' '}
-              If no tab opened,{' '}
-              <a href={authUrl} target="_blank" rel="noopener noreferrer">
-                open Google sign-in
-              </a>
-              .
-            </>
-          ) : null}
+      {unreachable ? (
+        <p className="note" data-testid="google-unreachable">
+          {unreachable}
         </p>
+      ) : (
+        <div className="form-actions">
+          <Button tone="primary" onClick={() => void connect.run()} busy={connect.pending}>
+            Connect Google Calendar
+          </Button>
+          {waiting ? (
+            <Button tone="quiet" onClick={() => void recheck()}>
+              Check again
+            </Button>
+          ) : null}
+        </div>
+      )}
+      {waiting ? (
+        <div className="note" role="status">
+          <p>Finish with Google in your browser, then come back here. This page updates by itself.</p>
+          {authUrl ? <BrowserLink url={authUrl} label="Open Google sign-in" /> : null}
+        </div>
       ) : null}
       <ErrorNote error={poll.error} />
     </section>
@@ -226,6 +260,19 @@ function Connected({
     onDisconnected({ ...status, connected: false, email: null, scopes: [], lastError: null });
   });
   const update = (c: CalendarCandidate) => setCandidates((cs) => (cs ?? []).map((x) => (x.eventId === c.eventId ? c : x)));
+  // Signing in with Google starts a first scan on the server; its events arrive a little later.
+  const firstScan = candidates !== null && candidates.length === 0 && status.lastSyncAt === null && !status.lastError && !lastScan;
+  const [firstTries, setFirstTries] = useState(0);
+  const waitingFirst = firstScan && firstTries < FIRST_SCAN_POLL_MAX && !scan.pending;
+  useEffect(() => {
+    if (!waitingFirst) return;
+    const id = setTimeout(() => {
+      setFirstTries((n) => n + 1);
+      void loadList();
+      void hub.api.googleStatus().then(onStatus, () => undefined);
+    }, FIRST_SCAN_POLL_MS);
+    return () => clearTimeout(id);
+  }, [waitingFirst, firstTries, loadList, hub, onStatus]);
 
   const all = candidates ?? [];
   const suggested = all.filter((c) => c.status === 'suggested').sort((a, b) => a.startsAt - b.startsAt);
@@ -270,7 +317,9 @@ function Connected({
         {lastScan && !scan.pending ? (
           <p className="note" role="status">
             Scanned {lastScan.scannedEvents} {lastScan.scannedEvents === 1 ? 'event' : 'events'}.
-            {lastScan.ai === 'unavailable' ? ' AI was unavailable, so events could not be analysed; you can still create workshops from them under Other events.' : ''}
+            {lastScan.ai === 'unavailable'
+              ? ` AI was not used${lastScan.aiReason ? ` (${lastScan.aiReason})` : ''}, so events could not be analysed; you can still create workshops from them under Other events.`
+              : ''}
           </p>
         ) : null}
         <ErrorNote error={scan.error ?? disconnect.error} />
@@ -278,9 +327,15 @@ function Connected({
 
       <ErrorNote error={list.error} />
       {candidates === null ? null : all.length === 0 ? (
-        <Empty title="No events yet">
-          <p>Press Scan calendar to look for workshops in your upcoming events.</p>
-        </Empty>
+waitingFirst ? (
+          <p className="note" role="status" data-testid="first-scan">
+            Looking through your calendar for workshops. This can take up to a minute.
+          </p>
+        ) : (
+          <Empty title="No events yet">
+            <p>Press Scan calendar to look for workshops in your upcoming events.</p>
+          </Empty>
+        )
       ) : (
         <>
           <h2 className="subhead">Suggested workshops ({suggested.length})</h2>

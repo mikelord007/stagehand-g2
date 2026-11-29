@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AddContextSourceRequest, type ContextSource, type Snapshot, type WorkshopContext } from '@stagehand/shared';
 import { Button, Empty, ErrorNote, Field, StatusMark, timeAgo, useTask } from '../components/ui';
 import type { Level } from '../status';
-import { useHub, useHubState, useLocalNow } from '../store/context';
+import { useHub, useLocalNow } from '../store/context';
 
 export const SOURCE_KIND_NAME: Record<ContextSource['kind'], string> = {
   calendar_event: 'Calendar event',
@@ -37,13 +37,11 @@ function statusLine(ctx: WorkshopContext, now: number): string {
 
 /**
  * Workshop context: the calendar event, its slides/docs and any links or notes the teacher adds.
- * Answer drafts are grounded only in these. The owner edits; a paired phone can view.
+ * Answer drafts are grounded only in these.
  */
 export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
   const hub = useHub();
-  const { config } = useHubState();
   const now = useLocalNow(10_000);
-  const isOwner = config.role === 'owner';
   const wid = snapshot.workshop.id;
   const [ctx, setCtx] = useState<WorkshopContext | null>(null);
   const load = useTask(async () => setCtx(await hub.api.getContext(wid)));
@@ -60,11 +58,9 @@ export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
     <section className="plan-section" aria-labelledby="mt-title">
       <div className="list-head">
         <h2 id="mt-title">Materials</h2>
-        {isOwner ? (
-          <Button tone="quiet" className="btn-sm" onClick={() => void mutate.run(() => hub.api.rebuildContext(wid))} busy={mutate.pending} disabled={!ctx || ctx.sources.length === 0 || ctx.status === 'building'}>
-            Rebuild
-          </Button>
-        ) : null}
+        <Button tone="quiet" className="btn-sm" onClick={() => void mutate.run(() => hub.api.rebuildContext(wid))} busy={mutate.pending} disabled={!ctx || ctx.sources.length === 0 || ctx.status === 'building'}>
+          Rebuild
+        </Button>
       </div>
       <p className="hint">Answers are drafted only from these materials, which are sent to Anthropic's Claude to build a short brief.</p>
       <ErrorNote error={load.error && !ctx ? load.error : null} />
@@ -76,12 +72,12 @@ export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
           <ErrorNote error={mutate.error} />
           {ctx.sources.length === 0 ? (
             <Empty title="No materials yet">
-              <p>{isOwner ? 'Add a link to slides, a doc or a web page, or paste a note.' : 'Add materials on the owner dashboard.'}</p>
+              <p>Add a link to slides, a doc or a web page, or paste a note.</p>
             </Empty>
           ) : (
             <ul className="sources" aria-label="Sources">
               {ctx.sources.map((src) => (
-                <SourceItem key={src.id} src={src} canEdit={isOwner} onRemove={remove} busy={mutate.pending} />
+                <SourceItem key={src.id} src={src} onRemove={remove} busy={mutate.pending} />
               ))}
             </ul>
           )}
@@ -91,7 +87,7 @@ export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
               <p className="brief">{ctx.brief}</p>
             </details>
           ) : null}
-          {isOwner ? <AddSource workshopId={wid} onAdded={setCtx} /> : <p className="muted">Adding or removing materials needs the owner dashboard.</p>}
+          <AddSource workshopId={wid} onAdded={setCtx} />
         </>
       ) : load.pending ? (
         <p className="loading" role="status">
@@ -102,7 +98,7 @@ export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-function SourceItem({ src, canEdit, onRemove, busy }: { src: ContextSource; canEdit: boolean; onRemove: (id: string) => void; busy: boolean }) {
+function SourceItem({ src, onRemove, busy }: { src: ContextSource; onRemove: (id: string) => void; busy: boolean }) {
   const state = src.status === 'ok' ? null : src.status === 'failed' ? `Failed${src.error ? `: ${src.error}` : ''}` : `Skipped${src.error ? `: ${src.error}` : ''}`;
   return (
     <li className="source" data-testid="source">
@@ -124,11 +120,9 @@ function SourceItem({ src, canEdit, onRemove, busy }: { src: ContextSource; canE
           {state ? <span className={`tag ${src.status === 'failed' ? 'tag-warn' : ''}`}>{state}</span> : null}
         </p>
       </div>
-      {canEdit ? (
-        <Button tone="quiet" onClick={() => onRemove(src.id)} disabled={busy} aria-label={`Remove ${src.title || 'source'}`}>
-          Remove
-        </Button>
-      ) : null}
+      <Button tone="quiet" onClick={() => onRemove(src.id)} disabled={busy} aria-label={`Remove ${src.title || 'source'}`}>
+        Remove
+      </Button>
     </li>
   );
 }

@@ -59,6 +59,65 @@ export function ConfirmButton({
   );
 }
 
+/**
+ * A page that must open in the system browser (Google refuses to sign in inside an embedded WebView).
+ * In a normal browser, open a blank tab inside the click (so the popup blocker allows it) and point it
+ * at the address once it is known. Returns null when no tab could be opened.
+ */
+export function openBlankTab(): Window | null {
+  try {
+    return typeof window.open === 'function' ? window.open('', '_blank') : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Point a tab from `openBlankTab` at `url`, or try to open a new one. False when neither worked. */
+export function openInBrowser(url: string, tab: Window | null = null): boolean {
+  try {
+    if (tab && !tab.closed) {
+      tab.opener = null;
+      tab.location.href = url;
+      return true;
+    }
+    return typeof window.open === 'function' && Boolean(window.open(url, '_blank', 'noopener'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The visible way out when a page could not be opened by itself (inside the Even app a new
+ * tab may not leave the app): the link, and a button that copies it for the phone's browser.
+ */
+export function BrowserLink({ url, label }: { url: string; label: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setState('copied');
+    } catch {
+      setState('manual');
+    }
+  };
+  return (
+    <div className="browser-link">
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        {label}
+      </a>
+      <Button tone="quiet" className="btn-sm" onClick={() => void copy()}>
+        {state === 'copied' ? 'Link copied' : 'Copy link'}
+      </Button>
+      <span className="sr-only" role="status">
+        {state === 'copied' ? 'Link copied.' : ''}
+      </span>
+      {state === 'manual' ? (
+        <input className="browser-link-url" readOnly value={url} aria-label="Link to copy" onFocus={(e) => e.currentTarget.select()} />
+      ) : null}
+    </div>
+  );
+}
+
 export function StatusMark({ level }: { level: Level }) {
   // Shape differs per level so state is never conveyed by color alone.
   const glyph = { ok: '●', warn: '▲', error: '■', unknown: '○' }[level];

@@ -69,13 +69,13 @@ export function ConnectionBanner() {
   if (st.authProblem || st.live === 'auth_failed') {
     return (
       <div className="banner banner-error" role="alert">
-        <strong>This device is not authorised.</strong>
+        <strong>This device is signed out.</strong>
         <span>
-          {st.authProblem ?? 'The server rejected the saved credentials.'}{' '}
-          {st.config.role === 'plugin' ? 'Pair this phone again with a new pairing code.' : 'Sign in again with a login code.'}
+          {st.authProblem ?? 'The server no longer accepts the saved sign-in.'}{' '}
+          Sign in again to continue.
         </span>
         <Button tone="primary" onClick={() => hub.forgetDevice()}>
-          {st.config.role === 'plugin' ? 'Pair again' : 'Sign in again'}
+          Sign in again
         </Button>
       </div>
     );
