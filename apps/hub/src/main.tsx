@@ -5,6 +5,8 @@ import { detectBridge, startPreviewGlasses, startSdkGlasses, type GlassesRuntime
 import { applyLaunchParams } from './launchParams';
 import { HubProvider } from './store/context';
 import { Hub } from './store/hub';
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/hanken-grotesk';
 import './styles.css';
 
 const hub = new Hub();
