@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { GlassesStatus, Snapshot } from '@stagehand/shared';
@@ -8,7 +8,8 @@ import { HubProvider } from '../src/store/context';
 import type { Hub } from '../src/store/hub';
 import { FakeWebSocket, T0, makeClient, makeHub, makeSnapshot, type Route } from './helpers';
 
-const OWNER = { role: 'owner' as const, token: 'owner_tok_0123456789' };
+/** A sign-in from before devices had rows; it has the same rights as any other. */
+const OWNER = { clientId: null, token: 'owner_tok_0123456789' };
 
 function mount(hub: Hub) {
   return render(
@@ -115,16 +116,18 @@ describe('status line', () => {
     // A browser preview never counts as the glasses rendering.
     expect(screen.getByTestId('chip-glasses')).toHaveTextContent('Glasses: preview only');
     expect(screen.queryByTestId('chip-backend')).toBeNull();
-    expect(screen.queryByTestId('chip-plugin')).toBeNull();
+    // A browser that is signed in is not the phone: only the app inside the Even app drives the glasses.
+    expect(screen.getByTestId('chip-plugin')).toHaveTextContent('Phone: not open');
     expect(screen.queryByTestId('chip-materials')).toBeNull(); // informational only
     expect(screen.getByTestId('chip-ai').className).toContain('chip-warn');
     expect(screen.getByTestId('status-spoken')).toHaveTextContent(/^Needs attention: /);
   });
 
-  it('an unpaired phone gets one chip; the unconfirmed glasses are implied by it', () => {
+  it('a phone that is not open gets one chip; the unconfirmed glasses are implied by it', () => {
     const env = liveHub(withStatus({ capture: capturing }));
     mount(env.hub);
-    expect(screen.getByTestId('chip-plugin')).toHaveTextContent('Phone: not paired');
+    expect(screen.getByTestId('chip-plugin')).toHaveTextContent('Phone: not open');
+    expect(screen.getByTestId('status-plugin')).toHaveTextContent('Open Stagehand in the Even app on your phone to drive the glasses.');
     expect(screen.queryByTestId('chip-glasses')).toBeNull();
     expect(screen.queryByTestId('chip-capture')).toBeNull();
     expect(screen.getByTestId('status-glasses')).toHaveTextContent('Not confirmed'); // still honest in the detail
@@ -136,7 +139,10 @@ describe('status line', () => {
     const sum = summariseStatuses([...allStatuses(st), materialsStatus(st.snapshot)]);
     expect(sum.allSet).toBe(false);
     expect(sum.worst).toBe('error');
-    expect(sum.attention.map(chipText)).toEqual(['Chat: stale', 'Glasses: not confirmed', 'Materials: not ready']);
+    expect(sum.attention.map(chipText)).toEqual(['Chat: stale', 'Materials: not ready', 'Phone: not open']);
+    // A phone that reported through the Even app and then went away is "offline", not "not open".
+    const away = liveHub(withStatus({ capture: capturing, plugins: phone(sdkGlasses, false) })).hub.state;
+    expect(summariseStatuses(allStatuses(away)).attention.map(chipText)).toEqual(['Phone: offline']);
 
     const fine = liveHub(withStatus({ capture: capturing, plugins: phone(sdkGlasses) })).hub.state;
     expect(summariseStatuses([...allStatuses(fine), materialsStatus(fine.snapshot)])).toMatchObject({ allSet: true, worst: 'ok', attention: [] });
@@ -147,7 +153,7 @@ describe('status line', () => {
 });
 
 describe('navigation', () => {
-  it('has five tabs for the owner and four for the phone, with aria-current on the active one', async () => {
+  it('has the same five tabs on every signed-in device, with aria-current on the active one', async () => {
     const user = userEvent.setup();
     const names = () => within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole('button').map((b) => b.textContent);
     mount(liveHub(makeSnapshot(), { 'GET /api/workshops': () => ({ body: [] }) }, OWNER).hub);
@@ -159,7 +165,9 @@ describe('navigation', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument();
     cleanup();
     mount(liveHub(makeSnapshot()).hub);
-    expect(names()).toEqual(['Live', 'Questions', 'Plan', 'Settings']);
+    expect(names()).toEqual(['Live', 'Questions', 'Plan', 'Calendar', 'Settings']);
+    // The workshop switcher is there too, whatever the device.
+    expect(screen.getByRole('combobox', { name: 'Workshop' })).toBeInTheDocument();
   });
 });
 
@@ -240,7 +248,7 @@ describe('settings', () => {
     expect(screen.queryByText(/Settings were changed elsewhere/)).toBeNull();
   });
 
-  it('the owner gets Devices and Data inside Settings, with confirmed deletes', async () => {
+  it('Devices and Data are inside Settings, with confirmed deletes', async () => {
     const user = userEvent.setup();
     const deleted: string[] = [];
     const env = liveHub(
@@ -273,17 +281,21 @@ describe('settings', () => {
     env.hub.stop();
   });
 
-  it('a paired phone sees only what it may use: no Devices, no deletes', async () => {
+  it('a phone gets the whole of Settings: there is no restricted view', async () => {
     const user = userEvent.setup();
-    const env = liveHub(makeSnapshot());
+    const env = liveHub(makeSnapshot(), { 'GET /api/clients': () => ({ body: [makeClient({ id: 'cl1', kind: 'plugin', label: 'Phone (Even app)' })] }) });
+    env.hub.store.set({ bridgeMode: 'sdk' });
     mount(env.hub);
     await user.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['AI', 'Alerts', 'Data', 'This device']);
-    expect(screen.queryByTestId('pair-card-plugin')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
-    expect(screen.getByText('Deleting data needs the owner dashboard on the computer.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Unpair this phone' })).toBeInTheDocument();
-    expect(env.fetchMock.calls.some((c) => c.url.endsWith('/api/clients') || c.url.endsWith('/api/pairing-codes'))).toBe(false);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['AI', 'Alerts', 'Devices', 'Data', 'This device']);
+    expect(screen.getByTestId('pair-card-plugin')).toBeInTheDocument();
+    expect(screen.getByTestId('pair-card-extension')).toBeInTheDocument();
+    expect(await screen.findByTestId('this-device')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete chat messages' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete workshop' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(screen.getByTestId('account-email')).toHaveTextContent('Signed in with a code (no Google account)');
+    expect(document.body.textContent).not.toMatch(/owner|plugin|dashboard|unpair/i);
   });
 
   it('Devices stays reachable when the open workshop has no run', async () => {
@@ -299,33 +311,66 @@ describe('settings', () => {
 });
 
 describe('onboarding', () => {
-  const fresh = { token: null, role: null, workshopId: null, workshopTitle: null, onboarded: false };
+  const fresh = { token: null, clientId: null, workshopId: null, workshopTitle: null, onboarded: false };
   const health = { ok: true, version: '0.1.0', time: T0, ai: { mode: 'ai', provider: 'anthropic', model: null } };
+  const codesOnly = { 'GET /api/auth/methods': () => ({ body: { google: false, setupCode: true } }) };
+  afterEach(() => vi.unstubAllEnvs());
 
   it('skips the server step when the app is served by a Stagehand server that answers', async () => {
     const user = userEvent.setup();
-    const env = makeHub({ config: { ...fresh, serverUrl: location.origin }, routes: { 'GET /api/health': () => ({ body: health }) } });
+    const env = makeHub({ config: { ...fresh, serverUrl: location.origin }, routes: { 'GET /api/health': () => ({ body: health }), ...codesOnly } });
     env.hub.store.set({ bridgeMode: 'none' });
     mount(env.hub);
     // Straight to sign-in, without pressing anything.
-    expect(await screen.findByLabelText('Owner login code')).toBeInTheDocument();
-    expect(env.fetchMock.calls.map((c) => c.url)).toEqual([`${location.origin}/api/health`]);
+    expect(await screen.findByLabelText('Setup code')).toBeInTheDocument();
+    expect(env.fetchMock.calls.map((c) => c.url)).toEqual([`${location.origin}/api/health`, `${location.origin}/api/auth/methods`]);
     expect(screen.queryByLabelText('Stagehand server address')).toBeNull();
+    // The server is not even a step: setup starts at signing in.
     const steps = screen.getByRole('list', { name: 'Setup steps' });
-    expect(within(steps).getByText('Connect to server').closest('li')).toHaveTextContent('✓');
-    expect(within(steps).getByText('Sign in or pair').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(within(steps).queryByText('Server')).toBeNull();
+    const signIn = within(steps).getByRole('heading', { name: 'Sign in' }).closest('li')!;
+    expect(signIn).toHaveAttribute('aria-current', 'step');
+    expect(signIn).toHaveTextContent(/^1/);
 
-    // The server step is still reachable.
+    // The server address is still reachable, as a small link for development.
     await user.click(screen.getByRole('button', { name: 'Change server' }));
     expect(screen.getByLabelText('Stagehand server address')).toHaveValue(location.origin);
-    expect(screen.queryByLabelText('Owner login code')).toBeNull();
+    expect(screen.queryByLabelText('Setup code')).toBeNull();
+  });
+
+  it('never asks for the server in a package that has its address built in', async () => {
+    vi.stubEnv('VITE_DEFAULT_SERVER_URL', 'https://stagehand.example.com/');
+    const env = makeHub({ config: { ...fresh, serverUrl: 'https://stagehand.example.com' }, routes: codesOnly });
+    env.hub.store.set({ bridgeMode: 'sdk' });
+    mount(env.hub);
+    expect(await screen.findByLabelText('Setup code')).toBeInTheDocument();
+    // Not even a health check first: the sign-in options are the first request.
+    expect(env.fetchMock.calls.map((c) => c.url)).toEqual(['https://stagehand.example.com/api/auth/methods']);
+    expect(screen.queryByLabelText('Stagehand server address')).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Setup steps' })).queryByText('Server')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change server' })).toBeInTheDocument();
+  });
+
+  it('says so when the built-in server does not answer, with a way to retry', async () => {
+    vi.stubEnv('VITE_DEFAULT_SERVER_URL', 'https://stagehand.example.com');
+    let up = false;
+    const env = makeHub({
+      config: { ...fresh, serverUrl: 'https://stagehand.example.com' },
+      routes: { 'GET /api/auth/methods': () => (up ? { body: { google: true, setupCode: true } } : 'network-error') },
+    });
+    const user = userEvent.setup();
+    mount(env.hub);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Cannot reach the server at https:\/\/stagehand.example.com/);
+    up = true;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
   });
 
   it('asks for the server when the same origin does not answer, or when the server is elsewhere', async () => {
     const down = makeHub({ config: { ...fresh, serverUrl: location.origin }, routes: { 'GET /api/health': () => 'network-error' } });
     mount(down.hub);
     expect(await screen.findByLabelText('Stagehand server address')).toHaveValue(location.origin);
-    expect(screen.queryByLabelText('Owner login code')).toBeNull();
+    expect(screen.queryByLabelText('Setup code')).toBeNull();
     cleanup();
 
     const elsewhere = makeHub({ config: { ...fresh, serverUrl: 'http://pc.lan:8787' }, routes: { 'GET /api/health': () => ({ body: health }) } });
@@ -335,14 +380,17 @@ describe('onboarding', () => {
     expect(elsewhere.fetchMock.calls).toHaveLength(0); // nothing is probed until Connect is pressed
   });
 
-  it('the last step shows the checks and one way forward', async () => {
+  it('the last two steps show the checks, then one way forward', async () => {
     const user = userEvent.setup();
     const env = liveHub(makeSnapshot(), { 'POST /api/sessions/sess1/actions': () => ({ body: { ok: true, duplicate: false, snapshot: makeSnapshot() } }) }, { onboarded: false });
     mount(env.hub);
-    expect(screen.getByRole('heading', { name: 'Check and start' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Check the glasses' })).toBeInTheDocument();
     expect(screen.getByTestId('check-backend')).toHaveTextContent('Online');
     // The AI disclosure stays in onboarding.
     expect(screen.getByText(/Anthropic's Claude \(the configured AI provider\)/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByRole('heading', { name: 'Start' }).closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByTestId('start-summary')).toHaveTextContent('Ready: Intro to Web Deploys');
     await user.click(screen.getByRole('button', { name: 'Start workshop' }));
     await waitFor(() => expect(env.hub.state.config.onboarded).toBe(true));
     expect(env.fetchMock.calls.find((c) => c.url.endsWith('/actions'))!.body).toMatchObject({ type: 'start' });

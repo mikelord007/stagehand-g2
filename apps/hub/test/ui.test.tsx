@@ -80,16 +80,17 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('onboarding', () => {
-  it('validates the server URL, checks health, signs in as owner and reaches workshop creation', async () => {
+  it('validates the server URL, checks health, signs in with a setup code and reaches workshop creation', async () => {
     const user = userEvent.setup();
     const { hub, fetchMock } = makeHub({
-      config: { serverUrl: '', token: null, role: null, workshopId: null, onboarded: false },
+      config: { serverUrl: '', token: null, clientId: null, workshopId: null, onboarded: false },
       routes: {
         'GET /api/health': () => ({ body: { ok: true, version: '0.1.0', time: T0, ai: { mode: 'fallback', provider: 'anthropic', model: null } } }),
-        'POST /api/auth/owner-login': (c) =>
+        'GET /api/auth/methods': () => ({ body: { google: false, setupCode: true } }),
+        'POST /api/auth/setup-code': (c) =>
           (c.body as { code: string }).code === 'ABCD-EFGHJK'
-            ? { body: { token: 'owner_token_123456', ownerId: 'o1', expiresAt: T0 + 1e9 } }
-            : { status: 401, body: { error: 'invalid_code', message: 'That login code is not valid.' } },
+            ? { body: { token: 'app_token_123456', clientId: 'cl7', kind: 'plugin', ownerId: 'o1', email: null, workshopId: null, workshopTitle: null, expiresAt: T0 + 1e9 } }
+            : { status: 401, body: { error: 'invalid_code', message: 'That code is not valid.' } },
         'GET /api/workshops': () => ({ body: [] }),
       },
     });
@@ -105,7 +106,7 @@ describe('onboarding', () => {
     await user.type(url, '192.168.1.20:8787/');
     await user.click(screen.getByRole('button', { name: 'Connect' }));
     // A successful check moves on by itself: one action per step.
-    const code = await screen.findByLabelText('Owner login code');
+    const code = await screen.findByLabelText('Setup code');
     expect(fetchMock.calls[0]!.url).toBe('http://192.168.1.20:8787/api/health');
     expect(hub.state.config.serverUrl).toBe('http://192.168.1.20:8787');
     expect(screen.getByText('http://192.168.1.20:8787')).toBeInTheDocument();
@@ -116,13 +117,19 @@ describe('onboarding', () => {
     await user.type(code, 'ABCD-EFGHJK');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('button', { name: 'Create workshop' })).toBeInTheDocument();
-    expect(hub.state.config).toMatchObject({ token: 'owner_token_123456', role: 'owner' });
+    expect(hub.state.config).toMatchObject({ token: 'app_token_123456', clientId: 'cl7', email: null });
+    // The setup code is redeemed into a device of its own (not the older token without a device).
+    const redeem = fetchMock.calls.filter((c) => c.url.endsWith('/api/auth/setup-code'));
+    expect(redeem.at(-1)!.body).toEqual({ code: 'ABCD-EFGHJK', label: expect.stringMatching(/\S/) });
+    expect(fetchMock.calls.some((c) => c.url.endsWith('/api/auth/owner-login'))).toBe(false);
+    expect(document.body.textContent).not.toMatch(/owner|plugin|dashboard/i);
+    hub.stop();
   });
 
   it('shows a clear error when the server is unreachable', async () => {
     const user = userEvent.setup();
     const { hub } = makeHub({
-      config: { serverUrl: '', token: null, role: null, workshopId: null, onboarded: false },
+      config: { serverUrl: '', token: null, clientId: null, workshopId: null, onboarded: false },
       routes: { 'GET /api/health': () => 'network-error' },
     });
     mount(hub);
@@ -131,12 +138,13 @@ describe('onboarding', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/Cannot reach the server at http:\/\/10.0.0.5:8787/);
   });
 
-  it('pairs a phone with a plugin pairing code', async () => {
+  it('signs in with a code from another device, and goes straight to the glasses check when the account has a workshop', async () => {
     const user = userEvent.setup();
     const { hub, fetchMock } = makeHub({
-      config: { serverUrl: 'http://pc.lan:8787', token: null, role: null, workshopId: null, onboarded: false },
+      config: { serverUrl: 'http://pc.lan:8787', token: null, clientId: null, workshopId: null, onboarded: false },
       routes: {
         'GET /api/health': () => ({ body: { ok: true, version: '0.1.0', time: T0 } }),
+        'GET /api/auth/methods': () => ({ body: { google: true, setupCode: true } }),
         'POST /api/pair': () => ({ body: { token: 'plugin_tok_123456', clientId: 'cl1', kind: 'plugin', workshopId: 'w1', workshopTitle: 'Intro', expiresAt: T0 + 1e9 } }),
         'GET /api/workshops/w1': () => ({ body: { workshop: makeSnapshot().workshop, currentSession: makeSnapshot().session, clients: [] } }),
         'GET /api/sessions/sess1/snapshot': () => ({ body: makeSnapshot() }),
@@ -145,16 +153,20 @@ describe('onboarding', () => {
     hub.store.set({ bridgeMode: 'sdk' });
     mount(hub);
     await user.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(await screen.findByRole('radio', { name: /Pair this phone/ })).toBeChecked();
-    await user.type(screen.getByLabelText('Plugin pairing code'), 'abc');
-    await user.click(screen.getByRole('button', { name: 'Pair phone' }));
+    // Google is the main way in; the codes are the small alternatives under it.
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use a setup code' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Use a code from another device' }));
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
+    await user.type(screen.getByLabelText('Code from another device'), 'abc');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Codes are at least 6 characters.')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Plugin pairing code'), 'D-EFGH');
-    await user.click(screen.getByRole('button', { name: 'Pair phone' }));
+    await user.type(screen.getByLabelText('Code from another device'), 'D-EFGH');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByTestId('check-glasses')).toBeInTheDocument();
     const pair = fetchMock.calls.find((c) => c.url.endsWith('/api/pair'))!;
-    expect(pair.body).toMatchObject({ code: 'abcD-EFGH', kind: 'plugin' });
-    expect(hub.state.config).toMatchObject({ token: 'plugin_tok_123456', role: 'plugin', workshopId: 'w1' });
+    expect(pair.body).toEqual({ code: 'abcD-EFGH', kind: 'plugin', label: 'Phone (Even app)' });
+    expect(hub.state.config).toMatchObject({ token: 'plugin_tok_123456', clientId: 'cl1', workshopId: 'w1' });
     expect(screen.getByTestId('glasses-confirmation')).toHaveTextContent(/not confirmed/);
     hub.stop();
   });
@@ -351,15 +363,15 @@ describe('live view', () => {
     await waitFor(() => expect(actions(env.fetchMock.calls)[0]).toMatchObject({ type: 'start' }));
   });
 
-  it('prompts to re-pair on 401', async () => {
+  it('prompts to sign in again on 401', async () => {
     const user = userEvent.setup();
     const env = liveHub(makeSnapshot(), {
       'POST /api/sessions/sess1/actions': () => ({ status: 401, body: { error: 'unauthorized', message: 'Token revoked' } }),
     });
     mount(env.hub);
     await user.click(screen.getByRole('button', { name: 'Start workshop' }));
-    expect(await screen.findByText('This device is not authorised.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Pair again' }));
+    expect(await screen.findByText('This device is signed out.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign in again' }));
     expect(env.hub.state.config.token).toBeNull();
     expect(await screen.findByRole('heading', { name: 'Set up your workshop' })).toBeInTheDocument();
   });
@@ -423,9 +435,9 @@ describe('agenda editor', () => {
 });
 
 describe('launch params', () => {
-  it('?server=&pair= redeems a plugin code, persists the token and strips the params', async () => {
+  it('?server=&pair= redeems a device code, persists the token and strips the params', async () => {
     const { hub, fetchMock, saved } = makeHub({
-      config: { serverUrl: '', token: null, role: null, workshopId: null, onboarded: false },
+      config: { serverUrl: '', token: null, clientId: null, workshopId: null, onboarded: false },
       routes: {
         'POST /api/pair': () => ({ body: { token: 'plugin_tok_999999', clientId: 'cl1', kind: 'plugin', workshopId: 'w9', workshopTitle: 'Demo', expiresAt: T0 + 1e9 } }),
         'GET /api/workshops/w9': () => ({ body: { workshop: makeSnapshot().workshop, currentSession: null, clients: [] } }),
@@ -438,8 +450,8 @@ describe('launch params', () => {
       { state: null, replaceState: (_s: unknown, _t: string, url?: string | URL | null) => void replaced.push(String(url)) },
     );
     expect(r).toBe('paired');
-    expect(fetchMock.calls[0]).toMatchObject({ url: 'http://localhost:8787/api/pair', body: { code: 'ABCD-EFGH', kind: 'plugin', label: 'Even plugin' } });
-    expect(hub.state.config).toMatchObject({ serverUrl: 'http://localhost:8787', token: 'plugin_tok_999999', workshopId: 'w9', onboarded: true });
+    expect(fetchMock.calls[0]).toMatchObject({ url: 'http://localhost:8787/api/pair', body: { code: 'ABCD-EFGH', kind: 'plugin', label: 'Phone (Even app)' } });
+    expect(hub.state.config).toMatchObject({ serverUrl: 'http://localhost:8787', token: 'plugin_tok_999999', clientId: 'cl1', workshopId: 'w9', onboarded: true });
     expect(saved.at(-1)?.token).toBe('plugin_tok_999999');
     expect(replaced).toEqual(['/']);
     hub.stop();
@@ -450,7 +462,7 @@ describe('launch params', () => {
     const r1 = await applyLaunchParams(env.hub, { search: '?server=http://stagehand.test&pair=ABCD-EFGH', href: 'http://x/' }, null);
     expect(r1).toBe('ignored');
     expect(env.fetchMock.calls.map((c) => c.url)).toEqual(['http://stagehand.test/api/me']);
-    const env2 = makeHub({ config: { serverUrl: '', token: null, role: null, workshopId: null, onboarded: false } });
+    const env2 = makeHub({ config: { serverUrl: '', token: null, clientId: null, workshopId: null, onboarded: false } });
     const r2 = await applyLaunchParams(env2.hub, { search: '?server=10.0.0.2:8787', href: 'http://x/' }, null);
     expect(r2).toBe('prefilled');
     expect(env2.hub.state.config.serverUrl).toBe('http://10.0.0.2:8787');

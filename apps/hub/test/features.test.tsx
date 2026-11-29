@@ -3,11 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import type { CalendarCandidate, GoogleStatus, SessionAction, Snapshot } from '@stagehand/shared';
 import { App } from '../src/App';
+import { googleReachHint } from '../src/screens/Calendar';
 import { HubProvider } from '../src/store/context';
 import type { Hub } from '../src/store/hub';
 import { FakeWebSocket, T0, makeAlert, makeAnswer, makeContext, makeHub, makeSnapshot, type Call, type Route } from './helpers';
 
-const OWNER = { role: 'owner' as const, token: 'owner_tok_0123456789' };
+/** A sign-in from before devices had rows; it has the same rights as any other. */
+const OWNER = { clientId: null, token: 'owner_tok_0123456789' };
 
 function mount(hub: Hub) {
   return render(
@@ -83,10 +85,10 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('calendar tab', () => {
-  it('is hidden for a paired phone', () => {
+  it('is there on every signed-in device', () => {
     const env = liveHub(makeSnapshot());
     mount(env.hub);
-    expect(screen.queryByRole('button', { name: 'Calendar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Calendar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Plan' })).toBeInTheDocument();
   });
 
@@ -126,7 +128,10 @@ describe('calendar tab', () => {
     await waitFor(() => expect(tab.location.href).toBe('https://accounts.google.com/o/oauth2/auth?x=1'));
     expect(open).toHaveBeenCalledWith('', '_blank');
     expect(tab.opener).toBeNull();
-    expect(screen.getByText(/Finish signing in with Google in the new tab/)).toBeInTheDocument();
+    expect(screen.getByText(/Finish with Google in your browser, then come back here/)).toBeInTheDocument();
+    // The way out when no tab could be opened (inside the Even app): the link itself, and a copy button.
+    expect(screen.getByRole('link', { name: 'Open Google sign-in' })).toHaveAttribute('href', 'https://accounts.google.com/o/oauth2/auth?x=1');
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
     status = google();
     fireEvent(window, new Event('focus'));
     expect(await screen.findByText('teacher@example.com')).toBeInTheDocument();
@@ -139,7 +144,7 @@ describe('calendar tab', () => {
     const env = liveHub(
       makeSnapshot(),
       {
-        'GET /api/google/status': () => ({ body: google() }),
+        'GET /api/google/status': () => ({ body: google({ lastSyncAt: T0 }) }),
         'GET /api/calendar/candidates': () => ({ body: [] }),
         'POST /api/calendar/scan': () => new Promise((r) => (finishScan = r)),
         'POST /api/calendar/candidates/ev1/import': () => ({ body: newWorkshop() }),
@@ -193,6 +198,49 @@ describe('calendar tab', () => {
     env.hub.stop();
   });
 
+  it('explains in plain words when Google sign-in cannot be finished from a phone, instead of offering a button that cannot work', async () => {
+    const user = userEvent.setup();
+    const status = google({ connected: false, email: null, redirectUri: 'http://192.168.1.4:8790/api/google/callback', redirectReachable: 'unsupported' });
+    const env = liveHub(makeSnapshot(), { 'GET /api/google/status': () => ({ body: status }) });
+    mount(env.hub);
+    await user.click(screen.getByRole('button', { name: 'Calendar' }));
+    const hint = await screen.findByTestId('google-unreachable');
+    expect(hint).toHaveTextContent(/cannot be used for Google sign-in from a phone/);
+    expect(hint).toHaveTextContent(/public HTTPS address/);
+    expect(hint).toHaveTextContent('http://localhost:8790');
+    expect(hint).toHaveTextContent(/on the computer that runs the server/);
+    expect(screen.queryByRole('button', { name: 'Connect Google Calendar' })).toBeNull();
+    expect(screen.getByTestId('google-disclosure')).toBeInTheDocument(); // what would be shared stays visible
+
+    // A localhost-only server: fine in a browser on that computer, explained anywhere else.
+    const local = google({ connected: false, redirectUri: 'http://localhost:8787/api/google/callback', redirectReachable: 'localhost' });
+    expect(googleReachHint(local, 'http://192.168.1.4:8787', 'localhost')).toBeNull();
+    expect(googleReachHint(local, 'http://192.168.1.4:8787', '192.168.1.4')).toMatch(/Open http:\/\/localhost:8787 there once/);
+    expect(googleReachHint(google({ redirectReachable: 'public_https' }), 'https://stagehand.example.com', 'stagehand.example.com')).toBeNull();
+    expect(googleReachHint(google(), 'http://stagehand.test', 'stagehand.test')).toBeNull(); // older servers do not say
+  });
+
+  it('waits for the first scan that a Google sign-in starts, and says why AI was not used for a scan', async () => {
+    const user = userEvent.setup();
+    let list: CalendarCandidate[] = [];
+    const env = liveHub(makeSnapshot(), {
+      'GET /api/google/status': () => ({ body: google() }), // connected, never scanned
+      'GET /api/calendar/candidates': () => ({ body: list }),
+      'POST /api/calendar/scan': () => ({ body: { candidates: list, scannedEvents: 1, ai: 'unavailable', aiReason: 'daily AI budget of this account is used up' } }),
+    });
+    mount(env.hub);
+    await user.click(screen.getByRole('button', { name: 'Calendar' }));
+    expect(await screen.findByTestId('first-scan')).toHaveTextContent(/Looking through your calendar for workshops/);
+    expect(screen.queryByText('No events yet')).toBeNull();
+    list = [candidate()];
+    expect(await screen.findByTestId('candidate', undefined, { timeout: 6000 })).toHaveTextContent('Deploying with Docker — cohort 3');
+    expect(screen.queryByTestId('first-scan')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Scan calendar' }));
+    expect(await screen.findByText(/AI was not used \(daily AI budget of this account is used up\)/)).toBeInTheDocument();
+    env.hub.stop();
+  }, 10_000);
+
   it('unedited import sends no proposal; imported events link to their workshop; Ignore moves an event to Other events', async () => {
     const user = userEvent.setup();
     const env = liveHub(
@@ -228,7 +276,7 @@ describe('calendar tab', () => {
 });
 
 describe('materials', () => {
-  it('a paired phone can view sources and the brief but not edit', async () => {
+  it('every device sees the sources and the brief, and can edit them', async () => {
     const user = userEvent.setup();
     const env = liveHub(makeSnapshot({ context: { status: 'ready', sourceCount: 2, updatedAt: T0 } }), { 'GET /api/workshops/w1/context': () => ({ body: makeContext() }) });
     mount(env.hub);
@@ -244,11 +292,12 @@ describe('materials', () => {
     expect(items[1]).toHaveTextContent('Failed: HTTP 403');
     expect(screen.getByText(/drafted only from these materials/)).toBeInTheDocument();
     expect(screen.getByText("Claude's brief of these materials")).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Sources' })).queryByRole('button', { name: /Remove/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add link' })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Sources' })).getAllByRole('button', { name: /Remove/ })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Rebuild' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add link' })).toBeInTheDocument();
   });
 
-  it('the owner adds a link and a note, and removes a source', async () => {
+  it('adds a link and a note, and removes a source', async () => {
     const user = userEvent.setup();
     const env = liveHub(
       makeSnapshot(),

@@ -128,7 +128,7 @@ export function makeQuestion(over: Partial<SavedQuestion> = {}): SavedQuestion {
   };
 }
 
-/** A device paired to the owner's account (not to a workshop). */
+/** A device of the account (not of one workshop). */
 export function makeClient(over: Partial<PairedClient> = {}): PairedClient {
   return {
     id: 'cl1',
@@ -143,7 +143,7 @@ export function makeClient(over: Partial<PairedClient> = {}): PairedClient {
   };
 }
 
-/** POST /api/pair answer; the followed workshop may be null (owner has none yet). */
+/** POST /api/pair answer; the followed workshop may be null (the account has none yet). */
 export function makePairResponse(over: Partial<PairResponse> = {}): PairResponse {
   return { token: 'plugin_tok_123456', clientId: 'cl1', kind: 'plugin', workshopId: 'w1', workshopTitle: 'Intro', expiresAt: T0 + 1e9, ...over };
 }
@@ -151,7 +151,8 @@ export function makePairResponse(over: Partial<PairResponse> = {}): PairResponse
 export const READY_CONFIG: HubConfig = {
   serverUrl: 'http://stagehand.test',
   token: 'tok_plugin_0123456789',
-  role: 'plugin',
+  clientId: 'cl1',
+  email: null,
   workshopId: 'w1',
   workshopTitle: 'Intro to Web Deploys',
   onboarded: true,
@@ -240,7 +241,7 @@ export function asWsImpl(): typeof WebSocket {
 export function makeHub(opts: { config?: Partial<HubConfig>; routes?: Record<string, Route> } = {}) {
   const config = { ...READY_CONFIG, ...opts.config };
   const fetchMock = mockFetch({
-    // Devices follow the owner's active workshop; by default that is the configured one.
+    // Devices follow the account's active workshop; by default that is the configured one.
     'GET /api/active-workshop': () => ({ body: { workshopId: hub.state.config.workshopId, workshopTitle: hub.state.config.workshopTitle } }),
     ...opts.routes,
   });
