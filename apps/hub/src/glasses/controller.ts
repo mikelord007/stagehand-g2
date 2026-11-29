@@ -177,7 +177,7 @@ export class GlassesController {
     const offlineForMs = online || st.offlineSince === null ? 0 : Date.now() - st.offlineSince;
     let page = buildGlassesPage(st.snapshot, this.view, { online, offlineForMs }, this.hub.serverNow());
     // Same containers and menu as the connecting page (text upgrade only, no rebuild).
-    if (!st.snapshot && st.noWorkshop) page = { ...page, body: 'Waiting for a workshop.\nCreate or import one on your computer.' };
+    if (!st.snapshot && st.noWorkshop) page = { ...page, body: 'Waiting for a workshop.\nCreate or import one on your phone.' };
     const busy = this.ui.get().busy;
     if (busy) return { ...page, footer: busy };
     if (this.flash) {
