@@ -8,6 +8,7 @@ Run on 2026-11-27 (overnight build); updated 2026-11-29 after removing demo mode
 | --- | --- | --- |
 | Shared domain logic (timer, dedupe, clock, glasses view-model) | ✅ Verified by automated tests | 19 tests |
 | Server: auth, pairing, ingestion, intelligence, timers, WS, persistence | ✅ Verified by automated tests | 99 tests incl. restart with a real SQLite file and real WebSocket clients |
+| Accounts, Sign in with Google (start → browser consent → poll), app devices, setup-code devices, per-account AI budget | 🟨 Verified against a **fake Google API** only | `accounts.test.ts` (31 tests): happy path incl. calendar connected by the same consent; poll before consent; wrong / unknown poll secret (identical 401); expired and reused requests and states; declined consent; flow-bound states; allowlist; claiming the existing local account by calendar email (workshops and devices preserved, nobody signed out); a second Google account is empty and gets 404 / 4403 on every route for the first account's data; plugin-kind tokens with full rights; add-another-device code; setup code → device token; first-run setup code; tokens issued before migration 005 still work; daily budget per account and its reset; `redirectReachable`. **Not verified:** the real Google consent screen for sign-in, the system-browser round trip from the Even app WebView, a real Tailscale Funnel URL — see BLOCKERS.md 3d |
 | Google OAuth + Calendar scan/import + Drive materials | 🟨 Verified against a **fake Google API** only | `calendar.test.ts`: PKCE/state, encrypted tokens, refresh, event filtering, Claude detection/agenda (scripted model), import, ignore, rescan. No real Google OAuth client was available — see BLOCKERS.md |
 | Web-link fetching guard (SSRF) | ✅ Verified by automated tests | private/loopback/metadata addresses, ports, credentials and schemes refused (`materials.test.ts`) |
 | Answer drafts → approval → outbox | ✅ Server verified by tests (scripted model) | drafting from materials, unknown-link drafts discarded, nothing queued before approval, edit, lease/retry/fail, ended run never posts |
@@ -46,6 +47,25 @@ $ STAGEHAND_PLUGIN_SERVER_URL=http://192.168.1.4:8787 npm run check          # e
 ```
 
 Per project (`npx vitest run --project <name>`): shared 19 · server 99 · extension 118 · hub 67 → **303 passed, 0 failed**.
+
+Update 2026-11-29 (accounts, Sign in with Google, app devices — server and shared contract only; the full
+`npm run check` above was **not** rerun, and the hub has not been adapted to the new sign-in yet):
+
+```text
+$ npx vitest run --project server      → Test Files 8 passed (8), Tests 136 passed (136)
+$ npx vitest run --project shared      → Test Files 3 passed (3), Tests 36 passed (36)
+$ npx tsc -p apps/server/tsconfig.json --noEmit      → no errors   (same for packages/shared, apps/hub, apps/extension)
+$ npx eslint apps/server packages/shared             → no problems
+$ npm run build -w apps/server                       → ok
+```
+
+Built-bundle smoke test of the new sign-in (scratch DB, `127.0.0.1:8911`, no Google client, `STAGEHAND_PUBLIC_URL`
+set to an HTTPS host): the startup log contained one setup code and the public URL; `GET /api/auth/methods` →
+`{"google":false,"setupCode":true}`; `POST /api/auth/setup-code` with the logged code → a `plugin` token with a
+`clientId`; `GET /api/me` → `"role":"app"`; `GET /api/google/status` → `"redirectReachable":"public_https"`;
+`POST /api/auth/google/start` → 503 `google_not_configured`; the token did not appear in the log.
+`scripts/simulator-e2e.mjs` and `scripts/browser-smoke.mjs` were not rerun for this change (they open the simulator window / Edge on
+ports that were off-limits while other work was running); they use only `owner-login`, `pairing-codes` and `pair`, which are unchanged.
 
 Built-bundle smoke test: `node apps/server/dist/main.js` with a scratch DB → `GET /api/health` → `{"ok":true,…,"ai":{"mode":"fallback",…,"reason":"No ANTHROPIC_API_KEY configured — deterministic rules only"}}`; `dist/bootstrap.js` printed a login code that `POST /api/auth/owner-login` accepted.
 

@@ -61,10 +61,12 @@ npm run start -w apps/server    # http://localhost:8787  (serves the dashboard t
 In a second terminal:
 
 ```bash
-npm run bootstrap               # prints a single-use owner login code (valid 15 min)
+npm run bootstrap               # prints a single-use setup code (valid 15 min)
 ```
 
-Open http://localhost:8787 → **Check connection** → choose the owner role, enter the **Owner login code** → **Sign in**, then follow the onboarding wizard (create workshop → pair extension → connect plugin → connection test → start).
+Open http://localhost:8787 and sign in with the code (on a fresh server without Google sign-in the code is also in
+the server's startup log), then follow the onboarding wizard (create workshop → pair extension → connection test →
+start). See [Sign in](#sign-in) for Google sign-in and for adding your phone.
 
 Development mode (hot reload): `npm run dev:server` (tsx watch, port 8787) and `npm run dev:hub` (Vite, port 5173;
 enter `http://localhost:8787` as the server address).
@@ -88,12 +90,64 @@ See [.env.example](.env.example). Key settings:
 | `STAGEHAND_AI_MODEL` | `claude-opus-5-5` | any Messages-API model id |
 | `STAGEHAND_AI_EFFORT` / `_TIMEOUT_MS` / `_MAX_RETRIES` | `low` / `8000` / `1` | |
 | `STAGEHAND_AI_SESSION_TOKEN_BUDGET` | `300000` | hard per-session cap; beyond it → rules only |
+| `STAGEHAND_AI_ACCOUNT_DAILY_TOKEN_BUDGET` | `2000000` | per account per UTC day, across chat grouping, calendar, briefs and answer drafts; `0` = unlimited. Beyond it AI features say so and fall back until the next UTC day |
 | `STAGEHAND_PLUGIN_SERVER_URL` | — | build-time default server for the packaged `.ehpk` + its network whitelist |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | enables Google Calendar import (see below) |
-| `STAGEHAND_PUBLIC_URL` | `http://localhost:<port>` | the browser-facing URL; the OAuth redirect is `<this>/api/google/callback` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | enables **Sign in with Google** and Google Calendar import (see below) |
+| `STAGEHAND_PUBLIC_URL` | `http://localhost:<port>` | the URL phones and browsers use to reach the server; the Google redirect URI is `<this>/api/google/callback`. Must be public HTTPS to sign in from a phone |
+| `STAGEHAND_ALLOWED_EMAILS` | empty | comma-separated Google emails that may sign in (case-insensitive). Empty = any Google account may sign up |
 | `STAGEHAND_SECRET_KEY` | generated into `data/secret.key` | 32-byte key that encrypts Google tokens at rest |
 | `STAGEHAND_CALENDAR_DAYS` / `_SCAN_MINUTES` | `30` / `60` | look-ahead window; automatic rescans while connected |
 | `STAGEHAND_FETCH_WEB_LINKS` | `true` | read public web pages linked from events / added as materials |
+
+## Sign in
+
+There is no dashboard account and no password. Everything happens in the Stagehand app (the phone app inside the Even
+Realities app, or the same app in a browser). Each signed-in app is a *device* of your account with full rights:
+create/import/delete workshops, calendar, materials, settings, extension pairing codes, data deletion, devices.
+
+- **Sign in with Google** (when the server has `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`): the app opens Google's
+  consent screen in the system browser (Google does not allow it inside an embedded app view), you approve once, and
+  the app is signed in *and* your Google Calendar is connected. Each Google account is its own, isolated Stagehand
+  account. The first time you sign in with the Google account whose calendar an existing local account had already
+  connected, you get that account with all its workshops and devices.
+- **Setup code** (servers without Google, or as a fallback): `npm run bootstrap` prints a single-use code valid 15
+  minutes; a fresh server also logs one at startup. `npm run bootstrap -- --email you@example.com` prints a code for
+  the account that signs in with that Google email.
+- **Add another device**: in a signed-in app, create a one-time sign-in code (10 minutes) and enter it on the other
+  phone or browser. Signing in on a new device never signs the others out; signing out affects only that device.
+  Devices can be removed from the device list at any time and stop working immediately.
+- **Browser extension**: paired with its own one-time code from the app. It can only send chat and post approved
+  answers; it cannot read anything.
+
+`STAGEHAND_ALLOWED_EMAILS` restricts which Google accounts may sign in. Leave it empty only if anyone who can reach
+the server may create an account on it (accounts cannot see each other's data, but each can use the server's AI key
+up to `STAGEHAND_AI_ACCOUNT_DAILY_TOKEN_BUDGET` tokens per day).
+
+## Hosting behind a public URL (Tailscale Funnel)
+
+For the phone to sign in with Google — and to reach the server from anywhere — the server needs a public HTTPS URL.
+Google accepts only `http://localhost` or a public HTTPS host as OAuth redirect URI; a LAN address such as
+`http://192.168.1.4:8787` cannot work (the app shows this, from `redirectReachable` in `GET /api/google/status`).
+
+With Tailscale on the computer that runs the server:
+
+```bash
+tailscale funnel --bg 8787        # prints https://<machine>.<tailnet>.ts.net
+```
+
+Then in `.env`:
+
+```bash
+STAGEHAND_PUBLIC_URL=https://<machine>.<tailnet>.ts.net
+STAGEHAND_ALLOWED_EMAILS=you@example.com          # recommended: the URL is reachable from the whole internet
+STAGEHAND_PLUGIN_SERVER_URL=https://<machine>.<tailnet>.ts.net   # so the packaged app needs no server address
+```
+
+and in Google Cloud → your OAuth client → **Authorized redirect URIs** add exactly
+`${STAGEHAND_PUBLIC_URL}/api/google/callback`, e.g. `https://<machine>.<tailnet>.ts.net/api/google/callback`.
+Restart the server. Any HTTPS reverse proxy with WebSocket support (`/ws`) works the same way; the server itself
+never assumes `localhost`. Rate limits use the client address from `X-Forwarded-For`, so run the server only behind
+a proxy you control (Funnel and the bundled Caddy set that header).
 
 ## AI provider and fallback
 
@@ -115,8 +169,10 @@ See [.env.example](.env.example). Key settings:
    OAuth consent screen (type External, add yourself as a test user) and create an **OAuth client ID** of type *Web
    application* with the authorized redirect URI shown in the dashboard (Calendar tab), i.e.
    `<STAGEHAND_PUBLIC_URL>/api/google/callback`.
-2. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` (and `STAGEHAND_PUBLIC_URL` if the dashboard is not on
-   `http://localhost:8787`), restart, then dashboard → **Calendar** → **Connect Google Calendar**.
+2. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` (and `STAGEHAND_PUBLIC_URL`, see
+   [Hosting behind a public URL](#hosting-behind-a-public-url-tailscale-funnel)) and restart. Signing in with Google
+   connects the calendar in the same step; an account that signed in with a setup code connects it under
+   **Calendar** → **Connect Google Calendar**.
 3. **Scan calendar.** Claude reads the next 30 days of timed events and marks the workshops you teach. For each
    suggestion it reads the event description, attached or linked Google Slides/Docs/Sheets/PDFs (read-only Drive
    access) and linked public web pages, and proposes an agenda. **Create workshop** turns a suggestion into a
@@ -207,7 +263,7 @@ Stagehand is designed for one server instance with SQLite on persistent storage 
 ```bash
 cp .env.example .env                   # set ANTHROPIC_API_KEY, STAGEHAND_CORS_ORIGINS if you restrict origins
 STAGEHAND_DOMAIN=stagehand.example.com docker compose up -d --build
-docker compose exec stagehand node --disable-warning=ExperimentalWarning dist/bootstrap.js   # owner login code
+docker compose exec stagehand node --disable-warning=ExperimentalWarning dist/bootstrap.js   # setup code (not needed with Google sign-in)
 ```
 
 `docker-compose.yml` runs the app with a named volume at `/data` and Caddy in front for automatic HTTPS
@@ -230,6 +286,13 @@ node scripts/browser-smoke.mjs    # Edge/Chrome: extension service worker + popu
 
 ## Security notes
 
-No default passwords: the owner logs in with a single-use code from the server CLI. Pairing codes are single-use,
-expire after 10 minutes, are rate-limited and redeem into scoped, revocable, expiring bearer tokens (hashed at rest).
-API keys live only in the server environment. Logs exclude request bodies (chat) and auth headers.
+No default passwords: you sign in with Google (consent in the system browser, authorization code + PKCE) or with a
+single-use setup code from the server CLI. Accounts are isolated from each other. Sign-in requests, setup codes and
+pairing codes are single-use, expire after 10–15 minutes, are rate-limited and redeem into revocable, expiring bearer
+tokens (hashed at rest; Google tokens encrypted at rest). API keys live only in the server environment. Logs exclude
+request bodies (chat), auth headers, tokens and OAuth codes/states; the only secret ever logged is the first-run
+setup code.
+
+Known limitation of Google sign-in: like every "approve in the browser, collect in the app" flow, someone who gets
+you to open *their* sign-in link and approve it with *your* Google account would be signed in to your Stagehand
+account. Only approve a sign-in you started yourself, and remove devices you do not recognise from the device list.

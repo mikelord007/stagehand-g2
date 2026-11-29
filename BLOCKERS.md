@@ -59,6 +59,26 @@ Google API only.
    shows the calendar event, the deck (as text) and the web page, plus Claude's brief.
 5. Note in TEST_RESULTS.md: scan time, whether Drive export of your deck worked, and any event the model misjudged.
 
+## 3d. Sign in with Google from the phone (real Google account, real Even app)
+
+**Verified only against the fake Google** (`apps/server/test/accounts.test.ts`, `test/fakeGoogle.ts`): start →
+consent callback → poll, account creation / claiming / isolation, allowlist, expiry, single use. **Not verified:**
+the real Google consent screen for the sign-in flow, opening the system browser from the Even app's WebView and
+returning to the app, and the Tailscale Funnel URL as redirect URI. The app screens for it are also not built yet
+(the server contract is in `docs/API.md` → "Signing in").
+
+**Steps (≈10 min, needs the owner's Google account):**
+1. `.env`: `STAGEHAND_PUBLIC_URL=https://<machine>.<tailnet>.ts.net`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+   optionally `STAGEHAND_ALLOWED_EMAILS`. In Google Cloud add `<STAGEHAND_PUBLIC_URL>/api/google/callback` to the
+   OAuth client's authorized redirect URIs. `tailscale funnel --bg 8787`, restart the server.
+2. `curl -X POST $URL/api/auth/google/start -H 'content-type: application/json' -d '{"label":"test"}'` → open
+   `authUrl` in a browser, approve with the Google account whose calendar is already connected.
+3. Expected: the page says "Signed in. Return to Stagehand."; `POST $URL/api/auth/google/poll` with the returned
+   `requestId` + `pollSecret` answers `approved` once with a token; `GET /api/workshops` with that token lists the
+   existing workshops (the existing local account was claimed); a second poll answers 410.
+4. If Google shows `redirect_uri_mismatch`: the URI in Google Cloud must equal `redirectUri` from
+   `GET /api/google/status` exactly.
+
 ## 3c. Posting an approved answer into the meeting chat (live)
 
 **Missing:** a controlled Meet / Zoom Web App meeting (same as §1–2) plus §3 and §3b.

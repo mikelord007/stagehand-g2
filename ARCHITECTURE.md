@@ -26,7 +26,7 @@ most one short, evidence-backed alert when the chat says something needs their a
 | `packages/shared` | zod schemas for every entity and the HTTP/WS contract; pure timer maths; dedupe keys; clock sync; the glasses view-model (`buildGlassesPage`) shared by the SDK renderer and the labelled browser preview. |
 | `apps/server` | Fastify 5 + `node:sqlite`. Auth/pairing, ingestion, intelligence engine, timers, WebSocket hub, metrics, Google Calendar import (`calendar.ts`, `integrations/google.ts`), workshop materials (`context.ts`, `integrations/materials.ts`, `integrations/web.ts`), answer drafts and the chat outbox (`answers.ts`). Serves the built dashboard. |
 | `apps/extension` | Chromium MV3 extension with separate Meet and Zoom Web App adapters and a terminable service worker with a persisted queue. |
-| `apps/hub` | Vite + React app used as the desktop dashboard, the phone UI inside the Even Hub plugin, and the G2 renderer through `@evenrealities/even_hub_sdk`. |
+| `apps/hub` | Vite + React app: the phone UI inside the Even Hub plugin (and the same app in any browser), and the G2 renderer through `@evenrealities/even_hub_sdk`. |
 
 ## Important decisions
 
@@ -73,12 +73,44 @@ encloses it as JSON, the AI has no tools and its output can only (re)label messa
 change timers, post messages, mark questions answered or see secrets; the API key exists only in the server
 environment. Saved questions change status only by explicit teacher action.
 
-**Auth.** One owner per deployment, bootstrapped from the server CLI (`npm run bootstrap` prints a single-use,
-15-minute login code; no default password). The owner mints 10-minute single-use pairing codes per workshop for the
-extension or the plugin; redemption is rate-limited per IP and returns a 256-bit random bearer token stored as a
-SHA-256 hash, scoped to that workshop and kind (extension = ingest only, plugin = read + control). Tokens expire
-(30 days default) and can be revoked; revocation is checked on every HTTP request and on every WebSocket push, and
-open sockets of revoked clients are closed (4401). Because nothing uses cookies, CORS can safely be `*` (configurable).
+**Auth: accounts and devices.** There is no dashboard role and no password. An *account* (a row in `owners`) is one
+teacher: one Google identity (`owners.google_sub`, Google's stable subject id) or, on servers without Google, the
+local account. Every row of every other table hangs off an account, and every authorization check compares the
+token's account with the row's account, so accounts are isolated from each other; ids of foreign data answer like
+ids that do not exist.
+
+Every signed-in app instance (phone WebView or browser) is an *app device* with full rights on its account (token
+kind `plugin`, a `paired_clients` row; legacy `owner` tokens have the same rights without a device row). The browser
+extension is an `extension` device: ingest, heartbeat and the answer outbox only. Three ways to get an app device:
+
+1. *Sign in with Google* (`accounts.ts`, `integrations/google.ts`). The app may be an embedded WebView, where Google
+   refuses OAuth, so: `POST /api/auth/google/start` creates a login request (10 min, poll secret stored hashed) and
+   an OAuth state bound to it (PKCE); the app opens the consent URL in the system browser; `/api/google/callback`
+   exchanges the code, reads `sub`/`email`, finds or creates the account, stores the Google tokens for it (so
+   Calendar is connected by the same consent) and marks the request approved; the app's `POST /api/auth/google/poll`
+   then mints the device token — once, in that response only. OAuth states are single use and carry their flow
+   (`connect` for an account that is already signed in, `login` for a login request); the callback takes both the
+   flow and the target from the state row, never from the caller. A first sign-in whose verified email equals the
+   email of the Google Calendar already connected to exactly one account without a Google identity *claims* that
+   account, which is how pre-existing local data follows its owner. `STAGEHAND_ALLOWED_EMAILS` restricts who may sign in.
+2. *Setup code*: `npm run bootstrap` (or the startup log, when nobody is signed in and Google is not configured)
+   prints a single-use, 15-minute code; `POST /api/auth/setup-code` turns it into an app device.
+3. *Add another device*: any app device mints a 10-minute single-use code (`pairing_codes`, kind `plugin`) that
+   another phone/browser redeems at `POST /api/pair` into an app device of the same account. Extension pairing uses
+   the same machinery with kind `extension`.
+
+Code and login-request redemption is rate-limited per IP. Bearer tokens are 256-bit random values stored as SHA-256
+hashes; they expire (30 days default) and can be revoked per device. Signing in elsewhere never revokes other
+devices; signing out revokes only that device. Revocation is checked on every HTTP request and on every WebSocket
+push, and open sockets of revoked devices are closed (4401). Because nothing uses cookies, CORS can safely be `*`
+(configurable). Devices follow the account's *active workshop* (`activeWorkshopId` in `auth.ts`); a socket follows it
+when `hello.workshopId` is empty and stays on one workshop when it names one.
+
+**AI budgets.** Two counters in SQLite: tokens per session (`sessions.ai_tokens_used`) and tokens per account per UTC
+day (`ai_usage`, `STAGEHAND_AI_ACCOUNT_DAILY_TOKEN_BUDGET`, across chat classification, calendar detection/agenda,
+briefs and answer drafts). When either is spent the feature degrades the same labelled way as "no AI": rules-only
+grouping, `no_answer` with the reason, calendar events listed without detection. One account spending its budget
+never affects another.
 
 **Capture.** Content scripts are injected only on explicit Start into the selected tab. They never see the token;
 batches go to the service worker, which validates sender tab/capture id and payload, persists a bounded queue in
@@ -102,13 +134,13 @@ saved questions keep their status but lose quoted text) or the whole workshop. L
 Drive access; tokens are AES-256-GCM encrypted in SQLite. A scan sends event summaries to Claude
 (`detect_workshops`), and for suggested workshops fetches materials (Drive export to text / PDF bytes; other links via
 a fetcher that pins each connection to a resolved *public* IP, so links can't reach the server's network) and asks
-for an agenda (`propose_agenda`). Importing is always an explicit owner action. The materials and Claude's brief
+for an agenda (`propose_agenda`). Importing is always an explicit action in the app. The materials and Claude's brief
 (`write_brief`) form the workshop context. When an answerable alert (repeated question / shared blocker) is raised,
 `draft_answer` gets the brief + sources (prompt-cached) + the chat evidence and returns a structured draft or "can't
 answer from the materials". Validation drops drafts whose URLs are not literally in the materials. Every calendar,
 material and chat text is wrapped as untrusted data; the model has no tools.
 
-**Posting needs approval.** `approve_answer` (owner or paired phone/glasses) writes an `outbox` row and acknowledges
+**Posting needs approval.** `approve_answer` (from the app or the glasses) writes an `outbox` row and acknowledges
 the alert. The extension long-polls `/api/ingest/outbox` (leases 60 s, max 3 attempts, only for the current run), types
 the text into the chat of the tab it is capturing, verifies it appeared and reports the result, which drives the
 alert's answer status (`posting` → `posted` / `post_failed`).
