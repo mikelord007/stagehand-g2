@@ -128,6 +128,15 @@ try {
     await pg.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
     log('live view rendered', { name });
   }
+  // Calendar (Google not configured on this throwaway server) and Materials tabs.
+  await api('POST', `/api/workshops/${w.workshop.id}/context/sources`, owner, { kind: 'note', title: 'Deploy notes', text: 'If deploy returns 403, run vercel login first.' });
+  for (const tab of ['Calendar', 'Materials']) {
+    // eslint-disable-next-line no-undef -- runs in the page
+    const clicked = await page.evaluate((label) => { const b = [...document.querySelectorAll('nav button, nav a, [role="tab"]')].find((x) => x.textContent?.trim() === label); b?.click(); return !!b; }, tab);
+    await sleep(1200);
+    await page.screenshot({ path: join(SHOTS, `dashboard-${tab.toLowerCase()}.png`), fullPage: true });
+    log('tab rendered', { tab, clicked });
+  }
   results.ok = true;
 } catch (e) {
   results.ok = false;

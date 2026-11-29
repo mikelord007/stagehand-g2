@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-const SERVER_PORT = 8790;
+const SERVER_PORT = Number(process.env.SIM_E2E_SERVER_PORT ?? 8796);
 const HUB_PORT = 5173;
 const AUTO_PORT = 9898;
 const SERVER = `http://localhost:${SERVER_PORT}`;
