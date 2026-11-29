@@ -104,7 +104,11 @@ async function main() {
   const ws = await api('POST', '/api/workshops', owner, {
     title: 'Simulator test workshop',
     totalDurationSec: 1800,
-    sections: [],
+    sections: [
+      { id: 'a1', title: 'Introduction', plannedSec: 600, cue: '' },
+      { id: 'a2', title: 'Installing Vercel', plannedSec: 600, cue: '' },
+      { id: 'a3', title: 'Deploying the API', plannedSec: 600, cue: '' },
+    ],
   });
   const wid = ws.workshop.id;
   const sid = ws.currentSession.id;
@@ -181,6 +185,16 @@ async function main() {
   log('saved question via simulator', { text: s4.savedQuestions[0].text, alertStatus: s4.alerts.find((a) => a.id === s3.focusAlertId)?.status });
   await sleep(800);
   await shot('06-home-with-question');
+
+  // Agenda: the first row is the item coming up; a tap on the glasses moves on.
+  await input('click');
+  const sAg = await waitFor(async () => {
+    const s = await snapshot(owner, sid);
+    return s.session.timer.currentSectionIndex === 1 ? s : null;
+  }, 10000, 'agenda advanced from the glasses');
+  log('agenda advanced via simulator tap', { index: sAg.session.timer.currentSectionIndex });
+  await sleep(1200);
+  await shot('06b-agenda-next');
 
   // Paused from the phone: the glasses say so, with a Resume action.
   await action(owner, sid, { type: 'pause' });

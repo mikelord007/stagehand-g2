@@ -39,6 +39,8 @@ function llm(): ScriptedLlm {
     switch (req.task) {
       case 'detect_workshops':
         return { results: [...all.matchAll(/"event_id":"([^"]+)"/g)].map((m) => ({ event_id: m[1]!, is_workshop: true, confidence: 0.9, reason: 'A class you teach' })) };
+      case 'propose_agenda':
+        return { items: [{ title: '1. Introduction' }, { title: 'Installing Vercel' }, { title: 'Deploying the API' }, { title: 'Q&A' }] };
       case 'write_brief':
         return { brief: 'Students deploy with vercel. Fix 403 by running vercel login.' };
       case 'draft_answer':

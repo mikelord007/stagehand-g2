@@ -14,7 +14,7 @@ export type LlmBlock =
 
 export interface LlmRequest<S extends z.ZodType> {
   /** Name used by test doubles and logs. */
-  task: 'detect_workshops' | 'write_brief' | 'draft_answer';
+  task: 'detect_workshops' | 'propose_agenda' | 'write_brief' | 'draft_answer';
   system: string;
   content: LlmBlock[];
   schema: S;

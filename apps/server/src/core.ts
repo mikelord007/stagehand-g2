@@ -145,7 +145,7 @@ export class Core {
       ownerId: p.ownerId,
       title: input.title,
       totalDurationSec: input.totalDurationSec,
-      sections: [],
+      sections: input.sections,
       settings: SensitivitySettings.parse({ ...DEFAULT_SETTINGS, ...(input.settings ?? {}) }),
       calendar,
       createdAt: now,
@@ -194,7 +194,7 @@ export class Core {
       ...w,
       title: patch.title ?? w.title,
       totalDurationSec: patch.totalDurationSec ?? w.totalDurationSec,
-      sections: [],
+      sections: patch.sections ?? w.sections,
       settings: patch.settings ? SensitivitySettings.parse({ ...w.settings, ...patch.settings }) : w.settings,
       updatedAt: now,
       revision: w.revision + 1,
@@ -600,7 +600,8 @@ export class Core {
       const w = repo.getWorkshop(this.db, rec.session.workshopId);
       if (!w) continue;
       if (rec.session.status === 'running') {
-        const view = computeTimer(rec.session.timer, w.sections, w.totalDurationSec, now);
+        // Agenda items carry no time of their own, so only workshop-level warnings exist.
+        const view = computeTimer(rec.session.timer, [], w.totalDurationSec, now);
         const due = dueMilestones(rec.session.timer, view);
         if (due.length) {
           const t = { ...rec.session.timer, firedMilestones: [...rec.session.timer.firedMilestones, ...due.map((d) => d.key)] };

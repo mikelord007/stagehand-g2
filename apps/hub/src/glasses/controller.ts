@@ -320,6 +320,10 @@ export class GlassesController {
       case 'resume':
       case 'pause':
         return this.send(action, { type: action }, false);
+      case 'next_section':
+      case 'prev_section':
+        // Stepping through the agenda is its own confirmation (the row changes): no "Done" note.
+        return this.send(action, { type: action }, false, true);
       case 'ack_alert':
       case 'dismiss_alert':
       case 'save_question': {
@@ -350,13 +354,13 @@ export class GlassesController {
     }
   }
 
-  private async send(action: GlassesAction, input: ActionInput, goHome: boolean): Promise<void> {
+  private async send(action: GlassesAction, input: ActionInput, goHome: boolean, quiet = false): Promise<void> {
     if (this.ui.get().busy) return; // one action at a time
-    this.ui.set({ busy: 'Sending…' });
+    this.ui.set({ busy: quiet ? ' ' : 'Sending…' });
     await this.render();
     try {
       await this.hub.act(input);
-      this.flash = { text: `Done: ${DONE_LABEL[action] ?? action}`, until: Date.now() + 3000 };
+      this.flash = quiet ? null : { text: `Done: ${DONE_LABEL[action] ?? action}`, until: Date.now() + 3000 };
       if (goHome) this.view = { ...this.view, page: 'home' };
     } catch (e) {
       this.flash = { text: `Failed: ${describeError(e)}`.slice(0, 30), until: Date.now() + 5000 };

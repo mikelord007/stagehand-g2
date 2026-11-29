@@ -55,6 +55,7 @@ import { SecretBox } from './integrations/secrets.js';
 import { safeFetch, type WebFetcher } from './integrations/web.js';
 import { AnthropicLlm, type Llm } from './intelligence/llm.js';
 import { AiBudget } from './aiBudget.js';
+import { proposeAgenda } from './intelligence/workshopAi.js';
 import { approveLoginRequest, createLoginRequest, denyLoginRequest, pollLoginRequest, resolveGoogleAccount } from './accounts.js';
 
 export const VERSION = '0.1.0';
@@ -464,6 +465,28 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const w = core.requireWorkshop(P(req), params(req).wid!, 'manage');
     return context.removeSource(w.id, params(req).sourceId!);
   });
+  /** Write the agenda from the workshop's materials (replaces the current one). */
+  fastify.post('/api/workshops/:wid/agenda/generate', { preHandler: appOnly }, async (req) => {
+    const p = P(req);
+    const wid = params(req).wid!;
+    const w = core.requireWorkshop(p, wid, 'control');
+    if (!llm.available) throw new HttpError(409, 'ai_unavailable', llm.unavailableReason ?? 'AI is not available on this server');
+    if (!budget.left(w.ownerId)) throw new HttpError(409, 'ai_budget', "Today's AI budget for this account is used up");
+    const docs = context.docs(wid);
+    if (docs.length === 0) throw new HttpError(409, 'no_materials', 'Add slides, a doc or a link first: the agenda is written from your materials');
+    let sections;
+    try {
+      const r = await proposeAgenda(llm, { title: w.title, durationMin: Math.round(w.totalDurationSec / 60) }, docs);
+      budget.add(w.ownerId, r.tokens);
+      sections = r.sections;
+    } catch (e) {
+      budget.addFromError(w.ownerId, e);
+      throw new HttpError(502, 'agenda_failed', 'Claude could not write the agenda; try again');
+    }
+    if (sections.length === 0) throw new HttpError(502, 'agenda_failed', 'Claude returned no agenda items; try again');
+    return core.patchWorkshop(p, wid, { sections });
+  });
+
   fastify.post('/api/workshops/:wid/context/rebuild', { preHandler: appOnly }, async (req) => {
     const w = core.requireWorkshop(P(req), params(req).wid!, 'manage');
     return context.rebuild(w.ownerId, w.id);

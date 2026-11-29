@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LIMITS, truncate } from '@stagehand/shared';
+import { LIMITS, truncate, type AgendaSection } from '@stagehand/shared';
 import type { Llm, LlmBlock } from './llm.js';
 
 /**
@@ -104,6 +104,48 @@ export function materialBlocks(docs: MaterialDoc[], maxChars = 120_000): LlmBloc
   blocks.push({ type: 'text', text: `<materials>\n${parts.join('\n\n') || '(no text sources)'}\n</materials>`, cache: true });
   return blocks;
 }
+
+/* --------------------------------------------------------------- agenda */
+
+const AgendaSchema = z.object({ items: z.array(z.object({ title: z.string() })) });
+
+const AGENDA_SYSTEM = `You write the agenda of a live online workshop from its teaching materials (slides, docs, linked pages) and calendar event.
+The teacher sees one item at a time on smart glasses and steps through them by hand, so each item is a short label for one part of the session.
+Rules: 3 to 8 items in teaching order; follow the structure of the slides when there are slides (one item per main part, not per slide); be specific to this workshop (name the tool, command or topic taught, e.g. "Installing Vercel", "Deploying the API"), not generic ("Part 2"); start with an introduction item and end with a wrap-up or Q&A item only if the materials have them; each title is at most 32 characters, plain words, no numbering, no trailing punctuation.
+${DATA_RULE}`;
+
+/** Agenda items from the workshop's own materials. They carry no timing: the teacher steps through them. */
+export async function proposeAgenda(
+  llm: Llm,
+  workshop: { title: string; durationMin: number },
+  docs: MaterialDoc[],
+): Promise<{ sections: AgendaSection[]; tokens: number }> {
+  const r = await llm.run({
+    task: 'propose_agenda',
+    system: AGENDA_SYSTEM,
+    content: [
+      ...materialBlocks(docs, 80_000),
+      { type: 'text', text: `<workshop_data>\n${JSON.stringify({ title: truncate(workshop.title, 200), total_minutes: workshop.durationMin })}\n</workshop_data>\nWrite the agenda.` },
+    ],
+    schema: AgendaSchema,
+    maxTokens: 2000,
+    timeoutMs: 120_000,
+    effort: 'low',
+  });
+  return { sections: normalizeAgenda(r.data.items.map((i) => i.title), workshop.durationMin), tokens: r.usage.inputTokens + r.usage.outputTokens };
+}
+
+/** Clean titles into agenda items (the stored `plannedSec` is an even split and is not shown anywhere). */
+export function normalizeAgenda(titles: string[], durationMin: number): AgendaSection[] {
+  const clean = titles
+    .map((t) => truncate(stripUrls(t).replace(/^\s*\d+[.)]\s*/, '').trim(), AGENDA_TITLE_MAX))
+    .filter((t) => t.length > 0)
+    .slice(0, 12);
+  const each = Math.max(30, Math.floor((Math.max(1, durationMin) * 60) / Math.max(1, clean.length)));
+  return clean.map((title, i) => ({ id: `a${i + 1}`, title, plannedSec: each, cue: '' }));
+}
+
+export const AGENDA_TITLE_MAX = 32;
 
 /* ---------------------------------------------------------------- brief */
 

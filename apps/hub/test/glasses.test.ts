@@ -92,7 +92,8 @@ describe('layout', () => {
     expect(page.header).toMatch(/^[0-9]+ min$/); // the hourglass before it says "left"
     expect(page.icon).toBeGreaterThan(0);
     expect(page.body).toBe('');
-    expect(page.menu).toEqual([]);
+    // The one row: the agenda item coming up (the helper workshop has Welcome → Deploy → Q&A).
+    expect(page.menu).toEqual([{ label: 'Next: Deploy', action: 'next_section' }]);
     const spec = pageToSpec({ ...page, menu: [{ label: 'Acknowledge', action: 'ack_alert' }], footer: '' });
     const list = spec.listObject[0]!;
     // The outline wraps the label instead of spanning the display, and sits on the bottom edge.
@@ -130,6 +131,26 @@ describe('layout', () => {
     expect(at(30_000).body).toBe(''); // 90 s in: gone
     const paused = { ...s, session: { ...s.session, status: 'paused' as const, timer: { ...s.session.timer, pauses: [{ start: T0 + 5_000, end: null }] } } };
     expect(buildGlassesPage(paused, { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0 + 15_000).body).toBe('');
+  });
+
+  it('agenda: the item coming up is the bottom-left row; Back appears once there is something behind', () => {
+    const at = (index: number, status: 'running' | 'paused' = 'running') => {
+      const base = runningSnapshot();
+      const s = { ...base, session: { ...base.session, status, timer: { ...base.session.timer, currentSectionIndex: index, pauses: status === 'paused' ? [{ start: T0 - 1000, end: null }] : [] } } };
+      return buildGlassesPage(s, { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0).menu.map((m) => `${m.label}=${m.action}`);
+    };
+    expect(at(0)).toEqual(['Next: Deploy=next_section']);
+    expect(at(1)).toEqual(['Next: Q&A=next_section', 'Back: Welcome=prev_section']);
+    expect(at(2)).toEqual(['Back: Deploy=prev_section']); // last item: nothing coming up
+    expect(at(1, 'paused')).toEqual(['Resume=resume', 'Next: Q&A=next_section', 'Back: Welcome=prev_section']);
+    // No agenda, no rows; and a long title is cut to fit the row.
+    const none = runningSnapshot();
+    const empty = { ...none, workshop: { ...none.workshop, sections: [] } };
+    expect(buildGlassesPage(empty, { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0).menu).toEqual([]);
+    const long = { ...none, workshop: { ...none.workshop, sections: [none.workshop.sections[0]!, { id: 'x', title: 'Going through every table class in the library', plannedSec: 60, cue: '' }] } };
+    const label = buildGlassesPage(long, { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0).menu[0]!.label;
+    expect(label.length).toBeLessThanOrEqual(32);
+    expect(label.startsWith('Next: Going through')).toBe(true);
   });
 
   it('flags violations', () => {

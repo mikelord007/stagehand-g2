@@ -44,6 +44,8 @@ function llm(): ScriptedLlm {
         const ids = [...all.matchAll(/"event_id":"([^"]+)"/g)].map((m) => m[1]!);
         return { results: ids.map((id) => ({ event_id: id, is_workshop: id.startsWith('ws'), confidence: id.startsWith('ws') ? 0.9 : 0.1, reason: id.startsWith('ws') ? 'Hands-on class you organise' : 'Internal meeting' })) };
       }
+      case 'propose_agenda':
+        return { items: [{ title: '1. Introduction' }, { title: 'Installing Vercel' }, { title: 'Deploying the API' }, { title: 'Q&A' }] };
       case 'write_brief':
         return { brief: 'Students deploy with vercel. Fix 403 by running vercel login.' };
       case 'draft_answer':
@@ -146,7 +148,9 @@ describe('calendar scan and import', () => {
     expect(ws.status).toBe('suggested');
     expect(ws.platform).toBe('meet');
     expect(ws.detection?.reason).toBe('Hands-on class you organise');
-    expect(ws.proposal).toMatchObject({ totalDurationSec: 90 * 60, sections: [] }); // a workshop is a title and a length, no agenda
+    expect(ws.proposal?.totalDurationSec).toBe(90 * 60);
+    // The agenda is written from the event's materials: short labels, numbering stripped, no timing shown.
+    expect(ws.proposal?.sections.map((x) => x.title)).toEqual(['Introduction', 'Installing Vercel', 'Deploying the API', 'Q&A']);
     expect(scan.candidates.find((c) => c.eventId === 'mtg1')?.status).toBe('not_workshop');
 
     // Untrusted calendar text is wrapped as data.
@@ -202,7 +206,7 @@ describe('calendar scan and import', () => {
     expect(scan.ai).toBe('unavailable');
     expect(scan.candidates[0]).toMatchObject({ status: 'pending', detection: null, proposal: null });
     const imp = (await ctx.app.fastify.inject({ method: 'POST', url: '/api/calendar/candidates/ws1/import', headers: H(ctx.owner), payload: {} })).json() as WorkshopSummary;
-    expect(imp.workshop.sections).toEqual([]);
+    expect(imp.workshop.sections).toEqual([]); // no AI: no agenda yet (it can be generated or typed later)
     expect(imp.workshop.totalDurationSec).toBe(90 * 60);
   });
 
@@ -223,6 +227,19 @@ describe('calendar scan and import', () => {
 });
 
 describe('materials', () => {
+  it('writes the agenda from the materials on request; needs materials and AI', async () => {
+    ctx = await setup({ config: googleConfig, llm: llm(), web: fakeWeb });
+    const wid = ctx.workshop.workshop.id;
+    const gen = () => ctx!.app.fastify.inject({ method: 'POST', url: `/api/workshops/${wid}/agenda/generate`, headers: H(ctx!.owner), payload: {} });
+    expect((await gen()).json()).toMatchObject({ error: 'no_materials' });
+    await ctx.app.fastify.inject({ method: 'POST', url: `/api/workshops/${wid}/context/sources`, headers: H(ctx.owner), payload: { kind: 'note', title: 'Slides outline', text: 'Intro. Install Vercel. Deploy the API. Q&A.' } });
+    const r = await gen();
+    expect(r.statusCode).toBe(200);
+    expect((r.json() as WorkshopSummary).workshop.sections.map((x) => x.title)).toEqual(['Introduction', 'Installing Vercel', 'Deploying the API', 'Q&A']);
+    // The extension may not rewrite the agenda.
+    expect((await ctx.app.fastify.inject({ method: 'POST', url: `/api/workshops/${wid}/agenda/generate`, headers: H(ctx.extToken), payload: {} })).statusCode).toBe(403);
+  });
+
   it('owner adds a note and a link, removes one; app devices can edit too, extensions cannot even read', async () => {
     ctx = await setup({ config: googleConfig, llm: llm(), web: fakeWeb });
     const wid = ctx.workshop.workshop.id;

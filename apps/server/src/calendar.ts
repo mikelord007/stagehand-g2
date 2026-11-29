@@ -2,12 +2,12 @@ import { LIMITS, type CalendarCandidate, type CalendarScanResponse, type Worksho
 import type { DB } from './db.js';
 import { HttpError, type Principal } from './auth.js';
 import type { Core } from './core.js';
-import { insertSource, type ContextService } from './context.js';
+import { docsFromRows, insertSource, type ContextService } from './context.js';
 import { GoogleError, type GEvent, type GoogleService } from './integrations/google.js';
 import { fetchMaterial, materialRefs, meetingLink, type MaterialRef } from './integrations/materials.js';
 import type { WebFetcher } from './integrations/web.js';
 import type { Llm } from './intelligence/llm.js';
-import { detectWorkshops, type DetectInputEvent } from './intelligence/workshopAi.js';
+import { detectWorkshops, proposeAgenda, type DetectInputEvent } from './intelligence/workshopAi.js';
 import { ACCOUNT_BUDGET_REASON, type AiBudget } from './aiBudget.js';
 
 /**
@@ -248,7 +248,22 @@ export class CalendarService {
     const ev = this.stored(ownerId, eventId);
     if (!ev) return;
     await this.fetchCandidateMaterials(ownerId, eventId, ev);
-    this.update(ownerId, eventId, { proposal: proposalFor(ev) });
+    const proposal = proposalFor(ev);
+    // The agenda comes from the event's own materials (slides first); without AI the workshop simply has none yet.
+    if (this.d.llm.available && this.d.budget.left(ownerId)) {
+      const rows = this.d.db.prepare("SELECT kind, title, url, text, pdf_base64 FROM context_sources WHERE owner_id = ? AND candidate_event_id = ? AND status = 'ok'").all(ownerId, eventId) as {
+        kind: string; title: string; url: string | null; text: string | null; pdf_base64: string | null;
+      }[];
+      try {
+        const r = await proposeAgenda(this.d.llm, { title: ev.title, durationMin: ev.durationMin }, docsFromRows(rows));
+        this.d.budget.add(ownerId, r.tokens);
+        proposal.sections = r.sections;
+      } catch (e) {
+        this.d.budget.addFromError(ownerId, e);
+        this.d.log('agenda proposal failed', { error: String(e).slice(0, 200) });
+      }
+    }
+    this.update(ownerId, eventId, { proposal });
   }
 
   private async fetchCandidateMaterials(ownerId: string, eventId: string, ev: StoredEvent): Promise<void> {
@@ -278,7 +293,8 @@ export class CalendarService {
     const ev = JSON.parse(r.event_json) as StoredEvent;
     if (this.d.google.isConnected(p.ownerId)) await this.fetchCandidateMaterials(p.ownerId, eventId, ev);
     const base = edited ?? c.proposal ?? proposalFor(ev);
-    const proposal: WorkshopProposal = { title: base.title, totalDurationSec: base.totalDurationSec, sections: [] };
+    // The app does not edit the agenda before import: keep the one prepared from the materials.
+    const proposal: WorkshopProposal = { title: base.title, totalDurationSec: base.totalDurationSec, sections: base.sections.length ? base.sections : (c.proposal?.sections ?? []) };
     const summary = this.d.core.createWorkshop(
       p,
       { title: proposal.title, totalDurationSec: proposal.totalDurationSec, sections: proposal.sections },

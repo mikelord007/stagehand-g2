@@ -137,14 +137,20 @@ describe('end to end', () => {
     let s = await ctx.snapshot();
     let v = computeTimer(s.session.timer, s.workshop.sections, s.workshop.totalDurationSec, s.serverNow);
     expect(v.activeElapsedMs).toBe(9 * 60_000);
-    // Workshops have no agenda: there is never a current section, whatever the client sent when creating it.
-    expect(s.workshop.sections).toEqual([]);
-    expect(v.section).toBeNull();
+    // The agenda is a list the teacher steps through by hand: items have no clock, so no item warnings.
+    expect(s.workshop.sections.map((x) => x.title)).toEqual(['Welcome', 'Deploy', 'Q&A']);
     ctx.app.core.tick();
     s = await ctx.snapshot();
     expect(s.milestone).toBeNull();
-    expect((await ctx.action({ type: 'next_section' })).status).toBe(409);
-    expect((await ctx.action({ type: 'extend_section', seconds: 300 })).status).toBe(409);
+    expect(s.session.timer.currentSectionIndex).toBe(0);
+    expect((await ctx.action({ type: 'prev_section' })).status).toBe(409); // already on the first item
+    await ctx.action({ type: 'next_section' });
+    await ctx.action({ type: 'next_section' });
+    s = await ctx.snapshot();
+    expect(s.session.timer.currentSectionIndex).toBe(2);
+    expect((await ctx.action({ type: 'next_section' })).status).toBe(409); // already on the last item
+    await ctx.action({ type: 'prev_section' });
+    expect((await ctx.snapshot()).session.timer.currentSectionIndex).toBe(1);
     // Workshop-level warnings still fire, once.
     ctx.clock.advance(42 * 60_000);
     ctx.app.core.tick();
