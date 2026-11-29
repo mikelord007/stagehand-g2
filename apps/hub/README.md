@@ -8,6 +8,22 @@ One Vite + React 19 + TypeScript app with three roles that share all client code
 
 The glasses show one thing at a time. The default home page has the workshop countdown, the current section's time left or overtime, and a short teaching cue. When the server picks a new focus alert, the glasses switch to one alert ("Audio issue · 4 people"). The teacher acknowledges, saves or dismisses it with a scroll and a tap.
 
+## Calendar, materials and answer drafts
+
+- **Calendar tab** (owner dashboard only; hidden for a paired phone). The tab has three states:
+  - *Not configured* (`GET /api/google/status` → `configured: false`). It lists the server setup steps: create a Google Cloud OAuth client of type "Web application", enable the Calendar and Drive APIs, add the shown `redirectUri`, set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in the server `.env`, then restart the server.
+  - *Not connected*. A plain-language disclosure (read-only access; event text, materials and linked pages go to Anthropic's Claude; nothing is created or posted without approval) and **Connect Google Calendar**. A tab is opened inside the click, so popup blockers allow it, and is then pointed at the `authUrl`. A fallback link is shown too. The status is polled every 3 s, and also on window focus, until it reports connected.
+  - *Connected*. Shows the account, last scan, last error and Disconnect (with confirmation). **Scan calendar** (`POST /api/calendar/scan`, 90 s client timeout) shows an in-progress note with elapsed seconds. Suggested workshops come first and show the time in local time, a Meet/Zoom badge, attendees, Claude's confidence and reason, and the proposed agenda. **Edit agenda** reuses `AgendaForm`. **Create workshop** imports the event and switches the dashboard to the new workshop (Live tab). It sends `proposal` only if the agenda was edited. Created events can be switched to. Not-workshop, ignored and not-yet-analysed events sit in a collapsed "Other events" section, with "Create workshop anyway".
+- **Materials tab** (owner edits, phone views). Shows the context status, the sources (kind, title, link, manual or from the calendar, failed/skipped with reason), Add link, Add note, Remove, Rebuild, and Claude's brief (collapsible). It refetches `GET /api/workshops/:wid/context` whenever `snapshot.context` changes. The status bar has a quiet "Materials" item ("2 sources", "None", "Reading…"). It is informational and is not part of the onboarding connection test.
+- **Answer drafts** (alert card and "Questions from chat"):
+  - States: drafting → ready. A ready draft is an editable textarea (≤500, with a counter), **Post to chat** and **Skip**. `approve_answer` carries `text` only when the teacher changed it.
+  - Then posting ("waiting for the browser extension…") → posted ("Posted in meeting chat"), or post_failed (reason + **Try again**).
+  - no_answer and failed are shown quietly.
+  - With no draft, the materials ready and AI on, question, blocker and repeated-question alerts get a small **Draft an answer** (`request_answer`).
+  - Nothing is ever approved automatically.
+- **Glasses.** `buildGlassesPage` adds "Post answer to chat" / "Skip answer" for a ready draft. The controller sends `approve_answer` (never with text) or `skip_answer` for the focused alert and stays on the alert page. The transient footer reads "Done: Answer sent to chat queue", because approval only queues the answer. The shared footer later shows "Answer posted in chat" once the extension confirms.
+- **Settings.** The "Draft answers" switch (`draftAnswers`, needs AI). The AI disclosure (also shown in onboarding) covers calendar events, Drive materials and web links being sent to Anthropic.
+
 ## Development
 
 ```bash
@@ -130,7 +146,8 @@ src/
   glasses/sdkRenderer.ts   create / rebuild / textContainerUpgrade, serial queue
   glasses/controller.ts    view state machine, auto-focus, action mapping, status reporting
   glasses/runtime.ts       detectBridge, SDK wiring (events, device, storage), preview sink
-  components/, screens/    Onboarding, Live, Questions, Agenda, Settings, Pairing, Data
+  components/, screens/    Onboarding, Live, Questions, Agenda, Materials, Calendar, Settings, Pairing, Data
+  components/Alerts.tsx    alert cards incl. AnswerPanel (draft → approve / skip / retry)
 scripts/pack.mjs           .ehpk packaging
 scripts/smoke-e2e.ts       end-to-end smoke against a running server (fake recording bridge)
 test/                      vitest + Testing Library (fake bridge, fake WebSocket, mocked fetch)
@@ -138,7 +155,8 @@ test/                      vitest + Testing Library (fake bridge, fake WebSocket
 
 ## Verification status (honest)
 
-- Unit and UI tests pass (`npx vitest run --project hub`). They cover the renderer against a recording fake bridge, input quirks, focus rules, action mapping and idempotent retries, onboarding, controls, escaping, questions, 401/409 handling and offline versus quiet.
+- Unit and UI tests pass (`npx vitest run --project hub`, 67 tests). Calendar connect/scan/import, materials, answer approve/edit/skip/request and glasses approve/skip are tested against mocked fetch and the fake bridge only. They have **not** been run against the real server endpoints or real Google OAuth yet.
+- They cover the renderer against a recording fake bridge, input quirks, focus rules, action mapping and idempotent retries, onboarding, controls, escaping, questions, 401/409 handling and offline versus quiet.
 - `scripts/smoke-e2e.ts` passed against the real `apps/server` (AI disabled, so deterministic rules only). Covered: pairing, the live socket, `client_status` recorded by the server, test chat sent through the extension ingestion API that raised an audio alert, a tap that acknowledged it, and a double-tap that called `shutDownPageContainer(1)`.
 - **Simulator** (evenhub-simulator 0.9.5, Windows), auto-paired via `?server=&pair=`. The real SDK path rendered the home page, a Start tap, the live countdown, an audio alert from test chat, and scroll + tap → Dismiss → "Done: Dismissed". Screenshots came from `/api/screenshot/glasses`.
 - **Not verified on physical G2 glasses or the Even app on a phone.** The simulator can differ from hardware. Font metrics, list row height and the exit-dialog behaviour should be checked on a device.
