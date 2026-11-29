@@ -38,6 +38,7 @@ export interface PostSpec {
   sendSelectors: readonly string[];
 }
 
+// eslint-disable-next-line no-control-regex -- stripping control characters is the point
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 /** One line of plain text: control characters removed, all whitespace (incl. newlines) collapsed. */
@@ -82,7 +83,7 @@ function insertText(el: Element, text: string): void {
     return;
   }
   // contenteditable: execCommand goes through the editor's own beforeinput/input handling.
-  let inserted = false;
+  let inserted: boolean;
   try {
     const sel = win?.getSelection?.();
     if (sel) {
