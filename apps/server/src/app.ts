@@ -27,6 +27,7 @@ import {
   HttpError,
   RateLimiter,
   bearerFrom,
+  activeWorkshopId,
   createPairingCode,
   redeemOwnerLoginCode,
   redeemPairingCode,
@@ -230,11 +231,29 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   fastify.post('/api/workshops/:wid/pairing-codes', { preHandler: ownerOnly }, async (req, reply) => {
     const w = core.requireWorkshop(P(req), params(req).wid!, 'manage');
     const body = CreatePairingCodeRequest.parse(req.body);
-    return reply.status(201).send(createPairingCode(db, w.ownerId, w.id, body.kind, core.now()));
+    return reply.status(201).send(createPairingCode(db, w.ownerId, body.kind, core.now()));
   });
   fastify.get('/api/workshops/:wid/clients', { preHandler: ownerOnly }, async (req) => {
     const w = core.requireWorkshop(P(req), params(req).wid!, 'manage');
-    return repo.listClients(db, w.id).map(({ status: _s, ...c }) => c);
+    return repo.listClients(db, w.ownerId).map(({ status: _s, ...c }) => c);
+  });
+  // Devices are paired once to the owner's account and follow the active workshop.
+  fastify.post('/api/pairing-codes', { preHandler: ownerOnly }, async (req, reply) => {
+    const body = CreatePairingCodeRequest.parse(req.body);
+    return reply.status(201).send(createPairingCode(db, P(req).ownerId, body.kind, core.now()));
+  });
+  fastify.get('/api/clients', { preHandler: ownerOnly }, async (req) => repo.listClients(db, P(req).ownerId).map(({ status: _s, ...c }) => c));
+  fastify.get('/api/active-workshop', { preHandler: anyToken }, async (req) => {
+    const p = P(req);
+    const wid = p.kind === 'owner' ? activeWorkshopId(db, p.ownerId) : p.workshopId;
+    const w = wid ? repo.getWorkshop(db, wid) : null;
+    return { workshopId: w?.id ?? null, workshopTitle: w?.title ?? null };
+  });
+  fastify.post('/api/active-workshop', { preHandler: ownerOnly }, async (req) => {
+    const body = z.object({ workshopId: z.string().max(64) }).parse(req.body);
+    core.selectWorkshop(P(req), body.workshopId);
+    const wid = activeWorkshopId(db, P(req).ownerId);
+    return { workshopId: wid, workshopTitle: wid ? repo.getWorkshop(db, wid)?.title ?? null : null };
   });
   fastify.post('/api/clients/:cid/revoke', { preHandler: ownerOnly }, async (req) => {
     revokeClient(db, P(req).ownerId, params(req).cid!, core.now());
@@ -282,7 +301,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const until = Date.now() + q.waitMs;
     for (;;) {
       if (!resolveToken(db, bearerFrom(req.headers.authorization), core.now())) throw new HttpError(401, 'unauthorized', 'Token revoked');
-      const { items, touched } = leaseOutbox(db, p.workshopId!, core.now());
+      if (!p.workshopId) return { items: [] };
+      const { items, touched } = leaseOutbox(db, p.workshopId, core.now());
       for (const sid of touched) core.changed(sid);
       if (items.length > 0 || Date.now() >= until || closing) return { items };
       await new Promise((r) => setTimeout(r, 400));
@@ -290,7 +310,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
   fastify.post('/api/ingest/outbox/:id/result', { preHandler: extensionOnly }, async (req) => {
     const body = OutboxResultRequest.parse(req.body);
-    const sid = outboxResult(db, P(req).workshopId!, params(req).id!, body.ok, body.error, body.detail, core.now());
+    const sid = outboxResult(db, P(req).ownerId, params(req).id!, body.ok, body.error, body.detail, core.now());
     if (sid) core.changed(sid);
     return { ok: true };
   });

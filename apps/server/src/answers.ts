@@ -97,8 +97,10 @@ export function leaseOutbox(db: DB, workshopId: string, now: number, max = 3): {
 }
 
 /** Extension reports the outcome. Returns the session to refresh, or null if unknown. */
-export function outboxResult(db: DB, workshopId: string, id: string, ok: boolean, error: string | null, detail: string, now: number): string | null {
-  const row = db.prepare('SELECT * FROM outbox WHERE id = ? AND workshop_id = ?').get(id, workshopId) as { session_id: string; status: string } | undefined;
+export function outboxResult(db: DB, ownerId: string, id: string, ok: boolean, error: string | null, detail: string, now: number): string | null {
+  const row = db
+    .prepare('SELECT o.* FROM outbox o JOIN workshops w ON w.id = o.workshop_id WHERE o.id = ? AND w.owner_id = ?')
+    .get(id, ownerId) as { session_id: string; status: string } | undefined;
   if (!row) throw new HttpError(404, 'outbox_not_found', 'Unknown outbox item');
   if (row.status === 'posted' || row.status === 'failed') return null;
   const touched = new Set<string>();

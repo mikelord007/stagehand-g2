@@ -40,15 +40,21 @@ export function migrate(db: DB): string[] {
   for (const f of files) {
     if (applied.has(f)) continue;
     const sql = readFileSync(join(dir, f), 'utf8');
+    // Table rebuilds (SQLite's 12-step ALTER) must run with foreign keys off; they are re-checked before re-enabling.
+    const fkOff = sql.startsWith('-- stagehand:foreign_keys=off');
+    if (fkOff) db.exec('PRAGMA foreign_keys = OFF');
     db.exec('BEGIN');
     try {
       db.exec(sql);
+      if (fkOff && (db.prepare('PRAGMA foreign_key_check').all() as unknown[]).length > 0) throw new Error(`${f}: foreign key check failed`);
       db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(f, Date.now());
       db.exec('COMMIT');
       ran.push(f);
     } catch (e) {
       db.exec('ROLLBACK');
       throw e;
+    } finally {
+      if (fkOff) db.exec('PRAGMA foreign_keys = ON');
     }
   }
   return ran;

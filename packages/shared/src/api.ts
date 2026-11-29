@@ -28,12 +28,16 @@ export const PairRequest = z.object({
   label: z.string().trim().min(1).max(80).default('device'),
   kind: ClientKind,
 });
+export const ActiveWorkshopResponse = z.object({ workshopId: z.string().nullable(), workshopTitle: z.string().nullable() });
+export type ActiveWorkshopResponse = z.infer<typeof ActiveWorkshopResponse>;
+
 export const PairResponse = z.object({
   token: z.string(),
   clientId: z.string(),
   kind: ClientKind,
-  workshopId: z.string(),
-  workshopTitle: z.string(),
+  /** The workshop the device follows right now (devices are paired to the account, not to one workshop). */
+  workshopId: z.string().nullable(),
+  workshopTitle: z.string().nullable(),
   expiresAt: z.number(),
 });
 export type PairResponse = z.infer<typeof PairResponse>;
@@ -113,6 +117,9 @@ export const HeartbeatResponse = z.object({
   sessionId: z.string().nullable(),
   /** Approved answers waiting to be posted into the meeting chat (fetch them from /api/ingest/outbox). */
   outboxPending: z.number().int().min(0),
+  /** The workshop chat is captured into right now (the owner's active workshop), or null if they have none. */
+  workshopId: z.string().nullable(),
+  workshopTitle: z.string().nullable(),
 });
 export type HeartbeatResponse = z.infer<typeof HeartbeatResponse>;
 
@@ -241,6 +248,8 @@ export type ServerToClient =
   | { type: 'ready'; serverTime: number; clientTime: number; kind: 'owner' | 'plugin' }
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'pong'; clientTime: number; serverTime: number }
+  /** Plugins only: the owner has no workshop yet; a snapshot follows once one exists. */
+  | { type: 'no_workshop'; message: string }
   | { type: 'error'; code: string; message: string };
 
 export const ApiError = z.object({ error: z.string(), message: z.string() });

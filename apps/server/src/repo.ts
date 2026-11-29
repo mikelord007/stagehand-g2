@@ -239,14 +239,13 @@ export function listQuestions(db: DB, sessionId: string): SavedQuestion[] {
 /* ----------------------------------------------------------------- clients */
 
 interface ClientRow {
-  id: string; owner_id: string; workshop_id: string; kind: string; label: string; created_at: number;
+  id: string; owner_id: string; kind: string; label: string; created_at: number;
   last_seen_at: number | null; revoked_at: number | null; expires_at: number; status_json: string | null;
 }
 export function rowToClient(r: ClientRow): PairedClient {
   return {
     id: r.id,
     ownerId: r.owner_id,
-    workshopId: r.workshop_id,
     kind: r.kind as PairedClient['kind'],
     label: r.label,
     createdAt: r.created_at,
@@ -255,8 +254,9 @@ export function rowToClient(r: ClientRow): PairedClient {
     expiresAt: r.expires_at,
   };
 }
-export function listClients(db: DB, workshopId: string): (PairedClient & { status: unknown })[] {
-  return (db.prepare('SELECT * FROM paired_clients WHERE workshop_id = ? ORDER BY created_at DESC').all(workshopId) as unknown as ClientRow[]).map((r) => ({
+/** Devices are paired to the owner's account (not to one workshop). */
+export function listClients(db: DB, ownerId: string): (PairedClient & { status: unknown })[] {
+  return (db.prepare('SELECT * FROM paired_clients WHERE owner_id = ? ORDER BY created_at DESC').all(ownerId) as unknown as ClientRow[]).map((r) => ({
     ...rowToClient(r),
     status: r.status_json ? JSON.parse(r.status_json) : null,
   }));

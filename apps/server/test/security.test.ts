@@ -80,6 +80,8 @@ describe('authorization', () => {
     ctx = await setup();
     const other = await inj(ctx, 'POST', '/api/workshops', ctx.owner, { title: 'Other', totalDurationSec: 600, sections: [] });
     const otherSession = other.json().currentSession.id;
+    // Devices follow the owner's active workshop; make the original one active again.
+    expect((await inj(ctx, 'POST', '/api/active-workshop', ctx.owner, { workshopId: ctx.workshop.workshop.id })).statusCode).toBe(200);
     expect((await inj(ctx, 'GET', `/api/sessions/${otherSession}/snapshot`, ctx.pluginToken)).statusCode).toBe(404);
     expect((await inj(ctx, 'GET', `/api/sessions/${ctx.sessionId}/snapshot`, ctx.pluginToken)).statusCode).toBe(200);
     expect((await inj(ctx, 'DELETE', `/api/sessions/${ctx.sessionId}/messages`, ctx.pluginToken)).statusCode).toBe(403);
@@ -144,7 +146,7 @@ describe('websocket auth', () => {
     expect(await closeCode(ws)).toBe(4401);
   });
 
-  it('rejects extension tokens and foreign workshops', async () => {
+  it('rejects extension tokens; plugins only ever see the active workshop', async () => {
     ctx = await setup();
     const url = await listen(ctx);
     const ws = new WebSocket(url);
@@ -154,7 +156,13 @@ describe('websocket auth', () => {
     const other = await inj(ctx, 'POST', '/api/workshops', ctx.owner, { title: 'Other', totalDurationSec: 600, sections: [] });
     const ws2 = new WebSocket(url);
     await new Promise((r) => ws2.on('open', r));
+    await inj(ctx, 'POST', '/api/active-workshop', ctx.owner, { workshopId: ctx.workshop.workshop.id });
+    // A plugin asking for a non-active workshop gets the active one instead.
+    const frames: { type: string; snapshot?: { workshop: { id: string } } }[] = [];
+    ws2.on('message', (m) => frames.push(JSON.parse(m.toString())));
     ws2.send(JSON.stringify({ type: 'hello', token: ctx.pluginToken, workshopId: other.json().workshop.id, clientTime: Date.now() }));
-    expect(await closeCode(ws2)).toBe(4403);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(frames.find((f) => f.type === 'snapshot')?.snapshot?.workshop.id).toBe(ctx.workshop.workshop.id);
+    ws2.close();
   });
 });

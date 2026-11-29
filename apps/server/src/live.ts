@@ -13,7 +13,8 @@ import * as repo from './repo.js';
 interface Sub {
   ws: WebSocket;
   principal: Principal;
-  workshopId: string;
+  /** Owners: the workshop they opened. Plugins: the owner's active workshop (re-resolved on every push), or null. */
+  workshopId: string | null;
   lastSentSeq: number;
   lastSessionId: string | null;
   token: string;
@@ -57,7 +58,10 @@ export class LiveHub {
         this.flushTimer = null;
         const ids = [...this.dirty];
         this.dirty.clear();
-        for (const s of this.subs) if (ids.includes(s.workshopId)) this.sendSnapshot(s, false);
+        for (const s of this.subs) {
+          // Plugins follow the active workshop, which may change because of activity in another workshop.
+          if (s.principal.kind === 'plugin' || (s.workshopId && ids.includes(s.workshopId))) this.sendSnapshot(s, false);
+        }
       }, COALESCE_MS);
     }
   }
@@ -88,6 +92,19 @@ export class LiveHub {
       this.send(s.ws, { type: 'error', code: 'unauthorized', message: 'Token revoked or expired' });
       s.ws.close(4401, 'unauthorized');
       this.subs.delete(s);
+      return;
+    }
+    if (p.kind === 'plugin' && p.workshopId !== s.workshopId) {
+      s.workshopId = p.workshopId;
+      s.lastSessionId = null;
+      force = true;
+      if (!s.workshopId) {
+        this.send(s.ws, { type: 'no_workshop', message: 'No workshop yet. Create or import one in the dashboard.' });
+        return;
+      }
+    }
+    if (!s.workshopId) {
+      if (force) this.send(s.ws, { type: 'no_workshop', message: 'No workshop yet. Create or import one in the dashboard.' });
       return;
     }
     const cur = repo.currentSession(this.core.db, s.workshopId) ?? repo.latestSession(this.core.db, s.workshopId);
@@ -144,19 +161,23 @@ export class LiveHub {
           ws.close(4401, 'unauthorized');
           return;
         }
-        try {
-          this.core.requireWorkshop(p, parsed.workshopId, 'read');
-        } catch {
-          this.send(ws, { type: 'error', code: 'forbidden', message: 'No access to this workshop' });
-          ws.close(4403, 'forbidden');
-          return;
+        // Plugins ignore the requested workshop and follow the owner's active one.
+        const workshopId = p.kind === 'plugin' ? p.workshopId : parsed.workshopId;
+        if (p.kind === 'owner') {
+          try {
+            this.core.requireWorkshop(p, parsed.workshopId, 'read');
+          } catch {
+            this.send(ws, { type: 'error', code: 'forbidden', message: 'No access to this workshop' });
+            ws.close(4403, 'forbidden');
+            return;
+          }
         }
         clearTimeout(helloTimer);
-        sub = { ws, principal: p, workshopId: parsed.workshopId, lastSentSeq: -1, lastSessionId: null, token: parsed.token };
+        sub = { ws, principal: p, workshopId, lastSentSeq: -1, lastSessionId: null, token: parsed.token };
         this.subs.add(sub);
         if (p.kind === 'plugin' && p.clientId) {
           this.core.pluginConnected(p.clientId, true);
-          this.markDirtyForWorkshop(parsed.workshopId);
+          if (workshopId) this.markDirtyForWorkshop(workshopId);
         }
         this.send(ws, { type: 'ready', serverTime: Date.now(), clientTime: parsed.clientTime, kind: p.kind === 'owner' ? 'owner' : 'plugin' });
         this.sendSnapshot(sub, true);
@@ -172,9 +193,9 @@ export class LiveHub {
       }
       if (parsed.type === 'client_status') {
         if (sub.principal.kind !== 'plugin' || !sub.principal.clientId) return;
-        const cur = repo.currentSession(this.core.db, sub.workshopId);
+        const cur = sub.workshopId ? repo.currentSession(this.core.db, sub.workshopId) : null;
         this.core.pluginStatus(sub.principal.clientId, cur?.session.id ?? null, parsed.glasses);
-        this.markDirtyForWorkshop(sub.workshopId);
+        if (sub.workshopId) this.markDirtyForWorkshop(sub.workshopId);
       }
     });
 
@@ -187,7 +208,7 @@ export class LiveHub {
           const stillOpen = [...this.subs].some((s) => s.principal.clientId === sub!.principal.clientId);
           if (!stillOpen) {
             this.core.pluginConnected(sub.principal.clientId, false);
-            this.markDirtyForWorkshop(sub.workshopId);
+            if (sub.workshopId) this.markDirtyForWorkshop(sub.workshopId);
           }
         }
       }

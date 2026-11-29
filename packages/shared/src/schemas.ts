@@ -164,7 +164,6 @@ export type ClientKind = z.infer<typeof ClientKind>;
 export const PairedClient = z.object({
   id: z.string(),
   ownerId: z.string(),
-  workshopId: z.string(),
   kind: ClientKind,
   label: z.string().max(80),
   createdAt: z.number(),

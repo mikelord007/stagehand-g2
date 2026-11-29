@@ -8,6 +8,10 @@ export type PrincipalKind = 'owner' | 'plugin' | 'extension';
 export interface Principal {
   kind: PrincipalKind;
   ownerId: string;
+  /**
+   * Owner tokens: null. Device tokens (extension / plugin): the owner's *active* workshop, resolved on every
+   * request — devices are paired once to the account and follow whichever workshop is live.
+   */
   workshopId: string | null;
   clientId: string | null;
   tokenHash: string;
@@ -91,11 +95,42 @@ export function redeemOwnerLoginCode(db: DB, code: string, ttlMs: number, now = 
 
 /* ---------------------------------------------------------------- pairing */
 
-export function createPairingCode(db: DB, ownerId: string, workshopId: string, kind: 'extension' | 'plugin', now = Date.now(), ttlMs = 10 * 60_000) {
+/* ------------------------------------------------------- active workshop */
+
+/**
+ * The workshop paired devices follow: the most recently started run that is still running or paused; otherwise the
+ * workshop the owner last created, imported or selected; otherwise their newest workshop. Null if they have none.
+ */
+export function activeWorkshopId(db: DB, ownerId: string): string | null {
+  const live = db
+    .prepare(
+      `SELECT s.workshop_id AS id FROM sessions s
+        WHERE s.owner_id = ? AND s.status IN ('running', 'paused')
+        ORDER BY COALESCE(json_extract(s.timer_json, '$.startedAt'), 0) DESC, s.updated_at DESC LIMIT 1`,
+    )
+    .get(ownerId) as { id: string } | undefined;
+  if (live) return live.id;
+  const chosen = db
+    .prepare('SELECT w.id FROM owners o JOIN workshops w ON w.id = o.active_workshop_id AND w.owner_id = o.id WHERE o.id = ?')
+    .get(ownerId) as { id: string } | undefined;
+  if (chosen) return chosen.id;
+  const newest = db.prepare('SELECT id FROM workshops WHERE owner_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(ownerId) as { id: string } | undefined;
+  return newest?.id ?? null;
+}
+
+export function setActiveWorkshop(db: DB, ownerId: string, workshopId: string): void {
+  db.prepare('UPDATE owners SET active_workshop_id = ? WHERE id = ?').run(workshopId, ownerId);
+}
+
+export function createPairingCode(db: DB, ownerId: string, kind: 'extension' | 'plugin', now = Date.now(), ttlMs = 10 * 60_000) {
   const code = newShortCode(8);
-  db.prepare(
-    'INSERT INTO pairing_codes (code_hash, owner_id, workshop_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(hashSecret(normalizeCode(code)), ownerId, workshopId, kind, now, now + ttlMs);
+  db.prepare('INSERT INTO pairing_codes (code_hash, owner_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').run(
+    hashSecret(normalizeCode(code)),
+    ownerId,
+    kind,
+    now,
+    now + ttlMs,
+  );
   return { code, kind, expiresAt: now + ttlMs };
 }
 
@@ -108,8 +143,8 @@ export function redeemPairingCode(
   const h = hashSecret(normalizeCode(input.code));
   return tx(db, () => {
     const row = db
-      .prepare('SELECT owner_id, workshop_id, kind, expires_at, used_at FROM pairing_codes WHERE code_hash = ?')
-      .get(h) as { owner_id: string; workshop_id: string; kind: string; expires_at: number; used_at: number | null } | undefined;
+      .prepare('SELECT owner_id, kind, expires_at, used_at FROM pairing_codes WHERE code_hash = ?')
+      .get(h) as { owner_id: string; kind: string; expires_at: number; used_at: number | null } | undefined;
     if (!row) throw new HttpError(401, 'invalid_code', 'Pairing code is invalid');
     if (row.used_at !== null) throw new HttpError(401, 'code_used', 'Pairing code was already used');
     if (row.expires_at < now) throw new HttpError(401, 'code_expired', 'Pairing code has expired');
@@ -118,14 +153,15 @@ export function redeemPairingCode(
     const clientId = randomId('cli');
     const expiresAt = now + tokenTtlMs;
     db.prepare(
-      'INSERT INTO paired_clients (id, owner_id, workshop_id, kind, label, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(clientId, row.owner_id, row.workshop_id, input.kind, input.label.slice(0, 80), now, expiresAt);
+      'INSERT INTO paired_clients (id, owner_id, kind, label, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(clientId, row.owner_id, input.kind, input.label.slice(0, 80), now, expiresAt);
     const token = newToken(input.kind);
     db.prepare(
-      'INSERT INTO tokens (token_hash, kind, owner_id, workshop_id, client_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(hashSecret(token), input.kind, row.owner_id, row.workshop_id, clientId, now, expiresAt);
-    const w = db.prepare('SELECT title FROM workshops WHERE id = ?').get(row.workshop_id) as { title: string };
-    return { token, clientId, kind: input.kind, workshopId: row.workshop_id, workshopTitle: w.title, expiresAt };
+      'INSERT INTO tokens (token_hash, kind, owner_id, workshop_id, client_id, created_at, expires_at) VALUES (?, ?, ?, NULL, ?, ?, ?)',
+    ).run(hashSecret(token), input.kind, row.owner_id, clientId, now, expiresAt);
+    const wid = activeWorkshopId(db, row.owner_id);
+    const w = wid ? (db.prepare('SELECT title FROM workshops WHERE id = ?').get(wid) as { title: string }) : null;
+    return { token, clientId, kind: input.kind, workshopId: wid, workshopTitle: w?.title ?? null, expiresAt };
   });
 }
 
@@ -146,7 +182,8 @@ export function resolveToken(db: DB, token: string | null | undefined, now = Dat
     | undefined;
   if (!row) return null;
   if (row.revoked_at !== null || row.client_revoked !== null || row.expires_at < now) return null;
-  return { kind: row.kind, ownerId: row.owner_id, workshopId: row.workshop_id, clientId: row.client_id, tokenHash: h };
+  const workshopId = row.kind === 'owner' ? null : activeWorkshopId(db, row.owner_id);
+  return { kind: row.kind, ownerId: row.owner_id, workshopId, clientId: row.client_id, tokenHash: h };
 }
 
 export function bearerFrom(header: string | undefined): string | null {

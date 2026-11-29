@@ -33,7 +33,7 @@ import type { Config } from './config.js';
 import type { DB } from './db.js';
 import { tx } from './db.js';
 import * as repo from './repo.js';
-import { HttpError, canAccessWorkshop, type Principal } from './auth.js';
+import { HttpError, canAccessWorkshop, setActiveWorkshop, type Principal } from './auth.js';
 import { Engine } from './intelligence/engine.js';
 import type { Classifier } from './intelligence/ai.js';
 import { approveAnswer, outboxPending, skipAnswer } from './answers.js';
@@ -128,12 +128,12 @@ export class Core {
 
   summary(w: Workshop): WorkshopSummary {
     const cur = repo.currentSession(this.db, w.id) ?? repo.latestSession(this.db, w.id);
-    return { workshop: w, currentSession: cur?.session ?? null, clients: repo.listClients(this.db, w.id).map(({ status: _s, ...c }) => c) };
+    return { workshop: w, currentSession: cur?.session ?? null, clients: repo.listClients(this.db, w.ownerId).map(({ status: _s, ...c }) => c) };
   }
 
   listWorkshops(p: Principal): WorkshopSummary[] {
     if (p.kind === 'owner') return repo.listWorkshops(this.db, p.ownerId).map((w) => this.summary(w));
-    if (p.kind === 'plugin' && p.workshopId) return [this.summary(this.requireWorkshop(p, p.workshopId, 'read'))];
+    if (p.kind === 'plugin') return p.workshopId ? [this.summary(this.requireWorkshop(p, p.workshopId, 'read'))] : [];
     throw new HttpError(403, 'forbidden', 'Not allowed');
   }
 
@@ -156,8 +156,17 @@ export class Core {
     tx(this.db, () => {
       repo.insertWorkshop(this.db, w);
       this.insertNewSession(w, now);
+      setActiveWorkshop(this.db, w.ownerId, w.id);
     });
     return this.summary(w);
+  }
+
+  /** Owner picked a workshop in the dashboard: paired devices follow it unless another run is live. */
+  selectWorkshop(p: Principal, workshopId: string): void {
+    const w = this.requireWorkshop(p, workshopId, 'manage');
+    setActiveWorkshop(this.db, w.ownerId, w.id);
+    const cur = repo.currentSession(this.db, w.id) ?? repo.latestSession(this.db, w.id);
+    if (cur) this.changed(cur.session.id);
   }
 
   private insertNewSession(w: Workshop, now: number): Session {
@@ -269,6 +278,7 @@ export class Core {
     };
     switch (a.type) {
       case 'start':
+        setActiveWorkshop(this.db, workshop.ownerId, workshop.id);
         return saveTimer(wrap(() => timer.start(t, now)), 'session_started');
       case 'pause':
         return saveTimer(wrap(() => timer.pause(t, now)), 'session_paused');
@@ -372,7 +382,8 @@ export class Core {
   /* ---------------------------------------------------------- ingestion */
 
   ingest(p: Principal, req: IngestBatchRequest): IngestBatchResponse {
-    if (p.kind !== 'extension' || !p.workshopId) throw new HttpError(403, 'forbidden', 'Extension token required');
+    if (p.kind !== 'extension') throw new HttpError(403, 'forbidden', 'Extension token required');
+    if (!p.workshopId) throw new HttpError(409, 'no_active_session', 'No workshop yet; create one in the dashboard');
     const workshop = this.requireWorkshopForIngest(p);
     const cur = repo.currentSession(this.db, workshop.id);
     if (!cur) throw new HttpError(409, 'no_active_session', 'Workshop has no active session; start a new run in the dashboard');
@@ -429,15 +440,19 @@ export class Core {
     return { accepted: fresh.length, duplicates, rejected, sessionId };
   }
 
-  heartbeat(p: Principal, hb: HeartbeatRequest): { sessionId: string | null; outboxPending: number } {
-    if (p.kind !== 'extension' || !p.workshopId || !p.clientId) throw new HttpError(403, 'forbidden', 'Extension token required');
+  heartbeat(p: Principal, hb: HeartbeatRequest): { sessionId: string | null; outboxPending: number; workshopId: string | null; workshopTitle: string | null } {
+    if (p.kind !== 'extension' || !p.clientId) throw new HttpError(403, 'forbidden', 'Extension token required');
+    const now = this.now();
+    if (!p.workshopId) {
+      repo.touchClient(this.db, p.clientId, now, { ...hb, receivedAt: now, sessionId: null } satisfies repo.StoredCaptureStatus);
+      return { sessionId: null, outboxPending: 0, workshopId: null, workshopTitle: null };
+    }
     const w = this.requireWorkshopForIngest(p);
     const cur = repo.currentSession(this.db, w.id);
-    const now = this.now();
     const stored: repo.StoredCaptureStatus = { ...hb, receivedAt: now, sessionId: cur?.session.id ?? null };
     repo.touchClient(this.db, p.clientId, now, stored);
     if (cur) this.changed(cur.session.id);
-    return { sessionId: cur?.session.id ?? null, outboxPending: outboxPending(this.db, w.id, now) };
+    return { sessionId: cur?.session.id ?? null, outboxPending: outboxPending(this.db, w.id, now), workshopId: w.id, workshopTitle: w.title };
   }
 
   /* ------------------------------------------------------------ plugins */
@@ -473,7 +488,7 @@ export class Core {
     const eligible = alerts
       .filter((a) => a.status === 'open' && (a.category !== 'question' || workshop.settings.ordinaryQuestionsOnGlasses))
       .sort((a, b) => b.severity - a.severity || a.raisedAt - b.raisedAt);
-    const clients = repo.listClients(this.db, workshop.id).filter((c) => c.revokedAt === null);
+    const clients = repo.listClients(this.db, workshop.ownerId).filter((c) => c.revokedAt === null);
     const capture: CaptureStatus[] = [];
     const plugins: PluginStatus[] = [];
     for (const c of clients) {
