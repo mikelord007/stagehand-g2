@@ -9,7 +9,6 @@ import {
   Snapshot,
   WorkshopSummary,
   type ClientKind,
-  type ReplayScenarioId,
   type SessionAction,
   type WorkshopInput,
   type WorkshopPatch,
@@ -60,7 +59,6 @@ export const ExportResponse = zod.object({ unresolvedQuestions: zod.array(SavedQ
 export type ExportResponse = z.infer<typeof ExportResponse>;
 
 const OkResponse = zod.object({ ok: zod.literal(true) }).passthrough();
-const ReplayResponse = zod.object({ ok: zod.literal(true), scenario: zod.string(), messageCount: zod.number() });
 
 export interface ApiClientOptions {
   baseUrl: string;
@@ -203,9 +201,6 @@ export class ApiClient {
   }
   exportSession(sid: string) {
     return this.request('GET', `/api/sessions/${enc(sid)}/export`, undefined, ExportResponse);
-  }
-  replay(sid: string, scenario: ReplayScenarioId, speed: number) {
-    return this.request('POST', `/api/sessions/${enc(sid)}/replay`, { scenario, speed }, ReplayResponse);
   }
 }
 

@@ -15,7 +15,6 @@ export function Countdown({ snapshot }: { snapshot: Snapshot }) {
       <div className="clock-main">
         <p className="clock-caption">
           <span className={`pill pill-${t.status}`}>{STATUS_WORD[t.status]}</span>
-          {snapshot.session.isDemo ? <span className="pill pill-demo">Demo run</span> : null}
         </p>
         <p className={`clock-digits ${t.workshopOvertime ? 'is-over' : ''}`} aria-live="off">
           {t.workshopOvertime ? formatDuration(total) : formatDuration(Math.max(0, total))}

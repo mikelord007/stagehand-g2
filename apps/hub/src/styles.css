@@ -311,12 +311,6 @@ input[type='radio'] {
   vertical-align: 0.1em;
 }
 
-.badge-replay {
-  border-color: var(--warn);
-  color: var(--warn);
-  background: var(--warn-bg);
-}
-
 .badge-recovery {
   border-color: var(--ok);
   color: var(--ok);
@@ -688,11 +682,6 @@ input[type='radio'] {
 
 .pill-ended {
   color: #c7ced9;
-}
-
-.pill-demo {
-  color: #ffd27a;
-  border-style: dashed;
 }
 
 .clock-digits {
@@ -1300,36 +1289,6 @@ details > summary {
 
 .ai-state {
   margin-bottom: 0.5rem;
-}
-
-/* ----------------------------------------------------------------- demo */
-
-.replay-banner {
-  padding: 0.75rem 1rem;
-  border: 2px dashed var(--warn);
-  border-radius: var(--r-md);
-  background: var(--warn-bg);
-  color: var(--warn);
-  font-weight: 700;
-  margin-bottom: 1rem;
-  max-width: 52rem;
-}
-
-.scenarios {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.scenarios li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-}
-
-.scenarios .btn {
-  min-width: 12rem;
-  text-align: left;
 }
 
 /* ----------------------------------------------------------- onboarding */

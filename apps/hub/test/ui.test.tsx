@@ -215,14 +215,13 @@ describe('live view', () => {
     await waitFor(() => expect(actions(env.fetchMock.calls)[0]).toMatchObject({ type: 'start' }));
   });
 
-  it('renders alert evidence as plain text (no HTML injection), with REPLAY and recovery marks', async () => {
+  it('renders alert evidence as plain text (no HTML injection), with recovery marks', async () => {
     const user = userEvent.setup();
     const alert = makeAlert({
       classifiedBy: 'fallback',
-      isReplay: true,
       evidence: [
-        { id: 'e1', authorName: '<b>Mallory</b>', text: '<script>window.__pwned = 1</script><img src=x onerror=alert(1)>', observedAt: T0, isReplay: true, isRecovery: false },
-        { id: 'e2', authorName: 'Ana', text: 'works now!', observedAt: T0 + 1000, isReplay: true, isRecovery: true },
+        { id: 'e1', authorName: '<b>Mallory</b>', text: '<script>window.__pwned = 1</script><img src=x onerror=alert(1)>', observedAt: T0, isRecovery: false },
+        { id: 'e2', authorName: 'Ana', text: 'works now!', observedAt: T0 + 1000, isRecovery: true },
       ],
     });
     const env = liveHub(running({ alerts: [alert], focusAlertId: 'a1', status: { ...makeSnapshot().status, capture: liveCapture } }));
@@ -233,7 +232,6 @@ describe('live view', () => {
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
-    expect(within(card).getAllByText('REPLAY').length).toBeGreaterThan(0);
     expect(within(card).getByText('Says it works now')).toBeInTheDocument();
     expect(within(card).getByText('Rules (AI fallback)')).toBeInTheDocument();
     expect(within(card).getByText('3 people')).toBeInTheDocument();
@@ -243,7 +241,7 @@ describe('live view', () => {
 
   it('lists ordinary chat questions separately with a Save button', async () => {
     const user = userEvent.setup();
-    const q = makeAlert({ id: 'qa', category: 'question', title: 'Question', evidence: [{ id: 'm', authorName: 'Cy', text: 'Is the repo public?', observedAt: T0, isReplay: false, isRecovery: false }] });
+    const q = makeAlert({ id: 'qa', category: 'question', title: 'Question', evidence: [{ id: 'm', authorName: 'Cy', text: 'Is the repo public?', observedAt: T0, isRecovery: false }] });
     const env = liveHub(running({ alerts: [q], focusAlertId: null, status: { ...makeSnapshot().status, capture: liveCapture } }));
     mount(env.hub);
     expect(screen.getByText('Chat is quiet')).toBeInTheDocument();

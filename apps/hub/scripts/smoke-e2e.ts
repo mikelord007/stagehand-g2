@@ -1,7 +1,8 @@
 /**
  * End-to-end smoke test of the hub client against a RUNNING Stagehand server
  * (no browser): owner login → workshop → plugin pairing → live socket →
- * glasses controller with a recording fake bridge → replay → tap Acknowledge.
+ * glasses controller with a recording fake bridge → chat via the extension
+ * ingestion API → tap Acknowledge.
  *
  *   npx tsx apps/hub/scripts/smoke-e2e.ts --server http://localhost:8787 --code <OWNER-LOGIN-CODE>
  *
@@ -108,8 +109,24 @@ if (!plugin?.glasses || plugin.glasses.renderMode !== 'sdk' || plugin.glasses.la
 }
 ok(`server recorded client_status: ${JSON.stringify(plugin.glasses)}`);
 
-const rep = await owner.replay(hub.state.snapshot!.session.id, 'audio_complaints', 50);
-ok(`replay started (${rep.messageCount} msgs)`);
+const ec = await owner.createPairingCode(ws.workshop.id, 'extension');
+const ext = await anon.pair(ec.code, 'Smoke extension', 'extension');
+const sentAt = Date.now();
+const ingest = await fetch(`${server}/api/ingest/batch`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', authorization: `Bearer ${ext.token}` },
+  body: JSON.stringify({
+    captureId: 'smoke-capture',
+    sentAt,
+    messages: [
+      ['Test student A', 'no sound'],
+      ['Test student B', "can't hear you"],
+      ['Test student C', 'audio gone'],
+    ].map(([authorName, text], i) => ({ sourceKey: `smoke:${i}`, nativeId: null, platform: 'meet', originalTimestamp: null, observedAt: sentAt, authorName, authorId: null, identityQuality: 'display_name', text, scope: 'everyone' })),
+  }),
+});
+if (!ingest.ok) throw new Error(`ingest failed: ${ingest.status} ${await ingest.text()}`);
+ok('3 test chat messages ingested via the extension API');
 const focusId = await until('focus alert', () => hub.state.snapshot?.focusAlertId, 30_000);
 await until('alert page', () => rt.controller.viewState.page === 'alert');
 const page = rt.controller.ui.get().page!;

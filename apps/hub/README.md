@@ -130,7 +130,7 @@ src/
   glasses/sdkRenderer.ts   create / rebuild / textContainerUpgrade, serial queue
   glasses/controller.ts    view state machine, auto-focus, action mapping, status reporting
   glasses/runtime.ts       detectBridge, SDK wiring (events, device, storage), preview sink
-  components/, screens/    Onboarding, Live, Questions, Agenda, Settings, Pairing, Data, Demo
+  components/, screens/    Onboarding, Live, Questions, Agenda, Settings, Pairing, Data
 scripts/pack.mjs           .ehpk packaging
 scripts/smoke-e2e.ts       end-to-end smoke against a running server (fake recording bridge)
 test/                      vitest + Testing Library (fake bridge, fake WebSocket, mocked fetch)
@@ -139,8 +139,8 @@ test/                      vitest + Testing Library (fake bridge, fake WebSocket
 ## Verification status (honest)
 
 - Unit and UI tests pass (`npx vitest run --project hub`). They cover the renderer against a recording fake bridge, input quirks, focus rules, action mapping and idempotent retries, onboarding, controls, escaping, questions, 401/409 handling and offline versus quiet.
-- `scripts/smoke-e2e.ts` passed against the real `apps/server` (AI disabled, so deterministic rules only). Covered: pairing, the live socket, `client_status` recorded by the server, a replay that raised an audio alert, a tap that acknowledged it, and a double-tap that called `shutDownPageContainer(1)`.
-- **Simulator** (evenhub-simulator 0.9.5, Windows), auto-paired via `?server=&pair=`. The real SDK path rendered the home page, a Start tap, the live countdown, the replayed audio alert, and scroll + tap → Dismiss → "Done: Dismissed". Screenshots came from `/api/screenshot/glasses`.
+- `scripts/smoke-e2e.ts` passed against the real `apps/server` (AI disabled, so deterministic rules only). Covered: pairing, the live socket, `client_status` recorded by the server, test chat sent through the extension ingestion API that raised an audio alert, a tap that acknowledged it, and a double-tap that called `shutDownPageContainer(1)`.
+- **Simulator** (evenhub-simulator 0.9.5, Windows), auto-paired via `?server=&pair=`. The real SDK path rendered the home page, a Start tap, the live countdown, an audio alert from test chat, and scroll + tap → Dismiss → "Done: Dismissed". Screenshots came from `/api/screenshot/glasses`.
 - **Not verified on physical G2 glasses or the Even app on a phone.** The simulator can differ from hardware. Font metrics, list row height and the exit-dialog behaviour should be checked on a device.
 
 Simulator screenshots (evenhub-simulator 0.9.5, real SDK path) are in `docs/simulator/`.

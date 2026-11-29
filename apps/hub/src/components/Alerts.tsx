@@ -30,7 +30,6 @@ export function EvidenceList({ evidence }: { evidence: EvidenceMessage[] }) {
           <p className="evidence-meta">
             <span className="evidence-author">{e.authorName || 'Unknown'}</span>
             <time dateTime={new Date(e.observedAt).toISOString()}>{clockTime(e.observedAt)}</time>
-            {e.isReplay ? <span className="badge badge-replay">REPLAY</span> : null}
             {e.isRecovery ? <span className="badge badge-recovery">Says it works now</span> : null}
           </p>
           {/* Chat text is untrusted: rendered as plain text only. */}
@@ -63,7 +62,6 @@ export function AlertCard({ alert, focused }: { alert: Alert; focused: boolean }
           <span className="alert-category">{CATEGORY_NAME[alert.category]}</span>
           <span className="alert-count">{peopleText(alert)}</span>
           {alert.recurrence > 0 ? <span className="badge">Came back ×{alert.recurrence}</span> : null}
-          {alert.isReplay ? <span className="badge badge-replay">REPLAY</span> : null}
         </p>
         <h3 id={`al-${alert.id}`} className="alert-title">
           {alert.title}
@@ -147,8 +145,6 @@ function ChatQuestionItem({ alert }: { alert: Alert }) {
         <p className="muted">
           {q?.authorName ?? 'Unknown'}
           {q ? ` · ${clockTime(q.observedAt)}` : ''}
-          {alert.isReplay ? ' · ' : ''}
-          {alert.isReplay ? <span className="badge badge-replay">REPLAY</span> : null}
         </p>
       </div>
       <div className="chat-q-actions">

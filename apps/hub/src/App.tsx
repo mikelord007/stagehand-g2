@@ -7,14 +7,14 @@ import { Countdown, SessionControls } from './components/Timer';
 import { Button, Empty, ErrorNote, useTask } from './components/ui';
 import type { GlassesRuntime } from './glasses/runtime';
 import { AgendaScreen } from './screens/Agenda';
-import { DataScreen, DemoScreen } from './screens/DataDemo';
+import { DataScreen } from './screens/Data';
 import { Onboarding } from './screens/Onboarding';
 import { PairingScreen } from './screens/Pairing';
 import { QuestionsScreen } from './screens/Questions';
 import { SettingsScreen } from './screens/Settings';
 import { useHub, useHubState, useServerNow } from './store/context';
 
-type Tab = 'live' | 'questions' | 'agenda' | 'settings' | 'pairing' | 'data' | 'demo';
+type Tab = 'live' | 'questions' | 'agenda' | 'settings' | 'pairing' | 'data';
 
 const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
   { id: 'live', label: 'Live' },
@@ -23,7 +23,6 @@ const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
   { id: 'settings', label: 'Settings' },
   { id: 'pairing', label: 'Pairing', ownerOnly: true },
   { id: 'data', label: 'Data' },
-  { id: 'demo', label: 'Demo' },
 ];
 
 export function App({ runtime }: { runtime: GlassesRuntime | null }) {
@@ -129,8 +128,6 @@ function TabBody({ tab, runtime }: { tab: Tab; runtime: GlassesRuntime | null })
       return <PairingScreen workshopId={snap.workshop.id} />;
     case 'data':
       return <DataScreen snapshot={snap} />;
-    case 'demo':
-      return <DemoScreen snapshot={snap} />;
   }
 }
 
