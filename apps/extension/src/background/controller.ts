@@ -238,21 +238,25 @@ export class Background {
       const stats = s.stats;
       stats.frames[String(frameId)] = { state: msg.state, detail: msg.detail, at: now };
       for (const [k, f] of Object.entries(stats.frames)) if (now - f.at > FRAME_STALE_MS * 2) delete stats.frames[k];
+      const before = stats.state;
       const agg = aggregateFrames(stats.frames, now);
       if (agg) {
         stats.state = agg.state;
         stats.detail = agg.detail;
       }
+      const changed = stats.state !== before;
       stats.platform = msg.platform;
       stats.skippedPrivate += msg.skippedPrivateDelta;
       stats.skippedAmbiguous += msg.skippedAmbiguousDelta;
       stats.skippedSelf += msg.skippedSelfDelta;
       if (msg.lastMessageObservedAt) stats.lastMessageObservedAt = Math.max(stats.lastMessageObservedAt ?? 0, msg.lastMessageObservedAt);
       await save(this.d.kv, { stats });
-      return { ok: true };
+      return { ok: true, changed };
     });
-    if (res.ok) void this.heartbeat();
-    return res;
+    // A change of state ("starting" → capturing, chat panel closed, …) is told to the server at once,
+    // not at the next routine heartbeat: the app and glasses should never show a stale status.
+    if (res.ok) void this.heartbeat('changed' in res && res.changed === true);
+    return { ok: res.ok, ...('stop' in res && res.stop ? { stop: true } : {}) };
   }
 
   /* ============================================================ capture lifecycle */

@@ -664,7 +664,7 @@ describe('background: delivery', () => {
 
   it('heartbeat at most every 15 s while capturing, with health fields', async () => {
     const { bg, server, clock } = await setup();
-    const cap = await startOn(bg); // forced heartbeat on start
+    const cap = await startOn(bg); // forced heartbeat on start ("starting")
     await settle(bg);
     const health = () =>
       bg.handleMessage(
@@ -675,13 +675,13 @@ describe('background: delivery', () => {
     await health();
     await settle(bg);
     const hb = () => server.calls.filter((c) => c.path === '/api/ingest/heartbeat');
-    expect(hb()).toHaveLength(1);
+    expect(hb()).toHaveLength(2); // start + the change to "capturing"; the repeat is rate limited
     clock.now += HEARTBEAT_MIN_MS;
     await health();
     await settle(bg);
-    expect(hb()).toHaveLength(2);
-    expect(hb()[1]!.body).toMatchObject({ captureId: cap, platform: 'meet', state: 'capturing', bufferedCount: 0, droppedCount: 0 });
-    expect(hb()[1]!.auth).toBe('Bearer tok_secret_1');
+    expect(hb()).toHaveLength(3);
+    expect(hb()[2]!.body).toMatchObject({ captureId: cap, platform: 'meet', state: 'capturing', bufferedCount: 0, droppedCount: 0 });
+    expect(hb()[2]!.auth).toBe('Bearer tok_secret_1');
   });
 
   it('state survives a worker restart (new Background instance on the same storage)', async () => {
@@ -1008,5 +1008,31 @@ describe('background: outbox (post approved answers)', () => {
     await bg.handleMessage({ type: 'unpair' }, POPUP);
     expect(await loop2).toBe('stopped');
     expect(await bg.pollOutbox()).toBe('not_paired');
+  });
+});
+
+describe('capture status reaches the server at once', () => {
+  it('a state change from the meeting page is sent immediately, not at the next routine heartbeat', async () => {
+    const { server, bg } = await setup();
+    const cap = await startOn(bg);
+    await settle(bg);
+    const beats = () => server.calls.filter((c) => c.path === '/api/ingest/heartbeat').map((c) => (c.body as unknown as { state: string }).state);
+    expect(beats()).toEqual(['not_in_meeting']); // "starting": nothing reported by the page yet
+    const health = (state: string) =>
+      bg.handleMessage(
+        { type: 'capture_health', captureId: cap, platform: 'meet', state, detail: state, lastMessageObservedAt: null, skippedPrivateDelta: 0, skippedAmbiguousDelta: 0, skippedSelfDelta: 0 },
+        tabSender(7),
+      );
+    // Milliseconds later the page reports it is capturing: no chat message is needed for the app to hear it.
+    await health('capturing');
+    await settle(bg);
+    expect(beats()).toEqual(['not_in_meeting', 'capturing']);
+    // The same state again is not re-sent (routine heartbeats are still rate limited).
+    await health('capturing');
+    await settle(bg);
+    expect(beats()).toEqual(['not_in_meeting', 'capturing']);
+    await health('no_chat_panel');
+    await settle(bg);
+    expect(beats()).toEqual(['not_in_meeting', 'capturing', 'no_chat_panel']);
   });
 });
