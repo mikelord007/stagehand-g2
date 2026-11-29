@@ -10,11 +10,18 @@ import type { GlassesPage } from '@stagehand/shared';
  *   y  36 ├──────────────────────────────────────────┤
  *         │ body (id 2) section / alert / question    │  h 124 (≈4 lines)
  *   y 160 ├──────────────────────────────────────────┤
- *         │ menu (id 4) native list, isEventCapture=1 │  h 98 (2 rows visible, scrolls)
+ *         │ menu (id 4) native list, isEventCapture=1 │  h 98 (2 rows visible, scrolls; no border)
  *   y 258 ├──────────────────────────────────────────┤
  *         │ foot (id 3) chat / AI status, dim         │  h 30
  *   y 288 └──────────────────────────────────────────┘
+ *
+ * Follows the Even OS 2.0 guidelines for the app (background) layer:
+ *  - edge-to-edge: every container spans the full 576px, no outer frame or margin;
+ *  - focus-based navigation: nothing is outlined except the selected menu row;
+ *  - one firmware font at one size, so hierarchy is position + brightness (the footer is dimmed);
+ *  - 6px corner radius wherever a corner is drawn.
  */
+export const RADIUS = 6;
 export const CANVAS = { width: 576, height: 288 } as const;
 
 export const LIMITS = {
@@ -120,11 +127,13 @@ export function pageToSpec(page: GlassesPage): PageSpec {
       containerID: MENU_SLOT.id,
       containerName: MENU_SLOT.name,
       isEventCapture: 1,
-      borderWidth: 1,
-      borderColor: 8,
-      borderRadius: 4,
-      paddingLength: 2,
-      itemContainer: { itemCount: names.length, itemWidth: MENU_SLOT.box.width - 8, isItemSelectBorderEn: 1, itemName: names },
+      // Even OS "focus based navigation": only one outlined element per view. The list itself has
+      // no border; the firmware outlines the selected row (the single actionable target).
+      borderWidth: 0,
+      borderColor: 0,
+      borderRadius: RADIUS,
+      paddingLength: 0,
+      itemContainer: { itemCount: names.length, itemWidth: MENU_SLOT.box.width, isItemSelectBorderEn: 1, itemName: names },
     },
   ];
   return { containerTotalNum: textObject.length + listObject.length, textObject, listObject };

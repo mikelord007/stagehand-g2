@@ -18,10 +18,10 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md) · API: [docs/API.md](docs/API.md)
 
 | Glasses (one thing at a time) | The app, on the phone or in a browser (setup and detail) |
 | --- | --- |
-| Home: `LIVE · 47 min left`, current section with remaining time or **OVER by 1:05**, one short teaching cue | Setup: sign in → workshop (from your calendar, or by hand) → browser extension (optional) → glasses check → start |
+| Home: `Live · 47 min left`, current section with remaining time or **over by 1:05**, one short teaching cue | Setup: sign in → workshop (from your calendar, or by hand) → browser extension (optional) → glasses check → start |
 | Alert: `Audio issue · 3 people` / "3 participants report no sound." + two quotes; actions Acknowledge / Save question / Dismiss | Full alert evidence (every quoted message, author, time, recoveries), alert history |
 | Questions: one saved question at a time; Mark answered / Defer / Next | Saved questions (open / deferred / answered, reopen, export unresolved) |
-| Stale states rendered explicitly: `OFFLINE 0:42`, `Chat: STALE`, `Chat: open the chat panel` | Session controls, agenda editor, sensitivity settings, pairing & revocation, data deletion |
+| Stale states rendered explicitly: `Offline 0:42`, `Chat: stale`, `Chat: open the chat panel` | Session controls, agenda editor, sensitivity settings, pairing & revocation, data deletion |
 
 Alert categories: session problems (audio / video / screen share / unreadable screen), shared blockers (several people
 stuck on the same step), repeated substantive questions, ordinary questions (phone only by default), chatter (ignored).

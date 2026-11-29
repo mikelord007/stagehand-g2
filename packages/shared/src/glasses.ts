@@ -11,7 +11,10 @@ import { truncate } from './text.js';
  * Design rules (Even "quiet tech" guidance + SDK limits):
  *  - one thing at a time: home OR one alert OR one question;
  *  - short lines (≤ ~44 chars), no scrolling walls of text;
- *  - actions are a native list (scroll to select, tap to confirm);
+ *  - actions are a native list (scroll to select, tap to confirm); the selected row is the
+ *    only outlined element on screen (Even OS "focus based navigation");
+ *  - sentence case, no ALL CAPS: the display has one font and one size, so hierarchy comes
+ *    from position and brightness only;
  *  - root double-tap always opens the system exit dialog.
  */
 
@@ -63,10 +66,10 @@ export interface ConnectionInfo {
 export const LINE = 44;
 
 const CATEGORY_LABEL: Record<Alert['category'], string> = {
-  session_problem: 'ISSUE',
-  shared_blocker: 'BLOCKER',
-  repeated_question: 'REPEATED Q',
-  question: 'QUESTION',
+  session_problem: 'Issue',
+  shared_blocker: 'Blocker',
+  repeated_question: 'Repeated question',
+  question: 'Question',
 };
 
 export function alertHeadline(a: Alert): string {
@@ -83,7 +86,7 @@ export function captureLine(s: Snapshot): string {
   const caps = s.status.capture;
   if (caps.length === 0) return 'Chat: not connected';
   const c = caps[0]!;
-  if (c.stale) return 'Chat: STALE (no heartbeat)';
+  if (c.stale) return 'Chat: stale (no heartbeat)';
   switch (c.state) {
     case 'capturing':
       return 'Chat: live';
@@ -141,14 +144,14 @@ export function buildGlassesPage(
     return {
       kind: 'connecting',
       layoutKey: 'connecting',
-      header: 'STAGEHAND',
+      header: 'Stagehand',
       body: conn.online ? 'Loading workshop…' : 'Connecting to Stagehand server…\nPair on the phone if this persists.',
       footer: 'Double-tap to exit',
       menu: [{ label: 'Retry', action: 'back' }],
     };
   }
   const offline = !conn.online && conn.offlineForMs > 3000;
-  const offlineTag = offline ? `OFFLINE ${formatDuration(conn.offlineForMs)} ` : '';
+  const offlineTag = offline ? `Offline ${formatDuration(conn.offlineForMs)} ` : '';
   const alerts = glassesEligibleAlerts(s);
   const focus = glassesFocusAlert(s);
   const questions = openQuestions(s);
@@ -190,7 +193,7 @@ export function buildGlassesPage(
     return {
       kind: 'questions',
       layoutKey: `questions:${q.id}`,
-      header: truncate(`${offlineTag}QUESTION ${i + 1}/${questions.length}`, LINE),
+      header: truncate(`${offlineTag}Question ${i + 1}/${questions.length}`, LINE),
       body: truncate(q.text, LINE * 4) + (askers > 0 ? `\nAsked by ${askers}` : ''),
       footer: 'Tap an option · double-tap: back',
       menu: [
@@ -204,12 +207,12 @@ export function buildGlassesPage(
 
   // Home
   const t = computeTimer(s.session.timer, s.workshop.sections, s.workshop.totalDurationSec, serverNow);
-  const statusWord = { ready: 'READY', running: 'LIVE', paused: 'PAUSED', ended: 'ENDED' }[t.status];
+  const statusWord = { ready: 'Ready', running: 'Live', paused: 'Paused', ended: 'Ended' }[t.status];
   const totalText =
     t.status === 'ready'
       ? `${formatMinutes(t.deadlineMs)} planned`
       : t.workshopOvertime
-        ? `${formatMinutes(t.totalRemainingMs)} OVER`
+        ? `${formatMinutes(t.totalRemainingMs)} over`
         : `${formatMinutes(t.totalRemainingMs)} left`;
   const header = truncate(`${offlineTag}${statusWord} · ${totalText}`, LINE);
   const lines: string[] = [];
@@ -217,7 +220,7 @@ export function buildGlassesPage(
     lines.push(truncate(`${t.section.index + 1}/${t.sectionCount} ${t.section.title}`, LINE));
     lines.push(
       t.section.overtime
-        ? `Section OVER by ${formatDuration(-t.section.remainingMs).replace('+', '')}`
+        ? `Section over by ${formatDuration(-t.section.remainingMs).replace('+', '')}`
         : `Section ${formatDuration(t.section.remainingMs)} left`,
     );
     if (t.section.cue) lines.push(truncate(`Cue: ${t.section.cue}`, LINE));
@@ -239,7 +242,7 @@ export function buildGlassesPage(
   if (t.status === 'running' && t.section && t.section.index < t.sectionCount - 1) {
     menu.push({ label: 'Next section', action: 'next_section' });
   }
-  if (menu.length === 0) menu.push({ label: 'Quiet — nothing to do', action: 'back' });
+  if (menu.length === 0) menu.push({ label: 'All quiet', action: 'back' });
   return {
     kind: 'home',
     layoutKey: `home:${menu.map((m) => m.label).join('|')}`,

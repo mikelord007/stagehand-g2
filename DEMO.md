@@ -28,10 +28,10 @@ glasses, acknowledge it with a tap, and keep teaching with the phone in their po
 | Time | Action | Show / say |
 | --- | --- | --- |
 | 0:00 | Status line, opened: Chat capture · Backend · AI · Phone · Glasses | "Each link is checked separately — a socket alone doesn't prove the glasses rendered." |
-| 0:15 | Tap **Start workshop** on the glasses (or Start on the phone) | Glasses: `LIVE · 30 min left`, `1/3 Intro & setup`, `Section 4:59 left`, `Cue: Share the repo link`. |
+| 0:15 | Tap **Start workshop** on the glasses (or Start on the phone) | Glasses: `Live · 30 min left`, `1/3 Intro & setup`, `Section 4:59 left`, `Cue: Share the repo link`. |
 | 0:30 | Helpers type `no sound`, `can't hear you`, `audio gone` | Glasses: `Audio issue · 3 people` / "3 participants report no sound." "It reports what chat says — it doesn't guess my mic is muted." |
 | 0:50 | Tap **Acknowledge** | Glasses return home; the app shows the alert acknowledged. |
-| 1:05 | Helpers: `deploy fails with 403 forbidden`, `I get a 403 error when I run the deploy command`, `stuck on the deploy step, 403 here too` | Glasses: `BLOCKER: … · 3 people`. With an API key Claude groups these; without one the footer says "Rules (AI fallback)". |
+| 1:05 | Helpers: `deploy fails with 403 forbidden`, `I get a 403 error when I run the deploy command`, `stuck on the deploy step, 403 here too` | Glasses: `Blocker: … · 3 people`. With an API key Claude groups these; without one the footer says "Rules (AI fallback)". |
 | 1:25 | Scroll to **Save question**, tap | Glasses: "Done: Question saved"; the app → Questions shows it with its original messages. |
 | 1:45 | Phone: **Next** section | Glasses: `2/3 Deploy to cloud`, `Cue: Show the logs tab`. |
 | 2:05 | Toggle Wi-Fi on the phone, have a helper type `your screen share froze`, `screen is frozen` | The app reconnects, gets the server's snapshot and shows `Screen share issue`. |

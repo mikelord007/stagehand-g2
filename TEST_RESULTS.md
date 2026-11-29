@@ -118,7 +118,7 @@ prefixed `Test`), glasses input via `POST /api/input`.
 | Start → countdown, section, cue; capture heartbeat → "Chat: live" | ✅ | `02-home-running.png` |
 | 3 audio complaints → "Audio issue · 3 people / 3 participants report no sound." + quotes | ✅ | `03-alert-audio.png` |
 | Tap (Acknowledge) on glasses → server alert `acknowledged`, focus cleared | ✅ | `04-home-after-ack.png` |
-| Deploy-403 blocker → "BLOCKER: Shared blocker · 3 people" | ✅ | `05-alert-blocker.png` |
+| Deploy-403 blocker → "Blocker: Shared blocker · 3 people" | ✅ | `05-alert-blocker.png` |
 | Scroll down + tap (Save question) → saved question with evidence, alert acknowledged | ✅ | `06-home-with-question.png` |
 | Next section → section 2 with cue "Show the logs tab" | ✅ | `07-home-section-2-cue.png` |
 | Server process killed (all sockets drop) and restarted on the same DB → plugin reconnects, new screen-share alert rendered | ✅ | `08-during-disconnect.png`, `09-after-reconnect-alert.png` |
