@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ContextSummary } from './calendar.js';
 import {
   AgendaSection,
   Alert,
@@ -107,6 +108,14 @@ export const HeartbeatRequest = z.object({
 });
 export type HeartbeatRequest = z.infer<typeof HeartbeatRequest>;
 
+export const HeartbeatResponse = z.object({
+  ok: z.literal(true),
+  sessionId: z.string().nullable(),
+  /** Approved answers waiting to be posted into the meeting chat (fetch them from /api/ingest/outbox). */
+  outboxPending: z.number().int().min(0),
+});
+export type HeartbeatResponse = z.infer<typeof HeartbeatResponse>;
+
 /* -------------------------------------------------------------- actions */
 
 const base = { clientActionId: z.string().min(8).max(64) };
@@ -129,6 +138,11 @@ export const SessionAction = z.discriminatedUnion('type', [
     text: z.string().trim().min(1).max(LIMITS.questionTextMax).nullable(),
   }),
   z.object({ ...base, type: z.literal('question_status'), questionId: z.string(), status: SavedQuestionStatus }),
+  /** Ask Claude for a draft answer now (e.g. for a single question). */
+  z.object({ ...base, type: z.literal('request_answer'), alertId: z.string() }),
+  /** Approve the draft (optionally edited) — it is queued for the extension to post into the meeting chat. */
+  z.object({ ...base, type: z.literal('approve_answer'), alertId: z.string(), text: z.string().trim().min(1).max(LIMITS.answerTextMax).optional() }),
+  z.object({ ...base, type: z.literal('skip_answer'), alertId: z.string() }),
 ]);
 export type SessionAction = z.infer<typeof SessionAction>;
 export type SessionActionType = SessionAction['type'];
@@ -137,6 +151,7 @@ export type SessionActionType = SessionAction['type'];
 export const PLUGIN_ALLOWED_ACTIONS: readonly SessionActionType[] = [
   'start', 'pause', 'resume', 'end', 'next_section', 'prev_section', 'go_to_section',
   'extend_section', 'extend_workshop', 'ack_alert', 'dismiss_alert', 'save_question', 'question_status',
+  'request_answer', 'approve_answer', 'skip_answer',
 ];
 
 /* ------------------------------------------------------------- snapshot */
@@ -208,6 +223,8 @@ export const Snapshot = z.object({
     plugins: z.array(PluginStatus),
   }),
   messageCount: z.number().int(),
+  /** Workshop context (calendar event, slides, links) used for answer drafts. */
+  context: ContextSummary,
 });
 export type Snapshot = z.infer<typeof Snapshot>;
 

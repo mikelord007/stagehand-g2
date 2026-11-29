@@ -1,5 +1,5 @@
 import type { Snapshot } from './api.js';
-import type { Alert, SavedQuestion } from './schemas.js';
+import type { Alert, AnswerDraftStatus, SavedQuestion } from './schemas.js';
 import { computeTimer, formatDuration, formatMinutes } from './timer.js';
 import { truncate } from './text.js';
 
@@ -30,7 +30,9 @@ export type GlassesAction =
   | 'back'
   | 'start'
   | 'resume'
-  | 'pause';
+  | 'pause'
+  | 'approve_answer'
+  | 'skip_answer';
 
 export interface GlassesMenuItem {
   label: string;
@@ -117,6 +119,18 @@ function openQuestions(s: Snapshot): SavedQuestion[] {
   return s.savedQuestions.filter((q) => q.status === 'open');
 }
 
+/** Footer note for the answer-draft lifecycle (null = show how the alert was classified). */
+const ANSWER_NOTE: Record<AnswerDraftStatus, string | null> = {
+  drafting: 'Drafting an answer…',
+  ready: 'Suggested answer from your materials',
+  no_answer: null,
+  failed: null,
+  skipped: null,
+  posting: 'Posting answer to chat…',
+  posted: 'Answer posted in chat',
+  post_failed: 'Could not post answer — see phone',
+};
+
 export function buildGlassesPage(
   s: Snapshot | null,
   view: GlassesViewState,
@@ -146,15 +160,25 @@ export function buildGlassesPage(
       .map((e) => truncate(`"${e.text}" — ${e.authorName}`, LINE));
     const recovered = focus.recoveredAuthorCount > 0 ? `\n${focus.recoveredAuthorCount} now say it works` : '';
     const more = alerts.length > 1 ? ` (+${alerts.length - 1} more)` : '';
-    const menu: GlassesMenuItem[] = [{ label: 'Acknowledge', action: 'ack_alert' }];
+    const answer = focus.answer;
+    const answerReady = answer?.status === 'ready' && !!answer.glassesText;
+    const menu: GlassesMenuItem[] = [];
+    if (answerReady) menu.push({ label: 'Post answer to chat', action: 'approve_answer' });
+    menu.push({ label: 'Acknowledge', action: 'ack_alert' });
+    if (answerReady) menu.push({ label: 'Skip answer', action: 'skip_answer' });
     if (focus.category !== 'session_problem') menu.push({ label: 'Save question', action: 'save_question' });
     menu.push({ label: 'Dismiss', action: 'dismiss_alert' }, { label: 'Back', action: 'back' });
+    const body = answerReady
+      ? [truncate(focus.body, LINE), truncate(`Answer: ${answer.glassesText}`, LINE * 2)].join('\n')
+      : [truncate(focus.body, LINE * 2), ...quotes].join('\n') + recovered;
+    const answerNote = answer ? ANSWER_NOTE[answer.status] : null;
+    const classified = focus.classifiedBy === 'ai' ? 'AI grouped' : focus.classifiedBy === 'fallback' ? 'Rules (AI fallback)' : 'Rules';
     return {
       kind: 'alert',
       layoutKey: `alert:${focus.id}:${menu.map((m) => m.action).join(',')}`,
       header: truncate(offlineTag + alertHeadline(focus), LINE),
-      body: [truncate(focus.body, LINE * 2), ...quotes].join('\n') + recovered,
-      footer: truncate(`${focus.classifiedBy === 'ai' ? 'AI grouped' : focus.classifiedBy === 'fallback' ? 'Rules (AI fallback)' : 'Rules'}${more}`, LINE),
+      body,
+      footer: truncate(`${answerNote ?? classified}${more}`, LINE),
       menu,
     };
   }

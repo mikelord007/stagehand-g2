@@ -20,6 +20,10 @@ export const LIMITS = {
   evidencePerAlertMax: 12,
   /** Chat retention bound per session (oldest messages are pruned beyond this). */
   messagesPerSessionMax: 5000,
+  /** Chat answer posted into the meeting (Meet/Zoom chat inputs accept more, but answers stay short). */
+  answerTextMax: 500,
+  /** Answer preview on the glasses (two 44-char lines). */
+  answerGlassesMax: 88,
 } as const;
 
 export const Platform = z.enum(['meet', 'zoom']);
@@ -81,6 +85,11 @@ export const SensitivitySettings = z.object({
   /** Show single ordinary questions on the glasses (otherwise phone/desktop only). */
   ordinaryQuestionsOnGlasses: z.boolean().default(false),
   aiEnabled: z.boolean().default(true),
+  /**
+   * Draft answers (from the workshop's calendar event, slides and links) for repeated questions and shared
+   * blockers. A draft is only posted into the meeting chat after the teacher approves it.
+   */
+  draftAnswers: z.boolean().default(true),
 });
 export type SensitivitySettings = z.infer<typeof SensitivitySettings>;
 export const DEFAULT_SETTINGS: SensitivitySettings = SensitivitySettings.parse({});
@@ -92,6 +101,16 @@ export const Workshop = z.object({
   totalDurationSec: z.number().int().min(60).max(12 * 3600),
   sections: z.array(AgendaSection).max(LIMITS.sectionsMax),
   settings: SensitivitySettings,
+  /** Set when the workshop was imported from a Google Calendar event. */
+  calendar: z
+    .object({
+      eventId: z.string(),
+      startsAt: z.number(),
+      endsAt: z.number(),
+      meetingUrl: z.string().nullable(),
+      htmlLink: z.string().nullable(),
+    })
+    .nullable(),
   createdAt: z.number(),
   updatedAt: z.number(),
   revision: z.number().int(),
@@ -190,6 +209,29 @@ export const EvidenceMessage = z.object({
 });
 export type EvidenceMessage = z.infer<typeof EvidenceMessage>;
 
+/**
+ * A suggested answer for an alert, drafted by Claude from the workshop context. Lifecycle:
+ * drafting → ready | no_answer | failed; ready → (teacher approves) posting → posted | post_failed; ready → skipped.
+ */
+export const AnswerDraftStatus = z.enum(['drafting', 'ready', 'no_answer', 'failed', 'skipped', 'posting', 'posted', 'post_failed']);
+export type AnswerDraftStatus = z.infer<typeof AnswerDraftStatus>;
+export const AnswerDraft = z.object({
+  status: AnswerDraftStatus,
+  /** Full answer for the meeting chat (what gets posted). Null until drafted. */
+  text: z.string().max(LIMITS.answerTextMax).nullable(),
+  /** Short version for the glasses. */
+  glassesText: z.string().max(LIMITS.answerGlassesMax).nullable(),
+  /** Titles of the context sources the draft relied on. */
+  sources: z.array(z.string().max(120)).max(5),
+  /** Why there is no draft / why posting failed. */
+  reason: z.string().max(200).nullable(),
+  /** True when the teacher edited the text before approving. */
+  edited: z.boolean(),
+  outboxId: z.string().nullable(),
+  updatedAt: z.number(),
+});
+export type AnswerDraft = z.infer<typeof AnswerDraft>;
+
 export const Alert = z.object({
   id: z.string(),
   sessionId: z.string(),
@@ -213,6 +255,8 @@ export const Alert = z.object({
   statusChangedAt: z.number().nullable(),
   recurrence: z.number().int().min(0),
   classifiedBy: z.enum(['rules', 'ai', 'fallback']),
+  /** Suggested answer (repeated questions / shared blockers with workshop context only). */
+  answer: AnswerDraft.nullable(),
   /** Capture→alert latency of the message that made the alert fire (ms). */
   latencyMs: z.number().nullable(),
   revision: z.number().int(),
