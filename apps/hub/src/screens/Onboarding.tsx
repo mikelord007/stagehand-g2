@@ -8,6 +8,7 @@ import { allStatuses, isGlassesConfirmed, bestGlasses } from '../status';
 import { useHub, useHubState, useLocalNow } from '../store/context';
 import { AI_DISCLOSURE } from './Settings';
 import { PairingCodeCard } from './Pairing';
+import { CalendarScreen } from './Calendar';
 
 type StepId = 'connect' | 'auth' | 'workshop' | 'extension' | 'plugin' | 'test' | 'start';
 
@@ -263,6 +264,10 @@ function WorkshopStep({ onDone }: { onDone: () => void }) {
   };
   return (
     <div>
+      <details className="panel onboarding-calendar" open={list !== null && list.length === 0}>
+        <summary className="subhead">Import from Google Calendar</summary>
+        <CalendarScreen onOpenWorkshop={onDone} />
+      </details>
       {list && list.length ? (
         <div className="existing">
           <h3 className="subhead">Use an existing workshop</h3>
