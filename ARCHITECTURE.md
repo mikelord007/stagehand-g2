@@ -24,7 +24,7 @@ most one short, evidence-backed alert when the chat says something needs their a
 | Path | What |
 | --- | --- |
 | `packages/shared` | zod schemas for every entity and the HTTP/WS contract; pure timer maths; dedupe keys; clock sync; the glasses view-model (`buildGlassesPage`) shared by the SDK renderer and the labelled browser preview. |
-| `apps/server` | Fastify 5 + `node:sqlite`. Auth/pairing, ingestion, intelligence engine, timers, WebSocket hub, metrics. Serves the built dashboard. |
+| `apps/server` | Fastify 5 + `node:sqlite`. Auth/pairing, ingestion, intelligence engine, timers, WebSocket hub, metrics, Google Calendar import (`calendar.ts`, `integrations/google.ts`), workshop materials (`context.ts`, `integrations/materials.ts`, `integrations/web.ts`), answer drafts and the chat outbox (`answers.ts`). Serves the built dashboard. |
 | `apps/extension` | Chromium MV3 extension with separate Meet and Zoom Web App adapters and a terminable service worker with a persisted queue. |
 | `apps/hub` | Vite + React app used as the desktop dashboard, the phone UI inside the Even Hub plugin, and the G2 renderer through `@evenrealities/even_hub_sdk`. |
 
@@ -97,6 +97,21 @@ stale-capture states are rendered explicitly so a quiet workshop is distinguisha
 **Storage & retention.** SQLite (WAL) with ordered SQL migrations. Single instance assumption (in-memory rate
 limiting and AI queue). Messages are bounded to 5,000 per session; the teacher can delete a session's chat (alerts and
 saved questions keep their status but lose quoted text) or the whole workshop. Logs never include bodies or tokens.
+
+**Calendar → workshop → answers.** Google OAuth (code + PKCE, offline) gives the server read-only Calendar events and
+Drive access; tokens are AES-256-GCM encrypted in SQLite. A scan sends event summaries to Claude
+(`detect_workshops`), and for suggested workshops fetches materials (Drive export to text / PDF bytes; other links via
+a fetcher that pins each connection to a resolved *public* IP, so links can't reach the server's network) and asks
+for an agenda (`propose_agenda`). Importing is always an explicit owner action. The materials and Claude's brief
+(`write_brief`) form the workshop context. When an answerable alert (repeated question / shared blocker) is raised,
+`draft_answer` gets the brief + sources (prompt-cached) + the chat evidence and returns a structured draft or "can't
+answer from the materials". Validation drops drafts whose URLs are not literally in the materials. Every calendar,
+material and chat text is wrapped as untrusted data; the model has no tools.
+
+**Posting needs approval.** `approve_answer` (owner or paired phone/glasses) writes an `outbox` row and acknowledges
+the alert. The extension long-polls `/api/ingest/outbox` (leases 60 s, max 3 attempts, only for the current run), types
+the text into the chat of the tab it is capturing, verifies it appeared and reports the result, which drives the
+alert's answer status (`posting` → `posted` / `post_failed`).
 
 ## Latency
 

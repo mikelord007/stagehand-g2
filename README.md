@@ -89,6 +89,11 @@ See [.env.example](.env.example). Key settings:
 | `STAGEHAND_AI_EFFORT` / `_TIMEOUT_MS` / `_MAX_RETRIES` | `low` / `8000` / `1` | |
 | `STAGEHAND_AI_SESSION_TOKEN_BUDGET` | `300000` | hard per-session cap; beyond it → rules only |
 | `STAGEHAND_PLUGIN_SERVER_URL` | — | build-time default server for the packaged `.ehpk` + its network whitelist |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | enables Google Calendar import (see below) |
+| `STAGEHAND_PUBLIC_URL` | `http://localhost:<port>` | the browser-facing URL; the OAuth redirect is `<this>/api/google/callback` |
+| `STAGEHAND_SECRET_KEY` | generated into `data/secret.key` | 32-byte key that encrypts Google tokens at rest |
+| `STAGEHAND_CALENDAR_DAYS` / `_SCAN_MINUTES` | `30` / `60` | look-ahead window; automatic rescans while connected |
+| `STAGEHAND_FETCH_WEB_LINKS` | `true` | read public web pages linked from events / added as materials |
 
 ## AI provider and fallback
 
@@ -103,6 +108,29 @@ See [.env.example](.env.example). Key settings:
   cannot change timers, post messages, mark questions answered or access secrets.
 - **Disclosure:** captured chat is sent to your Stagehand server and, when AI is enabled, to Anthropic for
   classification. Turn AI off per workshop in Settings. Delete a session's chat or a whole workshop in Data.
+
+## Google Calendar, workshop materials and suggested answers
+
+1. In Google Cloud: create a project, enable the **Google Calendar API** and the **Google Drive API**, configure the
+   OAuth consent screen (type External, add yourself as a test user) and create an **OAuth client ID** of type *Web
+   application* with the authorized redirect URI shown in the dashboard (Calendar tab), i.e.
+   `<STAGEHAND_PUBLIC_URL>/api/google/callback`.
+2. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` (and `STAGEHAND_PUBLIC_URL` if the dashboard is not on
+   `http://localhost:8787`), restart, then dashboard → **Calendar** → **Connect Google Calendar**.
+3. **Scan calendar.** Claude reads the next 30 days of timed events and marks the workshops you teach. For each
+   suggestion it reads the event description, attached or linked Google Slides/Docs/Sheets/PDFs (read-only Drive
+   access) and linked public web pages, and proposes an agenda. **Create workshop** turns a suggestion into a
+   Stagehand workshop (edit the agenda first if you like); nothing is created automatically.
+4. The workshop's **Materials** tab lists every source and Claude's technical brief. Add more links or notes there.
+5. During the workshop, when several people ask the same thing or hit the same blocker, Claude drafts a short reply
+   grounded only in those materials (a draft whose link is not in the materials is discarded). The glasses show
+   *Answer: …* with **Post answer to chat**; the phone/dashboard let you edit it first. Only an approved answer is
+   queued; the browser extension types it into the meeting chat and confirms (alert shows "Answer posted in chat").
+
+Scopes: `calendar.events.readonly` and `drive.readonly`, plus `openid email`. Tokens stay on the server, encrypted.
+Calendar events, materials and the relevant chat messages are sent to Anthropic when AI is enabled.
+Google treats `drive.readonly` as a restricted scope: personal use with your own account as a test user works
+without Google's app verification; publishing to other users would need it.
 
 ## Browser extension (Google Meet + Zoom Web App)
 

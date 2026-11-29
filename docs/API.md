@@ -58,7 +58,43 @@ A session id alone never grants access.
   - body limit 256 KiB, ≤100 messages; dedupes on `(sessionId, sourceKey)`
   - only `scope: 'everyone'` messages are stored; others are rejected with a reason
   - 409 `no_active_session` if the workshop has no non-ended session (extension keeps buffering)
-- `POST /api/ingest/heartbeat` `HeartbeatRequest` → `{ ok: true, sessionId|null }`
+- `POST /api/ingest/heartbeat` `HeartbeatRequest` → `HeartbeatResponse { ok: true, sessionId|null, outboxPending }`
+- `GET /api/ingest/outbox?waitMs=0..25000` → `{ items: OutboxItem[] }` — answers the teacher **approved**, for the
+  extension to post into the meeting chat. Long-poll; returned items are leased for 60 s; an item not confirmed after
+  3 leases fails (`timeout`). Items of a run that has ended fail with `session_ended` and are never handed out.
+- `POST /api/ingest/outbox/:id/result` `OutboxResultRequest { ok, error, detail }` → `{ ok: true }` (404 for an id of
+  another workshop)
+
+## Google Calendar (owner)
+
+- `GET /api/google/status` → `GoogleStatus { configured, connected, email, scopes, lastSyncAt, lastError, redirectUri }`
+- `POST /api/google/connect` → `{ authUrl }` — OAuth 2.0 authorization code + PKCE, `access_type=offline`, scopes
+  `openid email calendar.events.readonly drive.readonly`. State is single use, 10 minutes.
+- `GET /api/google/callback?state&code` — browser redirect target; exchanges the code, stores the tokens encrypted
+  (AES-256-GCM), starts a first scan, returns a small HTML page.
+- `POST /api/google/disconnect` → revokes the refresh token at Google (best effort) and deletes it.
+- `GET /api/calendar/candidates` → `CalendarCandidate[]`
+- `POST /api/calendar/scan` → `CalendarScanResponse` — reads the next `STAGEHAND_CALENDAR_DAYS` of the primary
+  calendar (timed events, 15 min–12 h, not declined/cancelled). Claude marks the workshops the owner teaches
+  (`suggested` / `not_workshop`), and for suggestions reads the materials and proposes an agenda. Changed events are
+  re-analysed; imported and ignored events keep their state.
+- `POST /api/calendar/candidates/:eventId/import` `{ proposal? }` → `WorkshopSummary` (201). Creates the workshop with
+  `workshop.calendar` set and moves the event's materials into its context. 409 if already imported.
+- `POST /api/calendar/candidates/:eventId/ignore` → `{ ok: true }`
+
+## Workshop materials (context)
+
+- `GET /api/workshops/:wid/context` (owner or plugin) → `WorkshopContext { status, sources, brief, error, updatedAt }`
+- `POST /api/workshops/:wid/context/sources` (owner) `{kind:'link', url}` | `{kind:'note', title, text}` →
+  `WorkshopContext`. Google Docs/Slides/Sheets/Drive links are read through Drive (needs Google connected); other links
+  through the guarded web fetcher (http/https on 80/443 only, public addresses only, ≤ 4 MB, ≤ 3 redirects).
+- `DELETE /api/workshops/:wid/context/sources/:sourceId` (owner) → `WorkshopContext`
+- `POST /api/workshops/:wid/context/rebuild` (owner) → `WorkshopContext` (status `building`; re-fetches links and
+  rewrites Claude's brief in the background; `snapshot.context` updates when done)
+
+Answer drafts appear on alerts as `alert.answer` (see `AnswerDraft` in `packages/shared/src/schemas.ts`). Session
+actions: `request_answer {alertId}`, `approve_answer {alertId, text?}` (queues the text for the extension and
+acknowledges the alert), `skip_answer {alertId}`; plugins may use all three.
 
 ## Live stream
 
