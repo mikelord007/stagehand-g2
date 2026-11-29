@@ -46,12 +46,6 @@ export const zoomAdapter: Adapter = {
       // Say what the page looks like instead of guessing (class names and counts only).
       return { state: 'unsupported_layout', detail: clip(`Chat panel found, messages not recognised (${describeDom(doc, location)})`, 200), messages: [] };
     }
-    return { state: 'unsupported_layout', detail: clip(`Chat items found but not understood (${describeDom(doc, location)})`, 200), messages: [] };
-    }
-    if (messages.length === 0 && list === panel && hasTextContent(list)) {
-      // No list and no items recognised: say what the page looks like instead of guessing.
-      return { state: 'unsupported_layout', detail: clip(`Chat panel found, messages not recognised (${describeDom(doc, location)})`, 200), messages: [] };
-    }
     return {
       state: 'capturing',
       detail: messages.length ? 'Chat panel open' : 'Chat panel open — no messages yet',
