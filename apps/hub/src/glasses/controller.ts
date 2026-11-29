@@ -82,6 +82,9 @@ export class GlassesController {
   private unsubscribeHub: (() => void) | null = null;
   private lastSnapshot: Snapshot | null = null;
   private lastOnline: boolean | null = null;
+  private lastNoWorkshop = false;
+  /** Workshop of the last snapshot: a different one means the owner's active workshop changed. */
+  private lastWorkshopId: string | null = null;
   private lastReport: { key: string; at: number } | null = null;
   private renderedAlertId: string | null = null;
   device: DeviceSnapshot = { connectType: null, model: null, batteryLevel: null, isWearing: null };
@@ -127,13 +130,24 @@ export class GlassesController {
   private onHubChange(force = false): void {
     const st = this.hub.state;
     const online = st.live === 'open';
-    if (!force && st.snapshot === this.lastSnapshot && online === this.lastOnline) return;
+    if (!force && st.snapshot === this.lastSnapshot && online === this.lastOnline && st.noWorkshop === this.lastNoWorkshop) return;
     const snapChanged = st.snapshot !== this.lastSnapshot;
     this.lastSnapshot = st.snapshot;
     this.lastOnline = online;
+    this.lastNoWorkshop = st.noWorkshop;
+    const wid = st.snapshot?.workshop.id ?? null;
+    if ((wid && this.lastWorkshopId && wid !== this.lastWorkshopId) || st.noWorkshop) this.resetForNewWorkshop();
+    this.lastWorkshopId = st.noWorkshop ? null : (wid ?? this.lastWorkshopId);
     // While an action is in flight, focus rules run after it completes (see send()).
     if (snapChanged && !this.ui.get().busy) this.applyFocusRules(st.snapshot);
     void this.render();
+  }
+
+  /** The phone now follows another workshop (or none): drop per-workshop view state. */
+  private resetForNewWorkshop(): void {
+    this.view = { page: 'home', questionIndex: 0 };
+    this.flash = null;
+    this.renderedAlertId = null;
   }
 
   /** New alert (or a recurrence) becoming the focus switches to the alert page exactly once. */
@@ -161,7 +175,9 @@ export class GlassesController {
     const st = this.hub.state;
     const online = st.live === 'open';
     const offlineForMs = online || st.offlineSince === null ? 0 : Date.now() - st.offlineSince;
-    const page = buildGlassesPage(st.snapshot, this.view, { online, offlineForMs }, this.hub.serverNow());
+    let page = buildGlassesPage(st.snapshot, this.view, { online, offlineForMs }, this.hub.serverNow());
+    // Same containers and menu as the connecting page (text upgrade only, no rebuild).
+    if (!st.snapshot && st.noWorkshop) page = { ...page, body: 'Waiting for a workshop.\nCreate or import one on your computer.' };
     const busy = this.ui.get().busy;
     if (busy) return { ...page, footer: busy };
     if (this.flash) {

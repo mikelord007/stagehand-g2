@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import {
+  ActiveWorkshopResponse,
   ApiError,
   CalendarCandidate,
   CalendarScanResponse,
@@ -188,11 +189,20 @@ export class ApiClient {
   newSession(wid: string) {
     return this.request('POST', `/api/workshops/${enc(wid)}/sessions`, {});
   }
-  createPairingCode(wid: string, kind: ClientKind) {
-    return this.request('POST', `/api/workshops/${enc(wid)}/pairing-codes`, { kind }, CreatePairingCodeResponse);
+  /** Account-level code: the device follows whichever workshop is active. */
+  createPairingCode(kind: ClientKind) {
+    return this.request('POST', '/api/pairing-codes', { kind }, CreatePairingCodeResponse);
   }
-  listClients(wid: string) {
-    return this.request('GET', `/api/workshops/${enc(wid)}/clients`, undefined, zod.array(PairedClient));
+  /** Every device paired to the owner's account (all workshops). */
+  listClients() {
+    return this.request('GET', '/api/clients', undefined, zod.array(PairedClient));
+  }
+  /** The workshop paired devices follow right now. */
+  activeWorkshop() {
+    return this.request('GET', '/api/active-workshop', undefined, ActiveWorkshopResponse);
+  }
+  setActiveWorkshop(workshopId: string) {
+    return this.request('POST', '/api/active-workshop', { workshopId }, ActiveWorkshopResponse);
   }
   revokeClient(cid: string) {
     return this.request('POST', `/api/clients/${enc(cid)}/revoke`, {}, OkResponse);

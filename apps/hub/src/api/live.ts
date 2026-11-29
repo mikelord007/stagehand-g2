@@ -7,11 +7,14 @@ export interface LiveEvents {
   onState(state: LiveState, info: { attempt: number; nextRetryAt: number | null; error: string | null }): void;
   onOffset(offsetMs: number): void;
   onAuthFailed(message: string): void;
+  /** Plugins only: the owner has no workshop yet (a snapshot follows once one exists). */
+  onNoWorkshop?(message: string): void;
 }
 
 export interface LiveOptions {
   baseUrl: string;
   token: string;
+  /** Owners: the workshop to watch. Plugins: ignored by the server (they follow the active workshop); '' is fine. */
   workshopId: string;
   events: LiveEvents;
   /** Injectable for tests. */
@@ -161,6 +164,10 @@ export class LiveConnection {
       case 'snapshot':
         if (this.state !== 'open') this.setState('open', null);
         this.opts.events.onSnapshot(msg.snapshot);
+        break;
+      case 'no_workshop':
+        if (this.state !== 'open') this.setState('open', null);
+        this.opts.events.onNoWorkshop?.(msg.message);
         break;
       case 'pong':
         this.clock.add(sampleOffset(msg.clientTime, msg.serverTime, Date.now()));
