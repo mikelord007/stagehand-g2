@@ -5,17 +5,26 @@ import { randomId } from '@stagehand/shared';
 
 export type PrincipalKind = 'owner' | 'plugin' | 'extension';
 
+/**
+ * `plugin` = an app device (phone WebView or browser) with full rights on its account. `owner` = a legacy
+ * setup-code token with the same rights but no device row. `extension` = chat capture only.
+ */
 export interface Principal {
   kind: PrincipalKind;
+  /** The account. Every authorization decision is scoped to it. */
   ownerId: string;
-  /**
-   * Owner tokens: null. Device tokens (extension / plugin): the owner's *active* workshop, resolved on every
-   * request — devices are paired once to the account and follow whichever workshop is live.
-   */
+  /** The account's *active* workshop, resolved on every request — devices follow whichever workshop is live. */
   workshopId: string | null;
   clientId: string | null;
   tokenHash: string;
 }
+
+/** App tokens (app devices and legacy owner tokens) have full rights on their own account. */
+export function isApp(p: Principal): boolean {
+  return p.kind === 'owner' || p.kind === 'plugin';
+}
+
+export const DEFAULT_LABELS = { plugin: 'Stagehand app', extension: 'Browser extension' } as const;
 
 export class HttpError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) {
@@ -55,15 +64,79 @@ export function safeEqual(a: string, b: string): boolean {
 
 /* ------------------------------------------------------------------ owner */
 
-export function ensureOwner(db: DB, now = Date.now()): string {
-  const row = db.prepare('SELECT id FROM owners ORDER BY created_at LIMIT 1').get() as { id: string } | undefined;
-  if (row) return row.id;
+export function createAccount(db: DB, now = Date.now(), google: { sub: string; email: string | null } | null = null): string {
   const id = randomId('own');
-  db.prepare('INSERT INTO owners (id, created_at) VALUES (?, ?)').run(id, now);
+  db.prepare('INSERT INTO owners (id, created_at, google_sub, email) VALUES (?, ?, ?, ?)').run(id, now, google?.sub ?? null, google?.email ?? null);
   return id;
 }
 
-/** Mint a single-use owner login code (valid 15 minutes). Only reachable via the server CLI. */
+/**
+ * The local (setup-code) account: the oldest account that is not bound to a Google identity, created if missing.
+ * Accounts that sign in with Google are never handed out by a setup code unless the operator names them
+ * (`npm run bootstrap -- --email someone@example.com`).
+ */
+export function ensureOwner(db: DB, now = Date.now()): string {
+  const row = db.prepare('SELECT id FROM owners WHERE google_sub IS NULL ORDER BY created_at, rowid LIMIT 1').get() as { id: string } | undefined;
+  return row?.id ?? createAccount(db, now);
+}
+
+export function accountByEmail(db: DB, email: string): string | null {
+  const row = db.prepare('SELECT id FROM owners WHERE lower(email) = ? ORDER BY created_at LIMIT 1').get(email.trim().toLowerCase()) as { id: string } | undefined;
+  return row?.id ?? null;
+}
+
+/** Email shown for the account: its Google sign-in identity, else the connected calendar's account. */
+export function accountEmail(db: DB, ownerId: string): string | null {
+  const row = db
+    .prepare('SELECT o.email AS email, g.email AS calendar_email FROM owners o LEFT JOIN google_accounts g ON g.owner_id = o.id WHERE o.id = ?')
+    .get(ownerId) as { email: string | null; calendar_email: string | null } | undefined;
+  return row?.email ?? row?.calendar_email ?? null;
+}
+
+/** True once any account has a usable app token (app device or legacy owner token). */
+export function hasAppSignIn(db: DB, now = Date.now()): boolean {
+  const row = db
+    .prepare(
+      `SELECT 1 AS x FROM tokens t LEFT JOIN paired_clients c ON c.id = t.client_id
+        WHERE t.kind IN ('owner', 'plugin') AND t.revoked_at IS NULL AND t.expires_at >= ? AND c.revoked_at IS NULL LIMIT 1`,
+    )
+    .get(now);
+  return row !== undefined;
+}
+
+/** A new device of the account with its bearer token (stored hashed). */
+export function issueDevice(db: DB, ownerId: string, kind: 'extension' | 'plugin', label: string | undefined, tokenTtlMs: number, now = Date.now()) {
+  const clientId = randomId('cli');
+  const expiresAt = now + tokenTtlMs;
+  db.prepare('INSERT INTO paired_clients (id, owner_id, kind, label, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    clientId,
+    ownerId,
+    kind,
+    (label?.trim() || DEFAULT_LABELS[kind]).slice(0, 80),
+    now,
+    expiresAt,
+  );
+  const token = newToken(kind);
+  db.prepare('INSERT INTO tokens (token_hash, kind, owner_id, workshop_id, client_id, created_at, expires_at) VALUES (?, ?, ?, NULL, ?, ?, ?)').run(
+    hashSecret(token),
+    kind,
+    ownerId,
+    clientId,
+    now,
+    expiresAt,
+  );
+  return { token, clientId, expiresAt };
+}
+
+/** The body every app sign-in returns (setup code, Google login). */
+export function appSignIn(db: DB, ownerId: string, label: string | undefined, tokenTtlMs: number, now = Date.now()) {
+  const d = issueDevice(db, ownerId, 'plugin', label, tokenTtlMs, now);
+  const wid = activeWorkshopId(db, ownerId);
+  const w = wid ? (db.prepare('SELECT title FROM workshops WHERE id = ?').get(wid) as { title: string }) : null;
+  return { ...d, kind: 'plugin' as const, ownerId, email: accountEmail(db, ownerId), workshopId: wid, workshopTitle: w?.title ?? null };
+}
+
+/** Mint a single-use setup code (valid 15 minutes). Only reachable via the server CLI and the startup log. */
 export function createOwnerLoginCode(db: DB, ownerId: string, now = Date.now(), ttlMs = 15 * 60_000): { code: string; expiresAt: number } {
   const code = newShortCode(10);
   db.prepare('INSERT INTO owner_login_codes (code_hash, owner_id, expires_at) VALUES (?, ?, ?)').run(
@@ -74,16 +147,28 @@ export function createOwnerLoginCode(db: DB, ownerId: string, now = Date.now(), 
   return { code, expiresAt: now + ttlMs };
 }
 
-export function redeemOwnerLoginCode(db: DB, code: string, ttlMs: number, now = Date.now()) {
+/** Marks the setup code used and returns its account. Call inside a transaction. */
+function consumeSetupCode(db: DB, code: string, now: number): string {
   const h = hashSecret(normalizeCode(code));
+  const row = db.prepare('SELECT owner_id, expires_at, used_at FROM owner_login_codes WHERE code_hash = ?').get(h) as
+    | { owner_id: string; expires_at: number; used_at: number | null }
+    | undefined;
+  if (!row) throw new HttpError(401, 'invalid_code', 'Login code is invalid');
+  if (row.used_at !== null) throw new HttpError(401, 'code_used', 'Login code was already used');
+  if (row.expires_at < now) throw new HttpError(401, 'code_expired', 'Login code has expired');
+  db.prepare('UPDATE owner_login_codes SET used_at = ? WHERE code_hash = ?').run(now, h);
+  return row.owner_id;
+}
+
+/** Setup code → app-device token (full rights, has a device row so it can report glasses status). */
+export function redeemSetupCode(db: DB, code: string, label: string | undefined, ttlMs: number, now = Date.now()) {
+  return tx(db, () => appSignIn(db, consumeSetupCode(db, code, now), label, ttlMs, now));
+}
+
+/** Legacy: setup code → owner token without a device row. */
+export function redeemOwnerLoginCode(db: DB, code: string, ttlMs: number, now = Date.now()) {
   return tx(db, () => {
-    const row = db.prepare('SELECT owner_id, expires_at, used_at FROM owner_login_codes WHERE code_hash = ?').get(h) as
-      | { owner_id: string; expires_at: number; used_at: number | null }
-      | undefined;
-    if (!row) throw new HttpError(401, 'invalid_code', 'Login code is invalid');
-    if (row.used_at !== null) throw new HttpError(401, 'code_used', 'Login code was already used');
-    if (row.expires_at < now) throw new HttpError(401, 'code_expired', 'Login code has expired');
-    db.prepare('UPDATE owner_login_codes SET used_at = ? WHERE code_hash = ?').run(now, h);
+    const row = { owner_id: consumeSetupCode(db, code, now) };
     const token = newToken('owner');
     const expiresAt = now + ttlMs;
     db.prepare(
@@ -136,7 +221,7 @@ export function createPairingCode(db: DB, ownerId: string, kind: 'extension' | '
 
 export function redeemPairingCode(
   db: DB,
-  input: { code: string; label: string; kind: 'extension' | 'plugin' },
+  input: { code: string; label?: string; kind: 'extension' | 'plugin' },
   tokenTtlMs: number,
   now = Date.now(),
 ) {
@@ -150,15 +235,7 @@ export function redeemPairingCode(
     if (row.expires_at < now) throw new HttpError(401, 'code_expired', 'Pairing code has expired');
     if (row.kind !== input.kind) throw new HttpError(401, 'wrong_kind', `This code is for a ${row.kind}, not a ${input.kind}`);
     db.prepare('UPDATE pairing_codes SET used_at = ? WHERE code_hash = ?').run(now, h);
-    const clientId = randomId('cli');
-    const expiresAt = now + tokenTtlMs;
-    db.prepare(
-      'INSERT INTO paired_clients (id, owner_id, kind, label, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(clientId, row.owner_id, input.kind, input.label.slice(0, 80), now, expiresAt);
-    const token = newToken(input.kind);
-    db.prepare(
-      'INSERT INTO tokens (token_hash, kind, owner_id, workshop_id, client_id, created_at, expires_at) VALUES (?, ?, ?, NULL, ?, ?, ?)',
-    ).run(hashSecret(token), input.kind, row.owner_id, clientId, now, expiresAt);
+    const { token, clientId, expiresAt } = issueDevice(db, row.owner_id, input.kind, input.label, tokenTtlMs, now);
     const wid = activeWorkshopId(db, row.owner_id);
     const w = wid ? (db.prepare('SELECT title FROM workshops WHERE id = ?').get(wid) as { title: string }) : null;
     return { token, clientId, kind: input.kind, workshopId: wid, workshopTitle: w?.title ?? null, expiresAt };
@@ -182,8 +259,7 @@ export function resolveToken(db: DB, token: string | null | undefined, now = Dat
     | undefined;
   if (!row) return null;
   if (row.revoked_at !== null || row.client_revoked !== null || row.expires_at < now) return null;
-  const workshopId = row.kind === 'owner' ? null : activeWorkshopId(db, row.owner_id);
-  return { kind: row.kind, ownerId: row.owner_id, workshopId, clientId: row.client_id, tokenHash: h };
+  return { kind: row.kind, ownerId: row.owner_id, workshopId: activeWorkshopId(db, row.owner_id), clientId: row.client_id, tokenHash: h };
 }
 
 export function bearerFrom(header: string | undefined): string | null {
@@ -202,13 +278,14 @@ export function revokeToken(db: DB, tokenHash: string, now = Date.now()): void {
   db.prepare('UPDATE tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE token_hash = ?').run(now, tokenHash);
 }
 
-/** Authorization: may this principal read/control the given workshop? */
-export function canAccessWorkshop(db: DB, p: Principal, workshopId: string, need: 'read' | 'control' | 'manage'): boolean {
+/**
+ * Authorization: may this principal read/control/manage the given workshop? Only app tokens of the account that
+ * owns it; extension tokens never read workshop state, and no token reaches another account's workshop.
+ */
+export function canAccessWorkshop(db: DB, p: Principal, workshopId: string, _need: 'read' | 'control' | 'manage'): boolean {
   const w = db.prepare('SELECT owner_id FROM workshops WHERE id = ?').get(workshopId) as { owner_id: string } | undefined;
   if (!w || w.owner_id !== p.ownerId) return false;
-  if (p.kind === 'owner') return true;
-  if (p.kind === 'plugin') return p.workshopId === workshopId && need !== 'manage';
-  return false; // extension tokens never read workshop state
+  return isApp(p);
 }
 
 /* ----------------------------------------------------------- rate limit */

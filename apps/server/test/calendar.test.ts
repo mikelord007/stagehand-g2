@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CalendarCandidate, CalendarScanResponse, GoogleStatus, Snapshot, WorkshopContext, WorkshopSummary } from '@stagehand/shared';
 import { setup, type Ctx } from './helpers.js';
+import { FakeGoogle } from './fakeGoogle.js';
 import { ScriptedLlm, type LlmRequest } from '../src/intelligence/llm.js';
 import type { GEvent } from '../src/integrations/google.js';
 import type { WebFetcher } from '../src/integrations/web.js';
@@ -25,44 +26,6 @@ function event(id: string, summary: string, description: string, extra: Partial<
     attendees: [{ email: 'me@x', self: true, organizer: true, responseStatus: 'accepted' }, { email: 'a@x' }, { email: 'b@x' }],
     hangoutLink: 'https://meet.google.com/abc-defg-hij',
     ...extra,
-  };
-}
-
-class FakeGoogle {
-  events: GEvent[] = [];
-  calls: string[] = [];
-  refreshes = 0;
-  accessToken = 'at-1';
-  files: Record<string, { name: string; mimeType: string; text?: string; bytes?: Buffer }> = {};
-
-  fetch: typeof fetch = async (input, init) => {
-    const url = String(input);
-    this.calls.push(`${init?.method ?? 'GET'} ${url.split('?')[0]}`);
-    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-    if (url.startsWith('https://oauth2.googleapis.com/token')) {
-      const form = new URLSearchParams(String(init?.body));
-      if (form.get('grant_type') === 'authorization_code') {
-        if (form.get('code') !== 'good-code' || !form.get('code_verifier')) return json({ error: 'invalid_grant' }, 400);
-        return json({ access_token: this.accessToken, expires_in: 3600, refresh_token: 'rt-secret-123', scope: 'openid email https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/drive.readonly' });
-      }
-      this.refreshes++;
-      this.accessToken = `at-${this.refreshes + 1}`;
-      return json({ access_token: this.accessToken, expires_in: 3600 });
-    }
-    if (url.startsWith('https://oauth2.googleapis.com/revoke')) return json({});
-    if (url.startsWith('https://openidconnect.googleapis.com/v1/userinfo')) return json({ email: 'teacher@example.com' });
-    const auth = new Headers(init?.headers).get('authorization');
-    if (auth !== `Bearer ${this.accessToken}`) return json({ error: 'unauthorized' }, 401);
-    if (url.includes('/calendar/v3/calendars/primary/events')) return json({ items: this.events });
-    const m = /\/drive\/v3\/files\/([^/?]+)(\/export)?/.exec(url);
-    if (m) {
-      const f = this.files[m[1]!];
-      if (!f) return json({ error: 'not found' }, 404);
-      if (m[2]) return new Response(f.text ?? '', { status: 200 });
-      if (url.includes('alt=media')) return new Response(f.bytes ?? Buffer.from(f.text ?? ''), { status: 200 });
-      return json({ id: m[1], name: f.name, mimeType: f.mimeType, webViewLink: `https://docs.google.com/presentation/d/${m[1]}/edit` });
-    }
-    return json({ error: 'unexpected' }, 500);
   };
 }
 
@@ -144,12 +107,13 @@ describe('Google connection', () => {
     await ctx.app.calendar.drain();
   });
 
-  it('rejects calendar routes for plugin and extension tokens', async () => {
+  it('rejects calendar routes for extension tokens; app devices may use them', async () => {
     ctx = await setup({ config: googleConfig });
-    for (const t of [ctx.pluginToken, ctx.extToken]) {
-      expect((await ctx.app.fastify.inject({ method: 'POST', url: '/api/calendar/scan', headers: H(t) })).statusCode).toBe(403);
-      expect((await ctx.app.fastify.inject({ url: '/api/google/status', headers: H(t) })).statusCode).toBe(403);
+    for (const [method, url] of [['POST', '/api/calendar/scan'], ['GET', '/api/google/status'], ['GET', '/api/calendar/candidates'], ['POST', '/api/google/connect'], ['POST', '/api/google/disconnect']] as const) {
+      expect((await ctx.app.fastify.inject({ method, url, headers: H(ctx.extToken) })).statusCode).toBe(403);
     }
+    expect((await ctx.app.fastify.inject({ url: '/api/google/status', headers: H(ctx.pluginToken) })).statusCode).toBe(200);
+    expect((await ctx.app.fastify.inject({ method: 'POST', url: '/api/calendar/scan', headers: H(ctx.pluginToken) })).json().error).toBe('google_not_connected');
   });
 
   it('refreshes an expired access token', async () => {
@@ -262,7 +226,7 @@ describe('calendar scan and import', () => {
 });
 
 describe('materials', () => {
-  it('owner adds a note and a link, removes one; plugin can read but not edit', async () => {
+  it('owner adds a note and a link, removes one; app devices can edit too, extensions cannot even read', async () => {
     ctx = await setup({ config: googleConfig, llm: llm(), web: fakeWeb });
     const wid = ctx.workshop.workshop.id;
     const add = (payload: Record<string, unknown>, t = ctx!.owner) => ctx!.app.fastify.inject({ method: 'POST', url: `/api/workshops/${wid}/context/sources`, headers: H(t), payload });
@@ -272,8 +236,13 @@ describe('materials', () => {
     const failed = (await add({ kind: 'link', url: 'https://unreachable.example/x' })).json() as WorkshopContext;
     expect(failed.sources.find((s) => s.status === 'failed')?.error).toBeTruthy();
     expect((await add({ kind: 'link', url: 'https://docs.google.com/document/d/abcdefghijklmnop/edit' })).statusCode).toBe(409); // Google not connected
-    expect((await add({ kind: 'note', title: 'x', text: 'y' }, ctx.pluginToken)).statusCode).toBe(403);
+    expect((await add({ kind: 'note', title: 'x', text: 'y' }, ctx.extToken)).statusCode).toBe(403);
+    expect((await ctx.app.fastify.inject({ url: `/api/workshops/${wid}/context`, headers: H(ctx.extToken) })).statusCode).toBe(403);
     expect((await ctx.app.fastify.inject({ url: `/api/workshops/${wid}/context`, headers: H(ctx.pluginToken) })).statusCode).toBe(200);
+    const byPhone = (await add({ kind: 'note', title: 'From the phone', text: 'added on the phone' }, ctx.pluginToken)).json() as WorkshopContext;
+    expect(byPhone.sources).toHaveLength(4);
+    const phoneNote = byPhone.sources.find((s) => s.title === 'From the phone')!;
+    expect((await ctx.app.fastify.inject({ method: 'DELETE', url: `/api/workshops/${wid}/context/sources/${phoneNote.id}`, headers: H(ctx.pluginToken) })).statusCode).toBe(200);
     const del = await ctx.app.fastify.inject({ method: 'DELETE', url: `/api/workshops/${wid}/context/sources/${failed.sources.find((s) => s.status === 'failed')!.id}`, headers: H(ctx.owner) });
     expect((del.json() as WorkshopContext).sources).toHaveLength(2);
     await ctx.app.context.drain();

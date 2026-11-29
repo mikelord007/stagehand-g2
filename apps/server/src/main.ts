@@ -6,7 +6,8 @@ const config = loadConfig();
 const app = await buildApp({ config });
 await app.fastify.listen({ host: config.host, port: config.port });
 const ai = app.core.engine.aiStatus('-', DEFAULT_SETTINGS);
-app.fastify.log.info({ aiMode: ai.mode, aiReason: ai.reason, model: ai.model }, `Stagehand server listening on http://${config.host}:${config.port}`);
+app.fastify.log.info({ aiMode: ai.mode, aiReason: ai.reason, model: ai.model }, `Stagehand server listening on ${config.host}:${config.port}; public URL ${config.publicUrl}`);
+app.logSetupCodeIfNeeded();
 
 const shutdown = async (signal: string) => {
   app.fastify.log.info(`received ${signal}, shutting down`);

@@ -8,6 +8,7 @@ import { fetchMaterial, materialRefs, meetingLink, type MaterialRef } from './in
 import type { WebFetcher } from './integrations/web.js';
 import type { Llm } from './intelligence/llm.js';
 import { detectWorkshops, normalizeAgenda, proposeAgenda, type DetectInputEvent } from './intelligence/workshopAi.js';
+import { ACCOUNT_BUDGET_REASON, type AiBudget } from './aiBudget.js';
 
 /**
  * Finds upcoming workshops on the owner's Google Calendar. Claude decides which events are
@@ -49,6 +50,8 @@ export interface CalendarDeps {
   now: () => number;
   days: number;
   fetchWebLinks: boolean;
+  /** Per-account daily budget across all AI features. */
+  budget: AiBudget;
   log: (msg: string, extra?: Record<string, unknown>) => void;
 }
 
@@ -163,9 +166,11 @@ export class CalendarService {
     }
 
     // 2. Claude: which pending events are workshops?
-    if (this.d.llm.available) {
+    const aiReason = !this.d.llm.available ? (this.d.llm.unavailableReason ?? 'AI unavailable') : !this.d.budget.left(ownerId) ? `${ACCOUNT_BUDGET_REASON}; workshops are detected again tomorrow (UTC)` : null;
+    if (aiReason === null) {
       const pending = this.list(ownerId).filter((c) => c.status === 'pending');
       for (let i = 0; i < pending.length; i += DETECT_BATCH) {
+        if (!this.d.budget.left(ownerId)) break;
         const batch = pending.slice(i, i + DETECT_BATCH);
         const input: DetectInputEvent[] = batch.map((c) => {
           const ev = this.stored(ownerId, c.eventId)!;
@@ -173,12 +178,14 @@ export class CalendarService {
         });
         try {
           const r = await detectWorkshops(this.d.llm, input);
+          this.d.budget.add(ownerId, r.tokens);
           for (const c of batch) {
             const res = r.results.get(c.eventId);
             if (!res) continue;
             this.update(ownerId, c.eventId, { status: res.isWorkshop ? 'suggested' : 'not_workshop', detection: { confidence: res.confidence, reason: res.reason } });
           }
         } catch (e) {
+          this.d.budget.addFromError(ownerId, e);
           this.d.log('workshop detection failed', { error: String(e).slice(0, 200) });
         }
       }
@@ -186,15 +193,17 @@ export class CalendarService {
       // 3. For suggested workshops: read the materials and propose an agenda.
       const needProposal = this.list(ownerId).filter((c) => c.status === 'suggested' && !c.proposal).slice(0, MAX_PROPOSALS_PER_SCAN);
       for (const c of needProposal) {
+        if (!this.d.budget.left(ownerId)) break;
         try {
           await this.prepare(ownerId, c.eventId);
         } catch (e) {
+          this.d.budget.addFromError(ownerId, e);
           this.d.log('agenda proposal failed', { eventId: c.eventId, error: String(e).slice(0, 200) });
         }
       }
     }
     this.d.google.setSyncResult(ownerId, null);
-    return { candidates: this.list(ownerId), scannedEvents: events.length, ai: this.d.llm.available ? 'used' : 'unavailable' };
+    return { candidates: this.list(ownerId), scannedEvents: events.length, ai: aiReason === null ? 'used' : 'unavailable', aiReason };
   }
 
   private toStored(ev: GEvent): StoredEvent {
@@ -238,6 +247,7 @@ export class CalendarService {
       kind: string; title: string; url: string | null; text: string | null; pdf_base64: string | null;
     }[];
     const r = await proposeAgenda(this.d.llm, { title: ev.title, description: ev.description, durationMin: ev.durationMin }, docsFromRows(rows));
+    this.d.budget.add(ownerId, r.tokens);
     this.update(ownerId, eventId, { proposal: { title: r.title, totalDurationSec: ev.durationMin * 60, sections: r.sections } });
   }
 

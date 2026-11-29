@@ -7,6 +7,7 @@ import { driveFileId, fetchMaterial, type FetchedMaterial, type MaterialRef } fr
 import type { WebFetcher } from './integrations/web.js';
 import type { Llm } from './intelligence/llm.js';
 import { writeBrief, type MaterialDoc } from './intelligence/workshopAi.js';
+import { ACCOUNT_BUDGET_REASON, type AiBudget } from './aiBudget.js';
 
 /**
  * Workshop context ("materials"): the calendar event text, slides/docs/PDFs and linked pages Claude
@@ -74,6 +75,8 @@ export interface ContextDeps {
   google: GoogleService;
   web: WebFetcher;
   fetchWebLinks: boolean;
+  /** Per-account daily budget across all AI features. */
+  budget: AiBudget;
   /** Called when a workshop's context changes (so snapshots refresh). */
   notifyWorkshop: (workshopId: string) => void;
   log: (msg: string, extra?: Record<string, unknown>) => void;
@@ -190,11 +193,14 @@ export class ContextService {
     const docs = this.docs(workshopId);
     if (docs.length === 0) return this.setStatus(workshopId, 'empty', null, null);
     if (!this.d.llm.available) return this.setStatus(workshopId, 'ready', `No brief: ${this.d.llm.unavailableReason ?? 'AI unavailable'}. Answers need the AI.`, null);
+    if (!this.d.budget.left(w.ownerId)) return this.setStatus(workshopId, 'ready', `No brief: ${ACCOUNT_BUDGET_REASON}. Try Rebuild tomorrow (UTC).`);
     this.setStatus(workshopId, 'building', null);
     try {
       const r = await writeBrief(this.d.llm, w.title, docs);
+      this.d.budget.add(w.ownerId, r.tokens);
       this.setStatus(workshopId, 'ready', null, r.brief);
     } catch (e) {
+      this.d.budget.addFromError(w.ownerId, e);
       this.d.log('brief failed', { workshopId, error: String(e) });
       this.setStatus(workshopId, 'failed', 'Claude could not write the brief; try Rebuild', null);
     }

@@ -26,14 +26,13 @@ import {
   type WorkshopInput,
   type WorkshopPatch,
   type WorkshopSummary,
-  PLUGIN_ALLOWED_ACTIONS,
 } from '@stagehand/shared';
 import * as timer from '@stagehand/shared';
 import type { Config } from './config.js';
 import type { DB } from './db.js';
 import { tx } from './db.js';
 import * as repo from './repo.js';
-import { HttpError, canAccessWorkshop, setActiveWorkshop, type Principal } from './auth.js';
+import { HttpError, canAccessWorkshop, isApp, setActiveWorkshop, type Principal } from './auth.js';
 import { Engine } from './intelligence/engine.js';
 import type { Classifier } from './intelligence/ai.js';
 import { approveAnswer, outboxPending, skipAnswer } from './answers.js';
@@ -132,13 +131,12 @@ export class Core {
   }
 
   listWorkshops(p: Principal): WorkshopSummary[] {
-    if (p.kind === 'owner') return repo.listWorkshops(this.db, p.ownerId).map((w) => this.summary(w));
-    if (p.kind === 'plugin') return p.workshopId ? [this.summary(this.requireWorkshop(p, p.workshopId, 'read'))] : [];
-    throw new HttpError(403, 'forbidden', 'Not allowed');
+    if (!isApp(p)) throw new HttpError(403, 'forbidden', 'Not allowed');
+    return repo.listWorkshops(this.db, p.ownerId).map((w) => this.summary(w));
   }
 
   createWorkshop(p: Principal, input: WorkshopInput, calendar: Workshop['calendar'] = null): WorkshopSummary {
-    if (p.kind !== 'owner') throw new HttpError(403, 'forbidden', 'Only the owner can create workshops');
+    if (!isApp(p)) throw new HttpError(403, 'forbidden', 'Sign in to the app to create workshops');
     validateSections(input.sections);
     const now = this.now();
     const w: Workshop = {
@@ -161,7 +159,7 @@ export class Core {
     return this.summary(w);
   }
 
-  /** Owner picked a workshop in the dashboard: paired devices follow it unless another run is live. */
+  /** A workshop was picked in the app: every device of the account follows it unless another run is live. */
   selectWorkshop(p: Principal, workshopId: string): void {
     const w = this.requireWorkshop(p, workshopId, 'manage');
     setActiveWorkshop(this.db, w.ownerId, w.id);
@@ -242,7 +240,6 @@ export class Core {
 
   applyAction(p: Principal, sessionId: string, action: SessionAction): { duplicate: boolean } {
     const { session, workshop } = this.requireSession(p, sessionId, 'control');
-    if (p.kind === 'plugin' && !PLUGIN_ALLOWED_ACTIONS.includes(action.type)) throw new HttpError(403, 'forbidden', 'Action not allowed');
     const now = this.now();
     const result = tx(this.db, () => {
       if (!repo.claimAction(this.db, sessionId, action.clientActionId, action.type, now)) return { duplicate: true };
@@ -383,10 +380,10 @@ export class Core {
 
   ingest(p: Principal, req: IngestBatchRequest): IngestBatchResponse {
     if (p.kind !== 'extension') throw new HttpError(403, 'forbidden', 'Extension token required');
-    if (!p.workshopId) throw new HttpError(409, 'no_active_session', 'No workshop yet; create one in the dashboard');
+    if (!p.workshopId) throw new HttpError(409, 'no_active_session', 'No workshop yet; create one in the Stagehand app');
     const workshop = this.requireWorkshopForIngest(p);
     const cur = repo.currentSession(this.db, workshop.id);
-    if (!cur) throw new HttpError(409, 'no_active_session', 'Workshop has no active session; start a new run in the dashboard');
+    if (!cur) throw new HttpError(409, 'no_active_session', 'Workshop has no active session; start a new run in the Stagehand app');
     return this.ingestInto(workshop, cur.session.id, req);
   }
 

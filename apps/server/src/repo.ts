@@ -1,3 +1,4 @@
+import { addAccountTokens } from './aiBudget.js';
 import type { DB } from './db.js';
 import {
   DEFAULT_SETTINGS,
@@ -121,8 +122,11 @@ export function bumpSeq(db: DB, id: string): number {
   db.prepare('UPDATE sessions SET seq = seq + 1 WHERE id = ?').run(id);
   return (db.prepare('SELECT seq FROM sessions WHERE id = ?').get(id) as { seq: number }).seq;
 }
-export function addAiTokens(db: DB, id: string, n: number): void {
+/** Counts AI tokens against the session budget and against its account's daily budget. */
+export function addAiTokens(db: DB, id: string, n: number, now: number): void {
   db.prepare('UPDATE sessions SET ai_tokens_used = ai_tokens_used + ? WHERE id = ?').run(n, id);
+  const s = db.prepare('SELECT owner_id FROM sessions WHERE id = ?').get(id) as { owner_id: string } | undefined;
+  if (s) addAccountTokens(db, s.owner_id, n, now);
 }
 
 /* ---------------------------------------------------------------- messages */

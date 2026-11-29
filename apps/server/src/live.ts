@@ -1,7 +1,7 @@
 import type { WebSocket } from 'ws';
 import { ClientToServer, type ServerToClient } from '@stagehand/shared';
 import type { Core } from './core.js';
-import { resolveToken, type Principal } from './auth.js';
+import { isApp, resolveToken, type Principal } from './auth.js';
 import * as repo from './repo.js';
 
 /**
@@ -13,7 +13,11 @@ import * as repo from './repo.js';
 interface Sub {
   ws: WebSocket;
   principal: Principal;
-  /** Owners: the workshop they opened. Plugins: the owner's active workshop (re-resolved on every push), or null. */
+  /**
+   * true: hello.workshopId was empty, so the socket follows the account's active workshop (re-resolved on every
+   * push). false: the client asked for one specific workshop of its account and stays on it.
+   */
+  follow: boolean;
   workshopId: string | null;
   lastSentSeq: number;
   lastSessionId: string | null;
@@ -59,8 +63,8 @@ export class LiveHub {
         const ids = [...this.dirty];
         this.dirty.clear();
         for (const s of this.subs) {
-          // Plugins follow the active workshop, which may change because of activity in another workshop.
-          if (s.principal.kind === 'plugin' || (s.workshopId && ids.includes(s.workshopId))) this.sendSnapshot(s, false);
+          // Followers track the active workshop, which may change because of activity in another workshop.
+          if (s.follow || (s.workshopId && ids.includes(s.workshopId))) this.sendSnapshot(s, false);
         }
       }, COALESCE_MS);
     }
@@ -94,19 +98,27 @@ export class LiveHub {
       this.subs.delete(s);
       return;
     }
-    if (p.kind === 'plugin' && p.workshopId !== s.workshopId) {
+    if (!isApp(p) || p.ownerId !== s.principal.ownerId) {
+      s.ws.close(4401, 'unauthorized');
+      this.subs.delete(s);
+      return;
+    }
+    if (s.follow && p.workshopId !== s.workshopId) {
       s.workshopId = p.workshopId;
       s.lastSessionId = null;
       force = true;
       if (!s.workshopId) {
-        this.send(s.ws, { type: 'no_workshop', message: 'No workshop yet. Create or import one in the dashboard.' });
+        this.send(s.ws, { type: 'no_workshop', message: 'No workshop yet. Create or import one in the app.' });
         return;
       }
     }
     if (!s.workshopId) {
-      if (force) this.send(s.ws, { type: 'no_workshop', message: 'No workshop yet. Create or import one in the dashboard.' });
+      if (force) this.send(s.ws, { type: 'no_workshop', message: 'No workshop yet. Create or import one in the app.' });
       return;
     }
+    // Authorization is re-derived from the database on every push: only workshops of the token's own account.
+    const w = repo.getWorkshop(this.core.db, s.workshopId);
+    if (!w || w.ownerId !== p.ownerId) return;
     const cur = repo.currentSession(this.core.db, s.workshopId) ?? repo.latestSession(this.core.db, s.workshopId);
     if (!cur) return;
     if (!force && cur.session.id === s.lastSessionId && cur.seq === s.lastSentSeq) return;
@@ -156,14 +168,15 @@ export class LiveHub {
       if (parsed.type === 'hello') {
         if (sub) return;
         const p = resolveToken(this.core.db, parsed.token);
-        if (!p || (p.kind !== 'owner' && p.kind !== 'plugin')) {
+        if (!p || !isApp(p)) {
           this.send(ws, { type: 'error', code: 'unauthorized', message: 'Invalid token' });
           ws.close(4401, 'unauthorized');
           return;
         }
-        // Plugins ignore the requested workshop and follow the owner's active one.
-        const workshopId = p.kind === 'plugin' ? p.workshopId : parsed.workshopId;
-        if (p.kind === 'owner') {
+        // Empty workshopId = follow the account's active workshop; otherwise that workshop, if it is the account's.
+        const follow = parsed.workshopId === '';
+        const workshopId = follow ? p.workshopId : parsed.workshopId;
+        if (!follow) {
           try {
             this.core.requireWorkshop(p, parsed.workshopId, 'read');
           } catch {
@@ -173,7 +186,7 @@ export class LiveHub {
           }
         }
         clearTimeout(helloTimer);
-        sub = { ws, principal: p, workshopId, lastSentSeq: -1, lastSessionId: null, token: parsed.token };
+        sub = { ws, principal: p, follow, workshopId, lastSentSeq: -1, lastSessionId: null, token: parsed.token };
         this.subs.add(sub);
         if (p.kind === 'plugin' && p.clientId) {
           this.core.pluginConnected(p.clientId, true);

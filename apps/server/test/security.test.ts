@@ -57,9 +57,13 @@ describe('pairing', () => {
     expect(statuses.at(-1)).toBe(429);
   });
 
-  it('only the owner can mint pairing codes', async () => {
+  it('app devices can mint pairing codes; extension tokens cannot', async () => {
     ctx = await setup();
-    expect((await inj(ctx, 'POST', `/api/workshops/${ctx.workshop.workshop.id}/pairing-codes`, ctx.pluginToken, { kind: 'extension' })).statusCode).toBe(403);
+    expect((await inj(ctx, 'POST', `/api/workshops/${ctx.workshop.workshop.id}/pairing-codes`, ctx.pluginToken, { kind: 'extension' })).statusCode).toBe(201);
+    expect((await inj(ctx, 'POST', '/api/pairing-codes', ctx.pluginToken, { kind: 'plugin' })).statusCode).toBe(201);
+    expect((await inj(ctx, 'POST', `/api/workshops/${ctx.workshop.workshop.id}/pairing-codes`, ctx.extToken, { kind: 'extension' })).statusCode).toBe(403);
+    expect((await inj(ctx, 'POST', '/api/pairing-codes', ctx.extToken, { kind: 'plugin' })).statusCode).toBe(403);
+    expect((await inj(ctx, 'POST', '/api/pairing-codes')).statusCode).toBe(401);
   });
 });
 
@@ -70,25 +74,55 @@ describe('authorization', () => {
     expect((await inj(ctx, 'GET', `/api/sessions/${ctx.sessionId}/snapshot`, 'shp_not_a_real_token_xxxxxxxxxxxx')).statusCode).toBe(401);
   });
 
-  it('extension tokens can ingest but cannot read state', async () => {
+  it('extension tokens can ingest but cannot read or manage anything', async () => {
     ctx = await setup();
-    expect((await inj(ctx, 'GET', `/api/sessions/${ctx.sessionId}/snapshot`, ctx.extToken)).statusCode).toBe(403);
-    expect((await inj(ctx, 'GET', '/api/workshops', ctx.extToken)).statusCode).toBe(403);
+    const wid = ctx.workshop.workshop.id;
+    const sid = ctx.sessionId;
+    const denied: [string, string, unknown?][] = [
+      ['GET', `/api/sessions/${sid}/snapshot`],
+      ['GET', `/api/sessions/${sid}/messages`],
+      ['GET', `/api/sessions/${sid}/export`],
+      ['GET', `/api/sessions/${sid}/metrics`],
+      ['DELETE', `/api/sessions/${sid}/messages`],
+      ['POST', `/api/sessions/${sid}/actions`, { clientActionId: 'act-12345678', type: 'start' }],
+      ['GET', '/api/workshops'],
+      ['POST', '/api/workshops', { title: 'X', totalDurationSec: 600, sections: [] }],
+      ['GET', `/api/workshops/${wid}`],
+      ['PATCH', `/api/workshops/${wid}`, { title: 'Renamed' }],
+      ['DELETE', `/api/workshops/${wid}`],
+      ['POST', `/api/workshops/${wid}/sessions`, {}],
+      ['GET', `/api/workshops/${wid}/context`],
+      ['POST', `/api/workshops/${wid}/context/rebuild`, {}],
+      ['GET', '/api/clients'],
+      ['POST', '/api/clients/cli_x/revoke', {}],
+      ['POST', '/api/active-workshop', { workshopId: wid }],
+      ['POST', '/api/auth/logout', {}],
+    ];
+    for (const [method, url, body] of denied) {
+      expect((await inj(ctx, method, url, ctx.extToken, body)).statusCode, `${method} ${url}`).toBe(403);
+    }
+    expect((await inj(ctx, 'GET', `/api/workshops/${wid}`, ctx.owner)).json().workshop.title).toBe('Intro to Deploys');
+    const me = (await inj(ctx, 'GET', '/api/me', ctx.extToken)).json();
+    expect(me).toMatchObject({ kind: 'extension', role: 'extension', label: 'test extension' });
   });
 
-  it('plugin tokens cannot ingest, delete data or reach another workshop', async () => {
+  it('app-device tokens reach every workshop of their own account, but cannot ingest', async () => {
     ctx = await setup();
     const other = await inj(ctx, 'POST', '/api/workshops', ctx.owner, { title: 'Other', totalDurationSec: 600, sections: [] });
     const otherSession = other.json().currentSession.id;
     // Devices follow the owner's active workshop; make the original one active again.
     expect((await inj(ctx, 'POST', '/api/active-workshop', ctx.owner, { workshopId: ctx.workshop.workshop.id })).statusCode).toBe(200);
-    expect((await inj(ctx, 'GET', `/api/sessions/${otherSession}/snapshot`, ctx.pluginToken)).statusCode).toBe(404);
+    expect((await inj(ctx, 'GET', `/api/sessions/${otherSession}/snapshot`, ctx.pluginToken)).statusCode).toBe(200);
     expect((await inj(ctx, 'GET', `/api/sessions/${ctx.sessionId}/snapshot`, ctx.pluginToken)).statusCode).toBe(200);
-    expect((await inj(ctx, 'DELETE', `/api/sessions/${ctx.sessionId}/messages`, ctx.pluginToken)).statusCode).toBe(403);
-    expect((await inj(ctx, 'POST', '/api/ingest/batch', ctx.pluginToken, { captureId: 'cap-12345678', sentAt: 1, messages: [] })).statusCode).toBe(403);
-    // Wrong-session actions are refused.
+    expect((await inj(ctx, 'DELETE', `/api/sessions/${ctx.sessionId}/messages`, ctx.pluginToken)).statusCode).toBe(200);
+    for (const t of [ctx.pluginToken, ctx.owner]) {
+      expect((await inj(ctx, 'POST', '/api/ingest/batch', t, { captureId: 'cap-12345678', sentAt: 1, messages: [] })).statusCode).toBe(403);
+      expect((await inj(ctx, 'POST', '/api/ingest/heartbeat', t, {})).statusCode).toBe(403);
+    }
     const r = await inj(ctx, 'POST', `/api/sessions/${otherSession}/actions`, ctx.pluginToken, { clientActionId: 'act-12345678', type: 'start' });
-    expect(r.statusCode).toBe(404);
+    expect(r.statusCode).toBe(200);
+    // Ids that do not exist look exactly like ids of someone else's data.
+    expect((await inj(ctx, 'GET', '/api/sessions/ses_nope/snapshot', ctx.pluginToken)).statusCode).toBe(404);
   });
 
   it('revoked tokens fail immediately', async () => {
@@ -146,7 +180,7 @@ describe('websocket auth', () => {
     expect(await closeCode(ws)).toBe(4401);
   });
 
-  it('rejects extension tokens; plugins only ever see the active workshop', async () => {
+  it('rejects extension tokens; an app device gets the workshop it asks for, or the active one for ""', async () => {
     ctx = await setup();
     const url = await listen(ctx);
     const ws = new WebSocket(url);
@@ -157,12 +191,43 @@ describe('websocket auth', () => {
     const ws2 = new WebSocket(url);
     await new Promise((r) => ws2.on('open', r));
     await inj(ctx, 'POST', '/api/active-workshop', ctx.owner, { workshopId: ctx.workshop.workshop.id });
-    // A plugin asking for a non-active workshop gets the active one instead.
+    // Asking for a specific (non-active) workshop of the account: that one.
     const frames: { type: string; snapshot?: { workshop: { id: string } } }[] = [];
     ws2.on('message', (m) => frames.push(JSON.parse(m.toString())));
     ws2.send(JSON.stringify({ type: 'hello', token: ctx.pluginToken, workshopId: other.json().workshop.id, clientTime: Date.now() }));
     await new Promise((r) => setTimeout(r, 300));
-    expect(frames.find((f) => f.type === 'snapshot')?.snapshot?.workshop.id).toBe(ctx.workshop.workshop.id);
+    expect(frames.find((f) => f.type === 'snapshot')?.snapshot?.workshop.id).toBe(other.json().workshop.id);
     ws2.close();
+    // Empty workshopId: the account's active workshop.
+    const ws3 = new WebSocket(url);
+    await new Promise((r) => ws3.on('open', r));
+    const frames3: { type: string; snapshot?: { workshop: { id: string } } }[] = [];
+    ws3.on('message', (m) => frames3.push(JSON.parse(m.toString())));
+    ws3.send(JSON.stringify({ type: 'hello', token: ctx.pluginToken, workshopId: '', clientTime: Date.now() }));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(frames3.find((f) => f.type === 'snapshot')?.snapshot?.workshop.id).toBe(ctx.workshop.workshop.id);
+    ws3.close();
+    // A workshop id that does not exist (or is someone else's) is refused.
+    const ws4 = new WebSocket(url);
+    await new Promise((r) => ws4.on('open', r));
+    ws4.send(JSON.stringify({ type: 'hello', token: ctx.pluginToken, workshopId: 'wks_nope', clientTime: Date.now() }));
+    expect(await closeCode(ws4)).toBe(4403);
+  });
+
+  it('a revoked device loses its open socket and cannot reconnect', async () => {
+    ctx = await setup();
+    const url = await listen(ctx);
+    const ws = new WebSocket(url);
+    await new Promise((r) => ws.on('open', r));
+    ws.send(JSON.stringify({ type: 'hello', token: ctx.pluginToken, workshopId: '', clientTime: Date.now() }));
+    await new Promise((r) => setTimeout(r, 200));
+    const closed = closeCode(ws);
+    const me = (await inj(ctx, 'GET', '/api/me', ctx.pluginToken)).json();
+    expect((await inj(ctx, 'POST', `/api/clients/${me.clientId}/revoke`, ctx.owner)).statusCode).toBe(200);
+    expect(await closed).toBe(4401);
+    const again = new WebSocket(url);
+    await new Promise((r) => again.on('open', r));
+    again.send(JSON.stringify({ type: 'hello', token: ctx.pluginToken, workshopId: '', clientTime: Date.now() }));
+    expect(await closeCode(again)).toBe(4401);
   });
 });

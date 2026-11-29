@@ -15,6 +15,7 @@ import {
 import type { DB } from '../db.js';
 import { tx } from '../db.js';
 import * as repo from '../repo.js';
+import { ACCOUNT_BUDGET_REASON, accountTokensToday } from '../aiBudget.js';
 import { classifyByRules, TOPIC_PHRASES, TOPIC_TITLES, type Topic } from './rules.js';
 import type { AiInput, Classifier, ValidatedAssignment } from './ai.js';
 
@@ -66,7 +67,7 @@ export interface EngineDeps {
   db: DB;
   now: () => number;
   classifier: Classifier;
-  aiConfig: { debounceMs: number; maxBatch: number; sessionTokenBudget: number; timeoutMs: number; maxRetries: number };
+  aiConfig: { debounceMs: number; maxBatch: number; sessionTokenBudget: number; timeoutMs: number; maxRetries: number; /** Per account per UTC day; 0 or missing = unlimited. */ accountDailyTokenBudget?: number };
   notify: (sessionId: string) => void;
   log?: (msg: string, extra?: Record<string, unknown>) => void;
 }
@@ -100,11 +101,14 @@ export class Engine {
   aiStatus(sessionId: string, settings: SensitivitySettings): AiStatus {
     const rec = repo.getSession(this.d.db, sessionId);
     const used = rec?.aiTokensUsed ?? 0;
-    const base = { ...this.aiState, tokensUsed: used, tokenBudget: this.d.aiConfig.sessionTokenBudget };
+    const accountBudget = this.d.aiConfig.accountDailyTokenBudget ?? 0;
+    const accountUsed = rec ? accountTokensToday(this.d.db, rec.session.ownerId, this.d.now()) : 0;
+    const base = { ...this.aiState, tokensUsed: used, tokenBudget: this.d.aiConfig.sessionTokenBudget, accountTokensUsed: accountUsed, accountTokenBudget: accountBudget };
     const { failing: _f, ...rest } = base;
     if (!settings.aiEnabled) return { ...rest, mode: 'disabled', reason: 'AI turned off in workshop settings — rules only' };
     if (!this.d.classifier.available) return { ...rest, mode: 'fallback' };
     if (used >= this.d.aiConfig.sessionTokenBudget) return { ...rest, mode: 'fallback', reason: 'AI token budget for this session reached — rules only' };
+    if (accountBudget > 0 && accountUsed >= accountBudget) return { ...rest, mode: 'fallback', reason: `${ACCOUNT_BUDGET_REASON} — rules only until tomorrow (UTC)` };
     if (this.aiState.failing) return { ...rest, mode: 'fallback' };
     return { ...rest, mode: 'ai' };
   }
@@ -122,7 +126,9 @@ export class Engine {
 
   private budgetLeft(sessionId: string): boolean {
     const rec = repo.getSession(this.d.db, sessionId);
-    return (rec?.aiTokensUsed ?? 0) < this.d.aiConfig.sessionTokenBudget;
+    if ((rec?.aiTokensUsed ?? 0) >= this.d.aiConfig.sessionTokenBudget) return false;
+    const accountBudget = this.d.aiConfig.accountDailyTokenBudget ?? 0;
+    return !rec || accountBudget <= 0 || accountTokensToday(this.d.db, rec.session.ownerId, this.d.now()) < accountBudget;
   }
 
   /* ------------------------------------------------------------- clusters */
@@ -369,15 +375,18 @@ export class Engine {
     let assignments: ValidatedAssignment[] = [];
     let uncovered: string[] = batch.map((p) => p.message.id);
     let by: 'ai' | 'fallback' = 'fallback';
+    // A budget that ran out while the batch waited is not a provider failure: use the fallback grouping without
+    // tripping the circuit breaker (which is shared by every session on this server).
+    const budgetOk = this.budgetLeft(sessionId);
     try {
-      if (!this.budgetLeft(sessionId)) throw new Error('AI token budget for this session reached');
+      if (!budgetOk) throw new BudgetExhausted();
       const overall = new AbortController();
       const timer = setTimeout(() => overall.abort(), this.d.aiConfig.timeoutMs * (this.d.aiConfig.maxRetries + 1) + 1000);
       try {
         const res = await this.d.classifier.classify(input, overall.signal);
         assignments = res.assignments;
         uncovered = res.uncovered;
-        repo.addAiTokens(this.d.db, sessionId, res.usage.inputTokens + res.usage.outputTokens);
+        repo.addAiTokens(this.d.db, sessionId, res.usage.inputTokens + res.usage.outputTokens, this.d.now());
       } finally {
         clearTimeout(timer);
       }
@@ -385,9 +394,9 @@ export class Engine {
       this.aiState = { ...this.aiState, failing: false, lastSuccessAt: this.d.now(), reason: null };
     } catch (e) {
       const usage = (e as { usage?: { inputTokens: number; outputTokens: number } }).usage;
-      if (usage) repo.addAiTokens(this.d.db, sessionId, usage.inputTokens + usage.outputTokens);
+      if (usage) repo.addAiTokens(this.d.db, sessionId, usage.inputTokens + usage.outputTokens, this.d.now());
       const reason = describeAiError(e);
-      this.aiState = { ...this.aiState, failing: true, lastErrorAt: this.d.now(), reason: `${reason} — using rules fallback` };
+      if (!(e instanceof BudgetExhausted)) this.aiState = { ...this.aiState, failing: true, lastErrorAt: this.d.now(), reason: `${reason} — using rules fallback` };
       this.d.log?.('ai classification failed; using fallback', { reason });
     }
 
@@ -637,6 +646,12 @@ export class Engine {
     const msgs = rows.map(repo.rowToMessage);
     if (msgs.length) this.processMessages(workshop, sessionId, msgs);
     return msgs.length;
+  }
+}
+
+class BudgetExhausted extends Error {
+  constructor() {
+    super('AI token budget reached');
   }
 }
 

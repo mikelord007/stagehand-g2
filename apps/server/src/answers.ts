@@ -7,6 +7,7 @@ import type { ContextService } from './context.js';
 import { contextSummary } from './context.js';
 import type { Llm } from './intelligence/llm.js';
 import { draftAnswer } from './intelligence/workshopAi.js';
+import { ACCOUNT_BUDGET_REASON, type AiBudget } from './aiBudget.js';
 
 /**
  * Suggested answers for repeated questions / shared blockers, and the outbox the browser extension
@@ -141,6 +142,8 @@ export interface AnswerDeps {
   now: () => number;
   changed: (sessionId: string) => void;
   sessionTokenBudget: number;
+  /** Per-account daily budget across all AI features. */
+  budget: AiBudget;
   log: (msg: string, extra?: Record<string, unknown>) => void;
 }
 
@@ -199,6 +202,7 @@ export class AnswerService {
     const why = this.unavailable(w.id);
     if (why) return this.update(alertId, { status: 'no_answer', reason: why });
     if (rec.aiTokensUsed >= this.d.sessionTokenBudget) return this.update(alertId, { status: 'no_answer', reason: 'AI token budget for this session reached' });
+    if (!this.d.budget.left(w.ownerId)) return this.update(alertId, { status: 'no_answer', reason: `${ACCOUNT_BUDGET_REASON}; answer drafts resume tomorrow (UTC)` });
     this.update(alertId, { status: 'drafting', reason: null, text: null, glassesText: null, sources: [] });
     try {
       const r = await draftAnswer(
@@ -206,12 +210,12 @@ export class AnswerService {
         { workshopTitle: w.title, brief: this.d.context.brief(w.id), docs: this.d.context.docs(w.id) },
         { label: alert.title, messages: alert.evidence.filter((e) => !e.isRecovery).map((e) => ({ author: e.authorName, text: e.text })) },
       );
-      repo.addAiTokens(this.d.db, alert.sessionId, r.tokens);
+      repo.addAiTokens(this.d.db, alert.sessionId, r.tokens, this.d.now());
       if (!r.canAnswer) return this.update(alertId, { status: 'no_answer', reason: r.reason, sources: r.sources });
       this.update(alertId, { status: 'ready', text: r.answer, glassesText: r.glassesText, sources: r.sources, reason: null, edited: false });
     } catch (e) {
       const usage = (e as { usage?: { inputTokens: number; outputTokens: number } }).usage;
-      if (usage) repo.addAiTokens(this.d.db, alert.sessionId, usage.inputTokens + usage.outputTokens);
+      if (usage) repo.addAiTokens(this.d.db, alert.sessionId, usage.inputTokens + usage.outputTokens, this.d.now());
       this.d.log('answer draft failed', { alertId, error: String(e).slice(0, 200) });
       this.update(alertId, { status: 'failed', reason: 'Claude could not draft an answer' });
     }

@@ -13,8 +13,34 @@ export const GoogleStatus = z.object({
   lastError: z.string().nullable(),
   /** The redirect URI that must be registered on the Google OAuth client. */
   redirectUri: z.string().nullable(),
+  /**
+   * Whether Google will accept that redirect URI: it only allows http://localhost (sign in from the same computer)
+   * or a public HTTPS host. 'unsupported' (e.g. http://192.168.1.4:8787) means connecting cannot work until the
+   * server is given a public HTTPS STAGEHAND_PUBLIC_URL. Always sent by current servers (optional for older ones).
+   */
+  redirectReachable: z.enum(['localhost', 'public_https', 'unsupported']).optional(),
 });
 export type GoogleStatus = z.infer<typeof GoogleStatus>;
+export type RedirectReachable = NonNullable<GoogleStatus['redirectReachable']>;
+
+/** Classifies a server's public base URL the way Google's OAuth redirect URI rules do. */
+export function redirectReachable(publicUrl: string): RedirectReachable {
+  let u: URL;
+  try {
+    u = new URL(publicUrl);
+  } catch {
+    return 'unsupported';
+  }
+  const host = u.hostname.toLowerCase().replace(/^[|]$/g, '');
+  if ((u.protocol === 'http:' || u.protocol === 'https:') && (host === 'localhost' || host === '127.0.0.1' || host === '::1')) return 'localhost';
+  if (u.protocol !== 'https:') return 'unsupported';
+  if (/^[0-9.]+$/.test(host) || host.includes(':')) return 'unsupported'; // raw IP addresses are refused
+  const labels = host.split('.');
+  const tld = labels[labels.length - 1] ?? '';
+  if (labels.length < 2 || !/^[a-z]{2,}$/.test(tld)) return 'unsupported';
+  if (['local', 'localhost', 'lan', 'internal', 'home', 'localdomain', 'test', 'invalid', 'example'].includes(tld)) return 'unsupported';
+  return 'public_https';
+}
 
 export const GoogleConnectResponse = z.object({ authUrl: z.string() });
 export type GoogleConnectResponse = z.infer<typeof GoogleConnectResponse>;
@@ -113,6 +139,8 @@ export const CalendarScanResponse = z.object({
   candidates: z.array(CalendarCandidate),
   scannedEvents: z.number().int(),
   ai: z.enum(['used', 'unavailable']),
+  /** Why Claude was not used for this scan (no key, daily account budget reached, …); null when it was. */
+  aiReason: z.string().nullable().optional(),
 });
 export type CalendarScanResponse = z.infer<typeof CalendarScanResponse>;
 

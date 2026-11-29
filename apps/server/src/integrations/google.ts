@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { GoogleStatus } from '@stagehand/shared';
+import { redirectReachable, type GoogleStatus } from '@stagehand/shared';
 import type { DB } from '../db.js';
 import { HttpError } from '../auth.js';
 import type { SecretBox } from './secrets.js';
@@ -79,6 +79,23 @@ interface AccountRow {
   last_error: string | null;
 }
 
+/** A consumed OAuth state. The flow is fixed when the state is created and cannot be changed by the caller. */
+export type OAuthState =
+  | { flow: 'connect'; ownerId: string; codeVerifier: string }
+  | { flow: 'login'; loginRequestId: string; codeVerifier: string };
+
+/** What Google returned for one authorization code. */
+export interface GoogleGrant {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresInSec: number;
+  scopes: string[];
+  /** Stable Google subject id (null if userinfo could not be read). */
+  sub: string | null;
+  email: string | null;
+  emailVerified: boolean;
+}
+
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const b64url = (b: Buffer) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -123,17 +140,30 @@ export class GoogleService {
       lastSyncAt: a?.last_sync_at ?? null,
       lastError: a?.last_error ?? null,
       redirectUri: this.d.redirectUri,
+      redirectReachable: redirectReachable(this.d.redirectUri),
     };
   }
 
+  /** Consent URL that connects Calendar/Drive to an already signed-in account. */
   connectUrl(ownerId: string): string {
+    return this.authUrl({ flow: 'connect', ownerId });
+  }
+
+  /** Consent URL for "Sign in with Google": the identity that consents decides the account. */
+  loginUrl(loginRequestId: string, ttlMs = 10 * 60_000): string {
+    return this.authUrl({ flow: 'login', loginRequestId }, ttlMs);
+  }
+
+  private authUrl(bind: { flow: 'connect'; ownerId: string } | { flow: 'login'; loginRequestId: string }, ttlMs = 10 * 60_000): string {
     if (!this.d.client) throw new HttpError(503, 'google_not_configured', 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server first');
     const state = b64url(randomBytes(24));
     const verifier = b64url(randomBytes(48));
     const challenge = b64url(createHash('sha256').update(verifier).digest());
     const now = this.d.now();
     this.d.db.prepare('DELETE FROM oauth_states WHERE expires_at < ?').run(now);
-    this.d.db.prepare('INSERT INTO oauth_states (state_hash, owner_id, code_verifier, expires_at) VALUES (?,?,?,?)').run(sha(state), ownerId, verifier, now + 10 * 60_000);
+    this.d.db
+      .prepare('INSERT INTO oauth_states (state_hash, flow, owner_id, login_request_id, code_verifier, expires_at) VALUES (?,?,?,?,?,?)')
+      .run(sha(state), bind.flow, bind.flow === 'connect' ? bind.ownerId : null, bind.flow === 'login' ? bind.loginRequestId : null, verifier, now + ttlMs);
     const q = new URLSearchParams({
       client_id: this.d.client.clientId,
       redirect_uri: this.d.redirectUri,
@@ -149,34 +179,67 @@ export class GoogleService {
     return `${this.ep.auth}?${q.toString()}`;
   }
 
-  /** OAuth redirect target. Returns the owner that connected. */
-  async handleCallback(state: string, code: string): Promise<string> {
-    if (!this.d.client) throw new GoogleError('not_configured', 'Google is not configured on this server');
+  /**
+   * Looks up and deletes an OAuth state (single use, even when the rest of the callback fails).
+   * Returns null for unknown, already used or expired states.
+   */
+  takeState(state: string): OAuthState | null {
     const row = this.d.db.prepare('SELECT * FROM oauth_states WHERE state_hash = ?').get(sha(state)) as
-      | { owner_id: string; code_verifier: string; expires_at: number }
+      | { flow: string; owner_id: string | null; login_request_id: string | null; code_verifier: string; expires_at: number }
       | undefined;
     this.d.db.prepare('DELETE FROM oauth_states WHERE state_hash = ?').run(sha(state));
-    if (!row || row.expires_at < this.d.now()) throw new GoogleError('bad_state', 'This sign-in link expired. Start again from the dashboard.');
+    if (!row || row.expires_at < this.d.now()) return null;
+    if (row.flow === 'connect' && row.owner_id) return { flow: 'connect', ownerId: row.owner_id, codeVerifier: row.code_verifier };
+    if (row.flow === 'login' && row.login_request_id) return { flow: 'login', loginRequestId: row.login_request_id, codeVerifier: row.code_verifier };
+    return null;
+  }
+
+  /** Exchanges the authorization code (PKCE) and reads who consented. Stores nothing. */
+  async exchange(st: OAuthState, code: string): Promise<GoogleGrant> {
+    if (!this.d.client) throw new GoogleError('not_configured', 'Google is not configured on this server');
     const tok = await this.tokenRequest({
       grant_type: 'authorization_code',
       code,
       redirect_uri: this.d.redirectUri,
-      code_verifier: row.code_verifier,
+      code_verifier: st.codeVerifier,
     });
-    const prev = this.account(row.owner_id);
-    const refresh = tok.refresh_token ?? (prev ? this.d.box.open(prev.refresh_token_enc) : null);
+    let sub: string | null = null;
+    let email: string | null = null;
+    let emailVerified = false;
+    try {
+      const r = await this.f(this.ep.userinfo, { headers: { authorization: `Bearer ${tok.access_token}` } });
+      if (r.ok) {
+        const u = (await r.json()) as { sub?: unknown; email?: unknown; email_verified?: unknown };
+        if (typeof u.sub === 'string' && u.sub.length > 0 && u.sub.length <= 255) sub = u.sub;
+        if (typeof u.email === 'string' && u.email.length <= 320) email = u.email;
+        emailVerified = u.email_verified === true || u.email_verified === 'true';
+      }
+    } catch {
+      /* the connect flow only shows the email; the login flow refuses a grant without a subject id */
+    }
+    return {
+      accessToken: tok.access_token,
+      refreshToken: tok.refresh_token ?? null,
+      expiresInSec: tok.expires_in ?? 3600,
+      scopes: (tok.scope ?? '').split(' ').filter(Boolean),
+      sub,
+      email,
+      emailVerified,
+    };
+  }
+
+  /** Stores a grant as the account's Calendar/Drive connection (tokens encrypted). */
+  storeGrant(ownerId: string, grant: GoogleGrant): void {
+    const prev = this.account(ownerId);
+    const refresh = grant.refreshToken ?? (prev ? this.d.box.open(prev.refresh_token_enc) : null);
     if (!refresh) throw new GoogleError('no_refresh_token', 'Google did not return offline access. Remove Stagehand from your Google account permissions and connect again.');
-    const granted = (tok.scope ?? '').split(' ');
+    const granted = grant.scopes;
     for (const need of GOOGLE_SCOPES.slice(2)) {
       if (!granted.includes(need)) throw new GoogleError('scope_missing', 'Please allow read-only access to Calendar and Drive when connecting.');
     }
-    let email: string | null = null;
-    try {
-      const r = await this.f(this.ep.userinfo, { headers: { authorization: `Bearer ${tok.access_token}` } });
-      if (r.ok) email = ((await r.json()) as { email?: string }).email ?? null;
-    } catch {
-      /* email is cosmetic */
-    }
+    const email = grant.email;
+    const tok = { access_token: grant.accessToken, expires_in: grant.expiresInSec };
+    const row = { owner_id: ownerId };
     const now = this.d.now();
     this.d.db
       .prepare(
@@ -185,8 +248,15 @@ export class GoogleService {
          ON CONFLICT(owner_id) DO UPDATE SET email=excluded.email, scopes=excluded.scopes, refresh_token_enc=excluded.refresh_token_enc,
            access_token_enc=excluded.access_token_enc, access_expires_at=excluded.access_expires_at, last_error=NULL, updated_at=excluded.updated_at`,
       )
-      .run(row.owner_id, email, granted.join(' '), this.d.box.seal(refresh), this.d.box.seal(tok.access_token), now + (tok.expires_in ?? 3600) * 1000, now, now);
-    return row.owner_id;
+      .run(row.owner_id, email, granted.join(' '), this.d.box.seal(refresh), this.d.box.seal(tok.access_token), now + tok.expires_in * 1000, now, now);
+  }
+
+  /** The "connect calendar" flow in one call: consume the state, exchange, store. Returns the account. */
+  async handleCallback(state: string, code: string): Promise<string> {
+    const st = this.takeState(state);
+    if (!st || st.flow !== 'connect') throw new GoogleError('bad_state', 'This sign-in link expired. Start again from the app.');
+    this.storeGrant(st.ownerId, await this.exchange(st, code));
+    return st.ownerId;
   }
 
   async disconnect(ownerId: string): Promise<void> {
