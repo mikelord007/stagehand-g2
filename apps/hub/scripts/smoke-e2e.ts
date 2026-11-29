@@ -1,10 +1,10 @@
 /**
  * End-to-end smoke test of the hub client against a RUNNING Stagehand server
- * (no browser): owner login → workshop → plugin pairing → live socket →
- * glasses controller with a recording fake bridge → chat via the extension
- * ingestion API → tap Acknowledge.
+ * (no browser): setup-code sign-in → workshop → a second device by code →
+ * live socket that follows the active workshop → glasses controller with a
+ * recording fake bridge → chat via the extension ingestion API → tap Acknowledge.
  *
- *   npx tsx apps/hub/scripts/smoke-e2e.ts --server http://localhost:8787 --code <OWNER-LOGIN-CODE>
+ *   npx tsx apps/hub/scripts/smoke-e2e.ts --server http://localhost:8787 --code <SETUP-CODE>
  *
  * The bridge here is a FAKE that records SDK calls; this verifies the client
  * logic and server contract, not real glasses rendering.
@@ -19,7 +19,7 @@ const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i]!.replace(/^--/, ''), process.argv[i + 1] ?? '');
 const server = args.get('server') ?? 'http://localhost:8787';
 const code = args.get('code');
-if (!code) throw new Error('--code <owner login code> is required');
+if (!code) throw new Error('--code <setup code> is required (npm run bootstrap prints one)');
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until<T>(what: string, fn: () => T | null | undefined | false, ms = 20_000): Promise<T> {
@@ -64,9 +64,11 @@ class RecordingBridge implements BridgeLike {
 const anon = new ApiClient({ baseUrl: server });
 const health = await anon.health();
 ok(`health ${health.version} ai=${health.ai?.mode}`);
-const login = await anon.ownerLogin(code);
+const login = await anon.setupCode(code, 'Smoke computer');
 const owner = new ApiClient({ baseUrl: server, token: login.token });
-ok('owner login');
+const me = await owner.me();
+if (me.role !== 'app' || me.clientId !== login.clientId) throw new Error(`unexpected /api/me: ${JSON.stringify(me)}`);
+ok(`signed in with the setup code (device ${login.clientId})`);
 const ws = await owner.createWorkshop({
   title: 'Smoke test',
   totalDurationSec: 360,
@@ -79,15 +81,19 @@ const ws = await owner.createWorkshop({
 ok(`workshop ${ws.workshop.id}, session ${ws.currentSession?.id}`);
 const pc = await owner.createPairingCode('plugin');
 const paired = await anon.pair(pc.code, 'Smoke phone', 'plugin');
-ok(`plugin paired (${paired.clientId})`);
+ok(`second device signed in by code (${paired.clientId})`);
 
+// No workshop in the stored config: the app follows the account's active one.
 const hub = new Hub({
-  config: { serverUrl: server, token: paired.token, role: 'plugin', workshopId: paired.workshopId, workshopTitle: paired.workshopTitle, onboarded: true },
+  config: { serverUrl: server, token: paired.token, clientId: paired.clientId, email: null, workshopId: null, workshopTitle: null, onboarded: true },
   persist: () => undefined,
 });
 hub.start();
 await until('live socket', () => hub.state.live === 'open');
 await until('snapshot', () => hub.state.snapshot);
+if (hub.state.config.workshopId !== ws.workshop.id) {
+  throw new Error(`the app follows “${hub.state.config.workshopTitle}”, not the new workshop: another run is live on this server. Use a server without a running workshop.`);
+}
 ok(`live socket open, snapshot seq ${hub.state.snapshot!.seq}, offset ${Math.round(hub.state.clockOffset)} ms`);
 
 const bridge = new RecordingBridge();

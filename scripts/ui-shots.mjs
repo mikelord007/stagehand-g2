@@ -1,13 +1,13 @@
-// Dev helper: screenshots of every dashboard tab (desktop + phone) against a running server.
-//   node scripts/ui-shots.mjs <token> <workshopId> <outDir> [serverUrl] [light|dark] [phoneWidths] [owner|plugin]
+// Dev helper: screenshots of every tab of the app (desktop + phone) against a running server.
+//   node scripts/ui-shots.mjs <token> <workshopId> <outDir> [serverUrl] [light|dark] [phoneWidths]
+// <token> is any app token of the account (a signed-in device, or the older owner-login token).
 // Saves <outDir>/desktop-<tab>.png and phone-<tab>.png (full page), plus phone-<tab>-screen.png
 // (one phone screen, so the fixed bottom tab bar is seen where it really sits).
 // phoneWidths is a comma list (default 390); other widths save as phone<width>-<tab>.png, e.g. 360,390,430.
-// With role plugin (a paired phone's token) the restricted four-tab view is captured.
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-const [, , token, wid, out, server = 'http://localhost:8787', scheme = 'light', widths = '390', role = 'owner'] = process.argv;
+const [, , token, wid, out, server = 'http://localhost:8787', scheme = 'light', widths = '390'] = process.argv;
 const browserPath = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium', '/usr/bin/google-chrome'].filter(Boolean).find((p) => existsSync(p));
 mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,10 +17,11 @@ for (const [name, vp] of [['desktop', { width: 1366, height: 900 }], ...phones])
   const p = await b.newPage();
   await p.setViewport(vp);
   await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
-  await p.goto(server + '/');
+  // Store the sign-in from a page that does not run the app: a running app writes its own config back.
+  await p.goto(server + '/api/health');
   // eslint-disable-next-line no-undef -- runs in the page
-  await p.evaluate((c) => localStorage.setItem('stagehand.hub.config.v1', c), JSON.stringify({ serverUrl: server, token, role, workshopId: wid, workshopTitle: null, onboarded: true }));
-  await p.reload();
+  await p.evaluate((c) => localStorage.setItem('stagehand.hub.config.v1', c), JSON.stringify({ serverUrl: server, token, workshopId: wid, workshopTitle: null, onboarded: true }));
+  await p.goto(server + '/');
   await sleep(2000);
   // The section tabs: a top row on desktop, a bottom tab bar on the phone (same <nav>).
   // eslint-disable-next-line no-undef -- runs in the page
