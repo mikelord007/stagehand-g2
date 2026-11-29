@@ -7,14 +7,14 @@ most one short, evidence-backed alert when the chat says something needs their a
 ```
  Meet / Zoom Web App tab                 Stagehand server (single instance)                 Phone (Even app WebView)        G2
  ┌──────────────────────┐  HTTPS POST   ┌─────────────────────────────────────────┐  WSS   ┌──────────────────────────┐ BLE ┌─────┐
- │ content script       │──────────────►│ /api/ingest/batch (extension token)     │───────►│ hub plugin (React)       │────►│text │
+ │ content script       │──────────────►│ /api/ingest/batch (extension token)     │───────►│ the app (React)          │────►│text │
  │  Meet / Zoom adapter │  via service  │  validate → scope filter → dedupe        │snapshot│  phone UI (setup/review) │     │list │
  │  MutationObserver +  │  worker queue │  (session, sourceKey) UNIQUE             │        │  glasses renderer:       │◄────│taps │
  │  bounded rescans     │               │  rules (instant) ─┬─► clusters ─► alerts │        │   buildGlassesPage →     │     └─────┘
  └──────────────────────┘               │                   └─► AI batch (Claude,  │        │   createStartUp/rebuild/ │
    popup: pair, choose tab,             │                       structured output) │◄───────│   textContainerUpgrade   │
    Start/Stop, health                   │  timers (derived from timestamps)        │ HTTP   └──────────────────────────┘
-                                        │  saved questions, events, metrics        │ actions   desktop dashboard = same app
+                                        │  saved questions, events, metrics        │ actions   in a browser: the same app,
                                         │  SQLite (WAL) + migrations               │           served by the server at "/"
                                         └─────────────────────────────────────────┘
 ```
@@ -26,12 +26,12 @@ most one short, evidence-backed alert when the chat says something needs their a
 | `packages/shared` | zod schemas for every entity and the HTTP/WS contract; pure timer maths; dedupe keys; clock sync; the glasses view-model (`buildGlassesPage`) shared by the SDK renderer and the labelled browser preview. |
 | `apps/server` | Fastify 5 + `node:sqlite`. Auth/pairing, ingestion, intelligence engine, timers, WebSocket hub, metrics, Google Calendar import (`calendar.ts`, `integrations/google.ts`), workshop materials (`context.ts`, `integrations/materials.ts`, `integrations/web.ts`), answer drafts and the chat outbox (`answers.ts`). Serves the built dashboard. |
 | `apps/extension` | Chromium MV3 extension with separate Meet and Zoom Web App adapters and a terminable service worker with a persisted queue. |
-| `apps/hub` | Vite + React app: the phone UI inside the Even Hub plugin (and the same app in any browser), and the G2 renderer through `@evenrealities/even_hub_sdk`. |
+| `apps/hub` | Vite + React app: the phone UI inside the Even app's WebView (and the same app in any browser), and the G2 renderer through `@evenrealities/even_hub_sdk`. |
 
 ## Important decisions
 
 **Authoritative state lives on the server.** The phone WebView may be suspended (Android) and WebSockets drop in the
-background, so the plugin holds no state that matters. Every change produces a new full *snapshot* (small: session,
+background, so the app holds no state that matters. Every change produces a new full *snapshot* (small: session,
 timer, ≤60 alerts, saved questions, statuses) pushed over the WebSocket (coalesced to ≤5/s, plus a 15 s heartbeat).
 A reconnecting client simply receives the latest snapshot; there is no event replay to get wrong. Actions are HTTP
 POSTs carrying a `clientActionId`, recorded in `processed_actions`, so retries are idempotent.
@@ -149,4 +149,4 @@ alert's answer status (`posting` → `posted` / `post_failed`).
 
 Session problems take the synchronous rules path: ingest → cluster → alert → WebSocket push (≤200 ms coalescing). The
 server records `capture_to_alert` per alert (extension observation time mapped to server clock → alert raise) and
-`alert_to_render_*` when the plugin reports what it rendered. See `TEST_RESULTS.md` for measured numbers.
+`alert_to_render_*` when the app on the phone reports what it rendered. See `TEST_RESULTS.md` for measured numbers.

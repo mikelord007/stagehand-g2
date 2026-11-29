@@ -16,9 +16,9 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md) · API: [docs/API.md](docs/API.md)
 
 ## What it does
 
-| Glasses (one thing at a time) | Phone / desktop (setup and detail) |
+| Glasses (one thing at a time) | The app, on the phone or in a browser (setup and detail) |
 | --- | --- |
-| Home: `LIVE · 47 min left`, current section with remaining time or **OVER by 1:05**, one short teaching cue | Onboarding: workshop → agenda → pair extension → connect plugin → connection test → start |
+| Home: `LIVE · 47 min left`, current section with remaining time or **OVER by 1:05**, one short teaching cue | Setup: sign in → workshop (from your calendar, or by hand) → browser extension (optional) → glasses check → start |
 | Alert: `Audio issue · 3 people` / "3 participants report no sound." + two quotes; actions Acknowledge / Save question / Dismiss | Full alert evidence (every quoted message, author, time, recoveries), alert history |
 | Questions: one saved question at a time; Mark answered / Defer / Next | Saved questions (open / deferred / answered, reopen, export unresolved) |
 | Stale states rendered explicitly: `OFFLINE 0:42`, `Chat: STALE`, `Chat: open the chat panel` | Session controls, agenda editor, sensitivity settings, pairing & revocation, data deletion |
@@ -32,7 +32,7 @@ never a diagnosis ("your mic is muted").
 
 ```
 apps/server      Fastify + node:sqlite backend (auth, ingestion, rules + Claude classification, timers, live WS)
-apps/hub         Vite + React: desktop dashboard, phone UI in the Even Hub plugin, G2 renderer (Even Hub SDK)
+apps/hub         Vite + React: the app (phone UI inside the Even app, same app in a browser), G2 renderer (Even Hub SDK)
 apps/extension   Chromium MV3 extension: Google Meet + Zoom Web App chat capture
 packages/shared  zod schemas, API/WS contract, pure timer, dedupe keys, glasses view-model
 scripts/         artifact verification, official-simulator e2e, browser smoke check
@@ -54,8 +54,8 @@ scripts/         artifact verification, official-simulator e2e, browser smoke ch
 git clone https://github.com/mikelord007/stagehand-g2.git && cd stagehand-g2
 npm ci
 cp .env.example .env            # PowerShell: Copy-Item .env.example .env   (edit ANTHROPIC_API_KEY if you have one)
-npm run build                   # shared → hub (dashboard) → server → extension
-npm run start -w apps/server    # http://localhost:8787  (serves the dashboard too)
+npm run build                   # shared → hub (the app) → server → extension
+npm run start -w apps/server    # http://localhost:8787  (serves the app too)
 ```
 
 In a second terminal:
@@ -65,8 +65,7 @@ npm run bootstrap               # prints a single-use setup code (valid 15 min)
 ```
 
 Open http://localhost:8787 and sign in with the code (on a fresh server without Google sign-in the code is also in
-the server's startup log), then follow the onboarding wizard (create workshop → pair extension → connection test →
-start). See [Sign in](#sign-in) for Google sign-in and for adding your phone.
+the server's startup log), then follow the setup steps (workshop → browser extension → glasses check → start). See [Sign in](#sign-in) for Google sign-in and for adding your phone.
 
 Development mode (hot reload): `npm run dev:server` (tsx watch, port 8787) and `npm run dev:hub` (Vite, port 5173;
 enter `http://localhost:8787` as the server address).
@@ -101,7 +100,7 @@ See [.env.example](.env.example). Key settings:
 
 ## Sign in
 
-There is no dashboard account and no password. Everything happens in the Stagehand app (the phone app inside the Even
+There is no separate admin site and no password. Everything happens in the Stagehand app (the phone app inside the Even
 Realities app, or the same app in a browser). Each signed-in app is a *device* of your account with full rights:
 create/import/delete workshops, calendar, materials, settings, extension pairing codes, data deletion, devices.
 
@@ -167,7 +166,7 @@ a proxy you control (Funnel and the bundled Caddy set that header).
 
 1. In Google Cloud: create a project, enable the **Google Calendar API** and the **Google Drive API**, configure the
    OAuth consent screen (type External, add yourself as a test user) and create an **OAuth client ID** of type *Web
-   application* with the authorized redirect URI shown in the dashboard (Calendar tab), i.e.
+   application* with the authorized redirect URI shown in the app (Calendar tab), i.e.
    `<STAGEHAND_PUBLIC_URL>/api/google/callback`.
 2. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` (and `STAGEHAND_PUBLIC_URL`, see
    [Hosting behind a public URL](#hosting-behind-a-public-url-tailscale-funnel)) and restart. Signing in with Google
@@ -180,7 +179,7 @@ a proxy you control (Funnel and the bundled Caddy set that header).
 4. The workshop's **Materials** tab lists every source and Claude's technical brief. Add more links or notes there.
 5. During the workshop, when several people ask the same thing or hit the same blocker, Claude drafts a short reply
    grounded only in those materials (a draft whose link is not in the materials is discarded). The glasses show
-   *Answer: …* with **Post answer to chat**; the phone/dashboard let you edit it first. Only an approved answer is
+   *Answer: …* with **Post answer to chat**; the app lets you edit it first. Only an approved answer is
    queued; the browser extension types it into the meeting chat and confirms (alert shows "Answer posted in chat").
 
 Scopes: `calendar.events.readonly` and `drive.readonly`, plus `openid email`. Tokens stay on the server, encrypted.
@@ -193,7 +192,7 @@ without Google's app verification; publishing to other users would need it.
 1. `npm run build -w apps/extension` (or use `artifacts/stagehand-extension-0.1.0.zip`, unzipped).
 2. Chrome/Edge → `chrome://extensions` (or `edge://extensions`) → enable **Developer mode** → **Load unpacked** →
    select `apps/extension/build`.
-3. Dashboard → **Pairing** → *Chat-capture extension* → **Generate pairing code**. In the extension popup enter the server URL and the code → **Pair**
+3. In the app: **Settings** → **Devices** → *Pair the browser extension* → **Get an extension code**. In the extension popup enter the server address and the code → **Pair**
    (the browser asks for permission to reach that server only).
 4. Join the meeting **in a browser tab** (Meet: `meet.google.com/...`; Zoom: the **Web App** at
    `app.zoom.us/wc/...` — "Join from your browser"). Native Zoom desktop-app chat cannot be captured.
@@ -213,8 +212,8 @@ verified against a live meeting yet** — see [BLOCKERS.md](BLOCKERS.md).
 ```bash
 npm run dev:server                       # terminal 1 (port 8787)
 npm run dev:hub                          # terminal 2 (port 5173)
-# Dashboard → Pairing → "Even Hub phone plugin" → Generate pairing code, then:
-node node_modules/@evenrealities/evenhub-simulator/bin/index.js "http://localhost:5173/?server=http://localhost:8787&pair=<PLUGIN-CODE>" --automation-port 9898
+# In the app: Settings → Devices → "Add another device" → Get a sign-in code, then:
+node node_modules/@evenrealities/evenhub-simulator/bin/index.js "http://localhost:5173/?server=http://localhost:8787&pair=<SIGN-IN-CODE>" --automation-port 9898
 ```
 
 Simulator input: click / scroll in the simulator window, or `curl -X POST http://127.0.0.1:9898/api/input -H "content-type: application/json" -d "{\"action\":\"click\"}"`
@@ -240,10 +239,11 @@ npm run dev:hub
 npx evenhub qr --url "http://<PC-LAN-IP>:5173/?server=http://<PC-LAN-IP>:8787"
 ```
 
-Scan the QR in the Even app (developer/sideload screen), then pair the phone with a **plugin** code from the
-dashboard (or append `&pair=<CODE>` to the QR URL).
+Scan the QR in the Even app (developer/sideload screen), then sign in on the phone: with Google, or with a code from
+**Settings → Devices → Add another device** on a device that is already signed in (or append `&pair=<CODE>` to the
+QR URL).
 
-**Packaged plugin (.ehpk):**
+**Packaged app (.ehpk):**
 
 ```bash
 STAGEHAND_PLUGIN_SERVER_URL=https://stagehand.example.com npm run package -w apps/hub
@@ -252,7 +252,7 @@ STAGEHAND_PLUGIN_SERVER_URL=https://stagehand.example.com npm run package -w app
 ```
 
 The prebuilt `artifacts/stagehand-0.1.0.ehpk` defaults to `http://192.168.1.4:8787` (this machine's LAN address
-when it was built); the server address can also be changed in the plugin's setup screen. Private testing of a
+when it was built); the sign-in screen has a small **Change server** link for development. Private testing of a
 `.ehpk` goes through the Even Hub developer portal (`evenhub upload`/`create` + beta testers) — that is a publishing
 step and was intentionally **not** performed.
 
@@ -272,7 +272,7 @@ reverse proxy that supports WebSockets (`/ws`). Back up the SQLite file (and its
 
 **Reconnect behaviour:** all authoritative state (timer timestamps, alerts, questions) lives in SQLite. Clients
 receive a full snapshot on every (re)connect, so a phone that slept, a WebView that Android suspended, or a server
-restart all recover by reconnecting — the plugin retries with backoff and refetches on foreground. The extension
+restart all recover by reconnecting — the app retries with backoff and refetches on foreground. The extension
 buffers up to 500 messages while the server is unreachable and retries with backoff.
 
 ## Testing
@@ -281,7 +281,7 @@ buffers up to 500 messages while the server is unreachable and retries with back
 npm test                          # all unit/integration tests (vitest)
 npx vitest run --project server   # or shared | extension | hub
 node scripts/simulator-e2e.mjs    # official simulator, scripted (opens the simulator window)
-node scripts/browser-smoke.mjs    # Edge/Chrome: extension service worker + popup, dashboard screenshots
+node scripts/browser-smoke.mjs    # Edge/Chrome: extension service worker + popup, app screenshots
 ```
 
 ## Security notes

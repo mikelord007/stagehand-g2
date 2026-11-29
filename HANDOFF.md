@@ -15,17 +15,18 @@ A server is already running on this PC (see "What is running"). Open a terminal 
 
 ```powershell
 cd C:\Users\manuj\code_barely_runs\even_hack_stagehead
-npm run bootstrap                      # prints a single-use owner login code (15 min)
+npm run bootstrap                      # prints a single-use setup code (15 min)
 ```
 
-1. Open http://localhost:8787 → **Check connection** → owner role → paste the code → **Sign in**.
+1. Open http://localhost:8787 → paste the setup code → **Sign in** (with Google configured on the server:
+   **Continue with Google**). The server address is not asked for when the server itself serves the app.
 2. Create a workshop with your agenda, then **Start**.
-3. Pair the extension (Pairing → Browser extension), open a Meet or Zoom Web App test meeting with the chat panel
+3. Pair the extension (Settings → Devices → Pair the browser extension → Get an extension code), open a Meet or Zoom Web App test meeting with the chat panel
    open, choose that tab in the extension popup and press Start. Have someone post `no sound` / `can't hear you`.
 4. See the real glasses rendering in the official simulator:
    ```powershell
    npm run dev:hub                    # second terminal, Vite on :5173
-   # Dashboard → Pairing → "Even Hub phone plugin" → Generate pairing code, then:
+   # In the app: Settings → Devices → "Add another device" → Get a sign-in code, then:
    node node_modules/@evenrealities/evenhub-simulator/bin/index.js "http://localhost:5173/?server=http://localhost:8787&pair=<CODE>"
    ```
    Or run the whole scripted check: `node scripts/simulator-e2e.mjs` (uses its own ports and a throwaway DB).
@@ -37,7 +38,7 @@ npm run bootstrap                      # prints a single-use owner login code (1
 | Extension (unpacked, load in `chrome://extensions`) | `apps/extension/build/` |
 | Extension ZIP | `artifacts/stagehand-extension-0.1.0.zip` |
 | Even Hub package (official `evenhub pack`) | `artifacts/stagehand-0.1.0.ehpk`, default server `http://192.168.1.4:8787` (this PC's Wi-Fi IP last night). Rebuild for another address: `$env:STAGEHAND_PLUGIN_SERVER_URL="https://…"; npm run package -w apps/hub` |
-| Dashboard build (served by the server) | `apps/hub/dist/` |
+| App build (served by the server) | `apps/hub/dist/` |
 | Server bundle | `apps/server/dist/` (`main.js`, `bootstrap.js`, `migrations/`) |
 | Simulator screenshots + run log | `docs/screenshots/*.png`, `docs/simulator-run.json` |
 | Browser smoke screenshots + log | `docs/screenshots/dashboard-*.png`, `phone-*.png`, `extension-popup-unpaired.png`, `docs/browser-smoke.json` |
@@ -61,7 +62,7 @@ Nothing else was left running (Vite, simulator and test servers were stopped).
 
 | Port | Used by |
 | --- | --- |
-| 8787 | Stagehand server (API, WebSocket `/ws`, dashboard) |
+| 8787 | Stagehand server (API, WebSocket `/ws`, the app) |
 | 5173 | Vite dev server for the hub (`npm run dev:hub`) |
 | 9898 | Simulator automation API (only with `--automation-port 9898`) |
 | 8796 / 8791 | Throwaway servers used by `scripts/simulator-e2e.mjs` (override with `SIM_E2E_SERVER_PORT`) / `scripts/browser-smoke.mjs` |
@@ -71,7 +72,7 @@ Nothing else was left running (Vite, simulator and test servers were stopped).
 - Extension (MV3): Meet and Zoom Web App adapters with centralised selectors, explicit tab selection, Start/Stop,
   pairing with a per-server host permission, health indicators, persisted bounded queue (500), retry/backoff via
   alarms, dedupe, tab/session isolation, cleanup, private/ambiguous messages excluded, the teacher's own messages excluded.
-- Server: owner bootstrap, pairing codes → scoped revocable tokens, rate limits, ingestion with dedupe and retention,
+- Server: accounts (Google sign-in or a setup code), device codes → revocable per-device tokens, rate limits, ingestion with dedupe and retention,
   rules + Claude structured-output grouping with validation, budget, timeouts and a labelled fallback, clusters with
   rolling windows, distinct-author thresholds and cooldown/recurrence, prioritised focus alert, timers with milestones,
   saved questions, idempotent actions, WebSocket snapshots, latency metrics, export,
