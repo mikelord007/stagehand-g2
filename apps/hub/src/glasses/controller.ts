@@ -60,7 +60,6 @@ const DONE_LABEL: Partial<Record<GlassesAction, string>> = {
   start: 'Workshop started',
   resume: 'Resumed',
   pause: 'Paused',
-  next_section: 'Next section',
   // Honest: approving only queues the answer; the extension confirms posting later
   // (the shared view-model footer then reads "Answer posted in chat").
   approve_answer: 'Answer sent to chat queue',
@@ -320,7 +319,6 @@ export class GlassesController {
       case 'start':
       case 'resume':
       case 'pause':
-      case 'next_section':
         return this.send(action, { type: action }, false);
       case 'ack_alert':
       case 'dismiss_alert':

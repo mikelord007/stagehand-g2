@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSignInResponse, AuthMethodsResponse, GoogleStatus, PairedClient, WorkshopSummary } from '@stagehand/shared';
 import { ApiRequestError, describeError } from '../api/client';
-import { AgendaForm, emptyDraft, validateDraft, type AgendaDraft, type DraftErrors } from '../components/AgendaForm';
+import { WorkshopFields, emptyDraft, validateDraft, workshopInput, type DraftErrors, type WorkshopDraft } from '../components/WorkshopForm';
 import { BrowserLink, Button, ErrorNote, Field, Icon, LevelText, Logo, openBlankTab, openInBrowser, StatusMark, useTask } from '../components/ui';
 import { bakedServerUrl, normalizeServerUrl } from '../config';
 import { allStatuses, isGlassesConfirmed, bestGlasses } from '../status';
@@ -561,7 +561,7 @@ function WorkshopStep({ onDone }: { onDone: () => void }) {
   const hub = useHub();
   const [list, setList] = useState<WorkshopSummary[] | null>(null);
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
-  const [draft, setDraft] = useState<AgendaDraft>(emptyDraft);
+  const [draft, setDraft] = useState<WorkshopDraft>(emptyDraft);
   const [errors, setErrors] = useState<DraftErrors | null>(null);
   const load = useTask(async () => setList(await hub.api.listWorkshops()));
   const { run: runLoad } = load;
@@ -573,8 +573,8 @@ function WorkshopStep({ onDone }: { onDone: () => void }) {
   const create = useTask(async () => {
     const v = validateDraft(draft);
     setErrors(v.errors);
-    if (!v.input) return;
-    const s = await hub.api.createWorkshop(v.input);
+    if (!v.values) return;
+    const s = await hub.api.createWorkshop(workshopInput(v.values));
     hub.updateConfig({ workshopId: s.workshop.id, workshopTitle: s.workshop.title });
     onDone();
   });
@@ -592,7 +592,7 @@ function WorkshopStep({ onDone }: { onDone: () => void }) {
       }}
     >
       {calendarFirst ? null : <h3 className="subhead">{some ? 'Or create a new one' : 'Create a workshop'}</h3>}
-      <AgendaForm draft={draft} onChange={setDraft} errors={errors} />
+      <WorkshopFields draft={draft} onChange={setDraft} errors={errors} />
       <ErrorNote error={create.error} />
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" disabled={create.pending}>
@@ -611,7 +611,7 @@ function WorkshopStep({ onDone }: { onDone: () => void }) {
               <li key={s.workshop.id}>
                 <Button onClick={() => choose(s)}>{s.workshop.title}</Button>
                 <span className="muted">
-                  {Math.round(s.workshop.totalDurationSec / 60)} min, {s.workshop.sections.length} sections
+                  {Math.round(s.workshop.totalDurationSec / 60)} min
                 </span>
               </li>
             ))}

@@ -25,7 +25,6 @@ export type GlassesPageKind = 'home' | 'alert' | 'questions' | 'connecting';
 export type GlassesAction =
   | 'open_alert'
   | 'open_questions'
-  | 'next_section'
   | 'ack_alert'
   | 'save_question'
   | 'dismiss_alert'
@@ -209,41 +208,21 @@ export function buildGlassesPage(
     };
   }
 
-  // Home: one line that says where the workshop is, one optional line of cue, one small action.
-  const t = computeTimer(s.session.timer, s.workshop.sections, s.workshop.totalDurationSec, serverNow);
-  const sectionTime = t.section
-    ? t.section.overtime
-      ? `${formatDuration(-t.section.remainingMs).replace('+', '')} over`
-      : formatDuration(t.section.remainingMs)
-    : null;
-  let header: string;
-  const lines: string[] = [];
-  if (t.status === 'ready') {
-    header = `Ready · ${formatMinutes(t.deadlineMs)}`;
-    if (t.section) lines.push(truncate(t.section.title, LINE));
-  } else if (t.status === 'ended') {
-    header = 'Ended';
-  } else {
-    const where = t.section
-      ? `${sectionTime} · ${t.section.title}`
-      : `${formatMinutes(t.totalRemainingMs)} ${t.workshopOvertime ? 'over' : 'left'}`;
-    header = truncate(t.status === 'paused' ? `Paused · ${where}` : where, LINE);
-    if (t.section?.cue) lines.push(truncate(t.section.cue, LINE));
-  }
-  if (s.milestone && serverNow - s.milestone.at < 15_000) lines.push(truncate(s.milestone.message, LINE));
+  // Home: one line that says how much time is left, and an action only when there is one.
+  const t = computeTimer(s.session.timer, [], s.workshop.totalDurationSec, serverNow);
+  const left = `${formatMinutes(t.totalRemainingMs).replace('+', '')} ${t.workshopOvertime ? 'over' : 'left'}`;
+  const header =
+    t.status === 'ready' ? `Ready · ${formatMinutes(t.deadlineMs)}` : t.status === 'ended' ? 'Ended' : t.status === 'paused' ? `Paused · ${left}` : left;
   const menu: GlassesMenuItem[] = [];
   if (focus) menu.push({ label: truncate(focus.title, 24), action: 'open_alert' });
   if (questions.length) menu.push({ label: `Questions (${questions.length})`, action: 'open_questions' });
   if (t.status === 'ready') menu.push({ label: 'Start workshop', action: 'start' });
   if (t.status === 'paused') menu.push({ label: 'Resume', action: 'resume' });
-  if (t.status === 'running' && t.section && t.section.index < t.sectionCount - 1) {
-    menu.push({ label: 'Next section', action: 'next_section' });
-  }
   return {
     kind: 'home',
     layoutKey: `home:${menu.map((m) => m.label).join('|')}`,
     header,
-    body: lines.slice(0, 2).join('\n'),
+    body: '',
     // Only problems are worth a word: nothing is shown while the chat link and the server are fine.
     footer: truncate(offlineNote ?? (t.status === 'ended' ? null : captureProblem(s)) ?? '', NOTE),
     menu,

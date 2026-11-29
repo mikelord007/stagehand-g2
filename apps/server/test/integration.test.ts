@@ -137,18 +137,25 @@ describe('end to end', () => {
     let s = await ctx.snapshot();
     let v = computeTimer(s.session.timer, s.workshop.sections, s.workshop.totalDurationSec, s.serverNow);
     expect(v.activeElapsedMs).toBe(9 * 60_000);
-    expect(v.section!.remainingMs).toBe(60_000);
+    // Workshops have no agenda: there is never a current section, whatever the client sent when creating it.
+    expect(s.workshop.sections).toEqual([]);
+    expect(v.section).toBeNull();
+    ctx.app.core.tick();
+    s = await ctx.snapshot();
+    expect(s.milestone).toBeNull();
+    expect((await ctx.action({ type: 'next_section' })).status).toBe(409);
+    expect((await ctx.action({ type: 'extend_section', seconds: 300 })).status).toBe(409);
+    // Workshop-level warnings still fire, once.
+    ctx.clock.advance(42 * 60_000);
     ctx.app.core.tick();
     ctx.app.core.tick();
     s = await ctx.snapshot();
-    expect(s.milestone?.key).toBe('section:s1:1:warn');
-    expect(s.session.timer.firedMilestones).toEqual(['section:s1:1:warn']);
-    await ctx.action({ type: 'extend_section', seconds: 300 });
-    await ctx.action({ type: 'next_section' });
+    expect(s.milestone?.key).toBe('workshop:10min');
+    expect(s.session.timer.firedMilestones).toEqual(['workshop:10min']);
+    await ctx.action({ type: 'extend_workshop', seconds: 300 });
     s = await ctx.snapshot();
     v = computeTimer(s.session.timer, s.workshop.sections, s.workshop.totalDurationSec, s.serverNow);
-    expect(v.section!.title).toBe('Deploy');
-    expect(v.deadlineMs).toBe(3600_000); // section extension did not extend the workshop
+    expect(v.deadlineMs).toBe(3900_000);
   });
 
   it('saved questions: save from alert, defer, reopen, answer; evidence retained', async () => {

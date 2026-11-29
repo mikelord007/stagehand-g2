@@ -9,19 +9,19 @@ import type { GlassesRuntime } from './glasses/runtime';
 import { CalendarScreen } from './screens/Calendar';
 import { Onboarding } from './screens/Onboarding';
 import { FollowLine } from './screens/Pairing';
-import { PlanScreen } from './screens/Plan';
+import { MaterialsScreen } from './screens/Materials';
 import { QuestionsScreen } from './screens/Questions';
 import { SettingsScreen } from './screens/Settings';
 import { useHub, useHubState, useServerNow } from './store/context';
 
-type Tab = 'live' | 'questions' | 'plan' | 'calendar';
+type Tab = 'live' | 'questions' | 'materials' | 'calendar';
 /** Settings is not a tab: it opens from the header and has its own way back. */
 type View = Tab | 'settings';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'live', label: 'Live' },
   { id: 'questions', label: 'Questions' },
-  { id: 'plan', label: 'Plan' },
+  { id: 'materials', label: 'Materials' },
   { id: 'calendar', label: 'Calendar' },
 ];
 
@@ -96,8 +96,8 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
                 <Icon name="gear" />
               </button>
             </header>
-            {/* The Even app owns the bottom of the screen, so the sections are a row of tabs under the header. */}
-            <nav className="tabbar" aria-label="Sections">
+            {/* The Even app owns the bottom of the screen, so the tabs are a row under the header. */}
+            <nav className="tabbar" aria-label="Tabs">
               <ul className="nav">
                 {TABS.map((t) => (
                   <li key={t.id}>
@@ -129,7 +129,7 @@ function TabBody({ tab, runtime, onOpenWorkshop }: { tab: View; runtime: Glasses
   const snap = st.snapshot;
   // Calendar import does not depend on the current workshop's run.
   if (tab === 'calendar') return <CalendarScreen onOpenWorkshop={onOpenWorkshop} />;
-  // Devices belong to the account, so Settings works without a run; its workshop sections wait for one.
+  // Devices belong to the account, so Settings works without a run; its workshop settings wait for one.
   if (tab === 'settings') return <SettingsScreen snapshot={snap} waiting={<NoSnapshot />} />;
   if (!snap) return <NoSnapshot />;
   switch (tab) {
@@ -137,8 +137,8 @@ function TabBody({ tab, runtime, onOpenWorkshop }: { tab: View; runtime: Glasses
       return <LiveScreen snapshot={snap} runtime={runtime} />;
     case 'questions':
       return <QuestionsScreen snapshot={snap} />;
-    case 'plan':
-      return <PlanScreen snapshot={snap} />;
+    case 'materials':
+      return <MaterialsScreen snapshot={snap} />;
   }
 }
 
@@ -247,7 +247,7 @@ function WorkshopSwitcher({ current, currentTitle }: { current: string | null; c
                     <span className="pick-row-text">
                       <span className="pick-row-title">{o.workshop.title}</span>
                       <span className="pick-row-sub">
-                        {Math.round(o.workshop.totalDurationSec / 60)} min, {o.workshop.sections.length} sections
+                        {Math.round(o.workshop.totalDurationSec / 60)} min
                       </span>
                     </span>
                     {o.workshop.id === current ? <Icon name="check" /> : null}

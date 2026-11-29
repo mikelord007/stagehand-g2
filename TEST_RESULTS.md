@@ -120,7 +120,7 @@ prefixed `Test`), glasses input via `POST /api/input`.
 | Tap (Acknowledge) on glasses → server alert `acknowledged`, focus cleared | ✅ | `04-home-after-ack.png` |
 | Deploy-403 blocker → "Blocker: Shared blocker · 3 people" | ✅ | `05-alert-blocker.png` |
 | Scroll down + tap (Save question) → saved question with evidence, alert acknowledged | ✅ | `06-home-with-question.png` |
-| Next section → section 2 with cue "Show the logs tab" | ✅ | `07-home-section-2-cue.png` |
+| Paused from the phone → "Paused · … left" with a Resume action | ✅ | `07-home-paused.png` |
 | Server process killed (all sockets drop) and restarted on the same DB → plugin reconnects, new screen-share alert rendered | ✅ | `08-during-disconnect.png`, `09-after-reconnect-alert.png` |
 | Double-tap on alert page → home | ✅ | `10-home-after-back.png` |
 | Double-tap on home → `shutDownPageContainer(1)` | 🟨 call made (glasses framebuffer cleared); the system exit dialog itself is not part of the glasses screenshot, so its appearance is unverified | `11-root-double-tap-exit-dialog.png` (blank) |

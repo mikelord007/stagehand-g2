@@ -1,15 +1,15 @@
-# Stagehand — workshop chat alerts and agenda countdown on Even Realities G2
+# Stagehand — workshop chat alerts and a countdown on Even Realities G2
 
 > When a teacher is presenting slides or live-coding in Google Meet or the Zoom Web App, Stagehand lets them catch
 > "can't hear you" ×3, a shared deploy error, or a question everyone keeps asking — and see how much time is left in
-> the current section — in one glance at their G2 glasses, acknowledge it with a tap, and keep teaching.
+> the workshop — in one glance at their G2 glasses, acknowledge it with a tap, and keep teaching.
 
 Track: **AI Assistants & Work**. Status and evidence: [TEST_RESULTS.md](TEST_RESULTS.md) · Open items:
 [BLOCKERS.md](BLOCKERS.md) · Live run-through: [DEMO.md](DEMO.md) · Morning handoff: [HANDOFF.md](HANDOFF.md) ·
 Design: [ARCHITECTURE.md](ARCHITECTURE.md) · API: [docs/API.md](docs/API.md)
 
 ![Simulator: audio alert](docs/screenshots/03-alert-audio.png)
-![Simulator: home with section cue](docs/screenshots/07-home-section-2-cue.png)
+![Simulator: paused](docs/screenshots/07-home-paused.png)
 
 *(Both images are framebuffer captures from the official `evenhub-simulator` 0.9.5, driven by
 `scripts/simulator-e2e.mjs`. Chat was scripted test messages sent through the extension ingestion API; author names are prefixed `Test`.)*
@@ -18,10 +18,10 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md) · API: [docs/API.md](docs/API.md)
 
 | Glasses (one thing at a time) | The app, on the phone or in a browser (setup and detail) |
 | --- | --- |
-| Home: `Live · 47 min left`, current section with remaining time or **over by 1:05**, one short teaching cue | Setup: sign in → workshop (from your calendar, or by hand) → browser extension (optional) → glasses check → start |
+| Home: one line, `47 min left` (or `3 min over`, `Paused · 47 min left`); nothing else unless there is something to do | Setup: sign in → workshop (from your calendar, or by hand) → browser extension (optional) → glasses check → start |
 | Alert: `Audio issue · 3 people` / "3 participants report no sound." + two quotes; actions Acknowledge / Save question / Dismiss | Full alert evidence (every quoted message, author, time, recoveries), alert history |
 | Questions: one saved question at a time; Mark answered / Defer / Next | Saved questions (open / deferred / answered, reopen, export unresolved) |
-| Stale states rendered explicitly: `Offline 0:42`, `Chat: stale`, `Chat: open the chat panel` | Session controls, agenda editor, sensitivity settings, pairing & revocation, data deletion |
+| Stale states rendered explicitly: `Offline 0:42`, `Chat: stale`, `Chat: open the chat panel` | Session controls, sensitivity settings, pairing & revocation, data deletion |
 
 Alert categories: session problems (audio / video / screen share / unreadable screen), shared blockers (several people
 stuck on the same step), repeated substantive questions, ordinary questions (phone only by default), chatter (ignored).
@@ -174,8 +174,8 @@ a proxy you control (Funnel and the bundled Caddy set that header).
    **Calendar** → **Connect Google Calendar**.
 3. **Scan calendar.** Claude reads the next 30 days of timed events and marks the workshops you teach. For each
    suggestion it reads the event description, attached or linked Google Slides/Docs/Sheets/PDFs (read-only Drive
-   access) and linked public web pages, and proposes an agenda. **Create workshop** turns a suggestion into a
-   Stagehand workshop (edit the agenda first if you like); nothing is created automatically.
+   access) and linked public web pages. **Create workshop** turns a suggestion into a
+   Stagehand workshop; nothing is created automatically.
 4. The workshop's **Materials** tab lists every source and Claude's technical brief. Add more links or notes there.
 5. During the workshop, when several people ask the same thing or hit the same blocker, Claude drafts a short reply
    grounded only in those materials (a draft whose link is not in the materials is discarded). The glasses show

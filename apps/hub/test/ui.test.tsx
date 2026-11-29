@@ -194,37 +194,31 @@ describe('onboarding', () => {
 });
 
 describe('live view', () => {
-  it('session controls send the right actions; section and workshop extensions are separate', async () => {
+  it('session controls send the right actions', async () => {
     const user = userEvent.setup();
     const env = liveHub(running());
     mount(env.hub);
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     await user.click(screen.getByRole('button', { name: 'More' }));
-    const sectionGroup = screen.getByRole('group', { name: 'Add time to this section' });
-    await user.click(within(sectionGroup).getByRole('button', { name: '+5 min' }));
     const workshopGroup = screen.getByRole('group', { name: 'Add time to the workshop' });
     await user.click(within(workshopGroup).getByRole('button', { name: '+10 min' }));
-    await user.click(screen.getByRole('button', { name: 'Next section' }));
-    await user.click(screen.getByRole('button', { name: 'Previous section' }));
-    await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(screen.getByRole('button', { name: 'End workshop' }));
     expect(actions(env.fetchMock.calls).map((a) => a.type)).not.toContain('end'); // needs confirmation
     await user.click(screen.getByRole('button', { name: 'End workshop now' }));
-    await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(6));
+    await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(3));
     const sent = actions(env.fetchMock.calls);
-    expect(sent.map((a) => a.type)).toEqual(['pause', 'extend_section', 'extend_workshop', 'next_section', 'prev_section', 'end']);
-    expect(sent[1]).toMatchObject({ seconds: 300 });
-    expect(sent[2]).toMatchObject({ seconds: 600 });
-    expect(new Set(sent.map((a) => a.clientActionId)).size).toBe(6);
+    expect(sent.map((a) => a.type)).toEqual(['pause', 'extend_workshop', 'end']);
+    expect(sent[1]).toMatchObject({ seconds: 600 });
+    expect(new Set(sent.map((a) => a.clientActionId)).size).toBe(3);
     expect(env.fetchMock.calls.find((c) => c.url.endsWith('/actions'))!.headers.Authorization).toBe('Bearer tok_plugin_0123456789');
   });
 
-  it('keeps one primary control and Next section on the page; everything else is in More', async () => {
+  it('keeps one control on the page; adding time and ending are in More', async () => {
     const user = userEvent.setup();
     const env = liveHub(running());
     mount(env.hub);
     const controls = screen.getByRole('region', { name: 'Session controls' });
-    expect(within(controls).getAllByRole('button').map((b) => b.textContent)).toEqual(['Pause', 'Next section', 'More']);
+    expect(within(controls).getAllByRole('button').map((b) => b.textContent)).toEqual(['Pause', 'More']);
     const more = within(controls).getByRole('button', { name: 'More' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('group', { name: 'More session controls' })).toBeNull();
@@ -232,19 +226,25 @@ describe('live view', () => {
     await user.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
     const menu = screen.getByRole('group', { name: 'More session controls' });
-    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['+1 min', '+5 min', '+5 min', '+10 min', 'Previous section', 'End workshop']);
-    expect(within(menu).getByText('Adding time to a section does not move the workshop end.')).toBeInTheDocument();
-    await user.click(within(screen.getByRole('group', { name: 'Add time to this section' })).getByRole('button', { name: '+1 min' }));
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['+5 min', '+10 min', 'End workshop']);
     await user.click(within(screen.getByRole('group', { name: 'Add time to the workshop' })).getByRole('button', { name: '+5 min' }));
-    await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(2));
-    expect(actions(env.fetchMock.calls)).toMatchObject([
-      { type: 'extend_section', seconds: 60 },
-      { type: 'extend_workshop', seconds: 300 },
-    ]);
+    await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(1));
+    expect(actions(env.fetchMock.calls)).toMatchObject([{ type: 'extend_workshop', seconds: 300 }]);
     // Adding time keeps the menu open (it is often pressed twice); Escape closes it.
     expect(screen.getByRole('group', { name: 'More session controls' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('group', { name: 'More session controls' })).toBeNull();
+  });
+
+  it('times the workshop as a whole: no parts, cues or step buttons, even when the stored workshop still has some', async () => {
+    const env = liveHub(running());
+    mount(env.hub);
+    const clock = screen.getByRole('region', { name: 'Workshop timer' });
+    expect(clock).toHaveAttribute('data-status', 'running');
+    expect(clock).toHaveTextContent('Running');
+    expect(clock).toHaveTextContent('left in the workshop');
+    expect(clock).not.toHaveTextContent(/Section|Next:|Cue|Deploy|Welcome/);
+    expect(screen.queryByRole('button', { name: /section/i })).toBeNull();
+    expect(screen.queryByLabelText('Agenda running order')).toBeNull();
   });
 
   it('an ended run offers only Start a new run', () => {
@@ -400,8 +400,8 @@ describe('saved questions', () => {
   });
 });
 
-describe('agenda editor', () => {
-  it('sends expectedRevision and shows a conflict on 409', async () => {
+describe('workshop title and length', () => {
+  it('saves only the title and the length, with expectedRevision, and shows a conflict on 409', async () => {
     const user = userEvent.setup();
     let patched: unknown = null;
     const env = liveHub(makeSnapshot(), {
@@ -411,25 +411,30 @@ describe('agenda editor', () => {
       },
     });
     mount(env.hub);
-    await user.click(screen.getByRole('button', { name: 'Plan' }));
-    const cue = screen.getAllByLabelText('Teaching cue (optional)')[1]!;
-    await user.type(cue, 'Show the deploy log');
-    await user.click(screen.getByRole('button', { name: 'Save agenda' }));
-    expect(await screen.findByText(/Someone else changed this agenda/)).toBeInTheDocument();
-    expect(patched).toMatchObject({ expectedRevision: 3, sections: [{ id: 's1' }, { id: 's2', cue: 'Show the deploy log' }, { id: 's3' }] });
-    expect(screen.getByRole('button', { name: 'Load the latest agenda' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Materials' }));
+    // Nothing to save until something changed.
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    const length = screen.getByLabelText('Length (minutes)');
+    await user.clear(length);
+    await user.type(length, '90');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/changed on another device/)).toBeInTheDocument();
+    expect(patched).toEqual({ title: makeSnapshot().workshop.title, totalDurationSec: 5400, expectedRevision: 3 });
+    expect(screen.getByRole('button', { name: 'Load the latest' })).toBeInTheDocument();
   });
 
-  it('rejects cues over 80 characters before sending', async () => {
+  it('rejects an empty title or a length out of range before sending', async () => {
     const user = userEvent.setup();
     const env = liveHub(makeSnapshot());
     mount(env.hub);
-    await user.click(screen.getByRole('button', { name: 'Plan' }));
-    const cue = screen.getAllByLabelText('Teaching cue (optional)')[0]!;
-    await user.clear(cue);
-    await user.type(cue, 'x'.repeat(81));
-    await user.click(screen.getByRole('button', { name: 'Save agenda' }));
-    expect(await screen.findByText('Cue must be 80 characters or fewer.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Materials' }));
+    await user.clear(screen.getByLabelText('Workshop title'));
+    const length = screen.getByLabelText('Length (minutes)');
+    await user.clear(length);
+    await user.type(length, '0');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Give the workshop a title.')).toBeInTheDocument();
+    expect(screen.getByText('Between 1 and 720 minutes.')).toBeInTheDocument();
     expect(env.fetchMock.calls.some((c) => c.method === 'PATCH')).toBe(false);
   });
 });

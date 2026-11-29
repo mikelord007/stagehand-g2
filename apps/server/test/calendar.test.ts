@@ -44,8 +44,6 @@ function llm(): ScriptedLlm {
         const ids = [...all.matchAll(/"event_id":"([^"]+)"/g)].map((m) => m[1]!);
         return { results: ids.map((id) => ({ event_id: id, is_workshop: id.startsWith('ws'), confidence: id.startsWith('ws') ? 0.9 : 0.1, reason: id.startsWith('ws') ? 'Hands-on class you organise' : 'Internal meeting' })) };
       }
-      case 'propose_agenda':
-        return { title: 'Deploy your first API', sections: [{ title: 'Setup', minutes: 20, cue: 'Share the repo link' }, { title: 'Deploy', minutes: 50, cue: '' }, { title: 'Q&A', minutes: 10, cue: '' }] };
       case 'write_brief':
         return { brief: 'Students deploy with vercel. Fix 403 by running vercel login.' };
       case 'draft_answer':
@@ -129,7 +127,7 @@ describe('Google connection', () => {
 });
 
 describe('calendar scan and import', () => {
-  it('detects workshops with Claude, reads materials, proposes an agenda, and imports one', async () => {
+  it('detects workshops with Claude, reads materials, and imports one', async () => {
     const g = new FakeGoogle();
     g.files['slides1234567890'] = { name: 'Deploy slides', mimeType: 'application/vnd.google-apps.presentation', text: 'Slide 1: vercel login\nSlide 2: vercel deploy' };
     g.events = [
@@ -148,8 +146,7 @@ describe('calendar scan and import', () => {
     expect(ws.status).toBe('suggested');
     expect(ws.platform).toBe('meet');
     expect(ws.detection?.reason).toBe('Hands-on class you organise');
-    expect(ws.proposal?.sections.map((s) => s.title)).toEqual(['Setup', 'Deploy', 'Q&A']);
-    expect(ws.proposal?.sections.reduce((a, s) => a + s.plannedSec, 0)).toBe(90 * 60); // scaled to the real duration
+    expect(ws.proposal).toMatchObject({ totalDurationSec: 90 * 60, sections: [] }); // a workshop is a title and a length, no agenda
     expect(scan.candidates.find((c) => c.eventId === 'mtg1')?.status).toBe('not_workshop');
 
     // Untrusted calendar text is wrapped as data.
@@ -160,7 +157,7 @@ describe('calendar scan and import', () => {
     const imp = await ctx.app.fastify.inject({ method: 'POST', url: '/api/calendar/candidates/ws1/import', headers: H(ctx.owner), payload: {} });
     expect(imp.statusCode).toBe(201);
     const summary = imp.json() as WorkshopSummary;
-    expect(summary.workshop.title).toBe('Deploy your first API');
+    expect(summary.workshop.title).toBe('Workshop: Deploy your first API'); // the event's own title
     expect(summary.workshop.calendar).toMatchObject({ eventId: 'ws1', meetingUrl: 'https://meet.google.com/abc-defg-hij' });
     await ctx.app.context.drain();
     const c = (await ctx.app.fastify.inject({ url: `/api/workshops/${summary.workshop.id}/context`, headers: H(ctx.owner) })).json() as WorkshopContext;
@@ -196,7 +193,7 @@ describe('calendar scan and import', () => {
     expect(scan.candidates.find((c) => c.eventId === 'ws1')?.status).toBe('imported');
   });
 
-  it('without an AI key, lists events for manual import (no detection, single-section agenda)', async () => {
+  it('without an AI key, lists events for manual import (no detection)', async () => {
     const g = new FakeGoogle();
     g.events = [event('ws1', 'Workshop A', '')];
     ctx = await setup({ config: googleConfig, googleFetch: g.fetch, web: fakeWeb });
@@ -205,7 +202,7 @@ describe('calendar scan and import', () => {
     expect(scan.ai).toBe('unavailable');
     expect(scan.candidates[0]).toMatchObject({ status: 'pending', detection: null, proposal: null });
     const imp = (await ctx.app.fastify.inject({ method: 'POST', url: '/api/calendar/candidates/ws1/import', headers: H(ctx.owner), payload: {} })).json() as WorkshopSummary;
-    expect(imp.workshop.sections).toHaveLength(1);
+    expect(imp.workshop.sections).toEqual([]);
     expect(imp.workshop.totalDurationSec).toBe(90 * 60);
   });
 

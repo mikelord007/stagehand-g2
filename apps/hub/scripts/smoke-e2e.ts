@@ -72,11 +72,7 @@ ok(`signed in with the setup code (device ${login.clientId})`);
 const ws = await owner.createWorkshop({
   title: 'Smoke test',
   totalDurationSec: 360,
-  sections: [
-    { id: 'sec_a', title: 'Intro', plannedSec: 120, cue: 'Say hi' },
-    { id: 'sec_b', title: 'Build', plannedSec: 120, cue: '' },
-    { id: 'sec_c', title: 'Q&A', plannedSec: 120, cue: '' },
-  ],
+  sections: [],
 });
 ok(`workshop ${ws.workshop.id}, session ${ws.currentSession?.id}`);
 const pc = await owner.createPairingCode('plugin');

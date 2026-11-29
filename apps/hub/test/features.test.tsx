@@ -89,7 +89,7 @@ describe('calendar tab', () => {
     const env = liveHub(makeSnapshot());
     mount(env.hub);
     expect(screen.getByRole('button', { name: 'Calendar' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Plan' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Materials' })).toBeInTheDocument();
   });
 
   it('shows server setup steps with the redirect URI when Google is not configured', async () => {
@@ -138,7 +138,7 @@ describe('calendar tab', () => {
     expect(screen.getByRole('button', { name: 'Scan calendar' })).toBeInTheDocument();
   });
 
-  it('scan shows progress, lists suggestions first and other events collapsed; edited agenda import switches workshops', async () => {
+  it('scan shows progress, lists suggestions first and other events collapsed; creating one sends a title and a length and switches workshops', async () => {
     const user = userEvent.setup();
     let finishScan: (v: { body: unknown }) => void = () => undefined;
     const env = liveHub(
@@ -170,30 +170,18 @@ describe('calendar tab', () => {
     expect(cards[0]).toHaveTextContent('Google Meet');
     expect(cards[0]).toHaveTextContent('24 attendees');
     expect(cards[0]).toHaveTextContent('92% likely a workshop');
-    expect(within(cards[0]!).getByText('Build the image')).toBeInTheDocument();
+    // A workshop is a title and a length: no proposed parts, nothing to edit before creating.
+    expect(within(cards[0]!).queryByText('Build the image')).toBeNull();
+    expect(within(cards[0]!).queryByRole('button', { name: /agenda/i })).toBeNull();
     expect(screen.getByText(/Scanned 2 events/)).toBeInTheDocument();
     const other = screen.getByText('Other events (1)').closest('details')!;
     expect(other).not.toHaveAttribute('open');
     expect(within(other).getByText('Team lunch')).toBeInTheDocument();
 
-    await user.click(within(cards[0]!).getByRole('button', { name: 'Edit agenda' }));
-    const title = within(cards[0]!).getByLabelText('Workshop title');
-    await user.clear(title);
-    await user.type(title, 'Deploying with Docker (edited)');
     await user.click(within(cards[0]!).getByRole('button', { name: 'Create workshop' }));
     await waitFor(() => expect(env.hub.state.config.workshopId).toBe('w2'));
     const imp = env.fetchMock.calls.find((c) => c.url.endsWith('/candidates/ev1/import'))!;
-    expect(imp.body).toEqual({
-      proposal: {
-        title: 'Deploying with Docker (edited)',
-        totalDurationSec: 5400,
-        sections: [
-          { id: 'p1', title: 'Intro', plannedSec: 600, cue: '' },
-          { id: 'p2', title: 'Build the image', plannedSec: 4800, cue: 'Show the Dockerfile' },
-        ],
-      },
-    });
-    expect(env.hub.state.config.workshopTitle).toBe('Deploying with Docker (edited)');
+    expect(imp.body).toEqual({ proposal: { title: 'Deploying with Docker', totalDurationSec: 5400, sections: [] } });
     expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-current', 'page');
     env.hub.stop();
   });
@@ -241,7 +229,7 @@ describe('calendar tab', () => {
     env.hub.stop();
   }, 10_000);
 
-  it('unedited import sends no proposal; imported events link to their workshop; Ignore moves an event to Other events', async () => {
+  it('an import never sends parts; imported events link to their workshop; Ignore moves an event to Other events', async () => {
     const user = userEvent.setup();
     const env = liveHub(
       makeSnapshot(),
@@ -270,7 +258,7 @@ describe('calendar tab', () => {
     const first = screen.getByText('Deploying with Docker — cohort 3').closest('article')!;
     await user.click(within(first).getByRole('button', { name: 'Create workshop' }));
     await waitFor(() => expect(env.hub.state.config.workshopId).toBe('w2'));
-    expect(env.fetchMock.calls.find((c) => c.url.endsWith('/candidates/ev1/import'))!.body).toEqual({});
+    expect(env.fetchMock.calls.find((c) => c.url.endsWith('/candidates/ev1/import'))!.body).toEqual({ proposal: { title: 'Deploying with Docker', totalDurationSec: 5400, sections: [] } });
     env.hub.stop();
   });
 });
@@ -281,9 +269,11 @@ describe('materials', () => {
     const env = liveHub(makeSnapshot({ context: { status: 'ready', sourceCount: 2, updatedAt: T0 } }), { 'GET /api/workshops/w1/context': () => ({ body: makeContext() }) });
     mount(env.hub);
     expect(screen.getByTestId('status-materials')).toHaveTextContent('2 sources');
-    await user.click(screen.getByRole('button', { name: 'Plan' }));
-    expect(screen.getByRole('heading', { name: 'Agenda' })).toBeInTheDocument(); // agenda first, materials below
-    expect(screen.getByRole('heading', { name: 'Materials' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Materials' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Materials' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Workshop' })).toBeInTheDocument(); // title and length first, the sources below
+    expect(screen.getByRole('heading', { name: 'Sources' })).toBeInTheDocument();
+    expect(screen.queryByText(/agenda|section/i)).toBeNull();
     const items = await screen.findAllByTestId('source');
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('Google Slides, from the calendar event');
@@ -310,7 +300,7 @@ describe('materials', () => {
     );
     mount(env.hub);
     expect(screen.getByTestId('status-materials')).toHaveTextContent('None');
-    await user.click(screen.getByRole('button', { name: 'Plan' }));
+    await user.click(screen.getByRole('button', { name: 'Materials' }));
     expect(await screen.findByText('No materials yet', { selector: '.empty-title' })).toBeInTheDocument();
     const link = screen.getByLabelText('Link address');
     await user.type(link, 'not a url');

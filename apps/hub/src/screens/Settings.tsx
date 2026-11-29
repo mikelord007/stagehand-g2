@@ -49,7 +49,7 @@ export const SETTINGS_SAVE_DELAY_MS = 600;
 
 export const AI_DISCLOSURE =
   "Chat text from the captured meeting is sent to your Stagehand server and, when AI is enabled, to Anthropic's Claude (the configured AI provider) to classify and group messages. " +
-  'If you connect Google Calendar or add materials, calendar event details, the Drive files linked or attached to them and the web pages you link are also sent to Claude to detect workshops, propose an agenda and draft answers. ' +
+  'If you connect Google Calendar or add materials, calendar event details, the Drive files linked or attached to them and the web pages you link are also sent to Claude to detect workshops and draft answers. ' +
   'Student messages are treated as untrusted data; the AI cannot take actions, and nothing is posted to the meeting chat unless you approve it.';
 
 function fromWorkshop(s: SensitivitySettings): SensitivitySettings {
@@ -71,7 +71,7 @@ function validate(form: SensitivitySettings, raw: Record<string, string>): { err
 
 /**
  * Settings, plus the account's devices and the stored data. Workshop settings save by themselves;
- * the sections that need a run show `waiting` until there is one.
+ * the parts that need a run show `waiting` until there is one.
  */
 export function SettingsScreen({ snapshot, waiting }: { snapshot: Snapshot | null; waiting?: ReactNode }) {
   const hub = useHub();

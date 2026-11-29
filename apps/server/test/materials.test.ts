@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { htmlToText, isPublicAddress, safeFetch } from '../src/integrations/web.js';
 import { driveFileId, linksIn, materialRefs, meetingLink } from '../src/integrations/materials.js';
 import { descriptionText, eligibleEvent } from '../src/calendar.js';
-import { normalizeAgenda, urlsIn } from '../src/intelligence/workshopAi.js';
+import { urlsIn } from '../src/intelligence/workshopAi.js';
 import { SecretBox } from '../src/integrations/secrets.js';
 
 describe('web fetch safety', () => {
@@ -70,14 +70,7 @@ describe('calendar materials parsing', () => {
   });
 });
 
-describe('agenda + answers helpers', () => {
-  it('scales the agenda to the event duration and clamps text', () => {
-    const r = normalizeAgenda({ title: 'T', sections: [{ title: 'A', minutes: 10, cue: 'see https://x.y' }, { title: 'B', minutes: 10, cue: '' }] }, 'T', 90);
-    expect(r.sections.reduce((a, s) => a + s.plannedSec, 0)).toBe(90 * 60);
-    expect(r.sections[0]!.cue).not.toContain('http');
-    expect(normalizeAgenda({ title: '', sections: [] }, 'Fallback', 30)).toMatchObject({ title: 'Fallback', sections: [{ title: 'Workshop', plannedSec: 1800 }] });
-  });
-
+describe('answers helpers', () => {
   it('finds URLs in text', () => {
     expect(urlsIn('see https://a.dev/x. and http://b.io')).toEqual(['https://a.dev/x', 'http://b.io']);
   });

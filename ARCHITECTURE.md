@@ -1,7 +1,7 @@
 # Stagehand architecture
 
 Stagehand lets a teacher running an online workshop (Google Meet or the Zoom **Web App**) keep their eyes on
-their slides or code while Even Realities G2 glasses show (a) the countdown and current agenda section and (b) at
+their slides or code while Even Realities G2 glasses show (a) the workshop countdown and (b) at
 most one short, evidence-backed alert when the chat says something needs their attention.
 
 ```
@@ -36,11 +36,11 @@ timer, ≤60 alerts, saved questions, statuses) pushed over the WebSocket (coale
 A reconnecting client simply receives the latest snapshot; there is no event replay to get wrong. Actions are HTTP
 POSTs carrying a `clientActionId`, recorded in `processed_actions`, so retries are idempotent.
 
-**Timer = function of timestamps.** `TimerState` stores `startedAt`, pause intervals, the section visit log (active
-elapsed time at entry), explicit per-section extensions and an explicit workshop extension. `computeTimer(state, now)`
+**Timer = function of timestamps.** `TimerState` stores `startedAt`, pause intervals, and an explicit workshop extension (the section fields remain in the stored
+state for older data but workshops no longer have an agenda). `computeTimer(state, now)`
 derives everything; clients use `serverNow` + an NTP-style offset (`ClockSync`) so a skewed phone clock still shows
-the right numbers. Section extensions never move the workshop deadline. Milestones are keyed
-(`section:<id>:<visit>:warn`, `workshop:5min`, …) and persisted once fired, so warnings never repeat.
+the right numbers. Milestones are keyed
+(`workshop:10min`, `workshop:5min`, `workshop:over`) and persisted once fired, so warnings never repeat.
 
 **Two-tier intelligence.**
 1. *Deterministic rules* (`intelligence/rules.ts`) handle obvious, urgent signals instantly: audio / video / screen /
@@ -107,7 +107,7 @@ push, and open sockets of revoked devices are closed (4401). Because nothing use
 when `hello.workshopId` is empty and stays on one workshop when it names one.
 
 **AI budgets.** Two counters in SQLite: tokens per session (`sessions.ai_tokens_used`) and tokens per account per UTC
-day (`ai_usage`, `STAGEHAND_AI_ACCOUNT_DAILY_TOKEN_BUDGET`, across chat classification, calendar detection/agenda,
+day (`ai_usage`, `STAGEHAND_AI_ACCOUNT_DAILY_TOKEN_BUDGET`, across chat classification, calendar detection,
 briefs and answer drafts). When either is spent the feature degrades the same labelled way as "no AI": rules-only
 grouping, `no_answer` with the reason, calendar events listed without detection. One account spending its budget
 never affects another.
@@ -121,7 +121,7 @@ messages are accepted — private/DM and ambiguous-scope messages are dropped in
 the server. See `apps/extension/README.md` for selector assumptions.
 
 **Glasses UI.** 576×288 monochrome, SDK text and list containers only: header (status + total remaining), body
-(section, section remaining/overtime, cue — or alert body + 2 evidence quotes), footer (capture / AI state), and a
+(alert body or question text, empty on the home page), a dim note shown only for problems, and a
 native list for actions (scroll to select, tap to run). Timer ticks update text in place (`textContainerUpgrade`);
 only page/menu changes rebuild. Root double-tap calls `shutDownPageContainer(1)` (system exit dialog). Offline and
 stale-capture states are rendered explicitly so a quiet workshop is distinguishable from a broken pipeline.
@@ -133,8 +133,8 @@ saved questions keep their status but lose quoted text) or the whole workshop. L
 **Calendar → workshop → answers.** Google OAuth (code + PKCE, offline) gives the server read-only Calendar events and
 Drive access; tokens are AES-256-GCM encrypted in SQLite. A scan sends event summaries to Claude
 (`detect_workshops`), and for suggested workshops fetches materials (Drive export to text / PDF bytes; other links via
-a fetcher that pins each connection to a resolved *public* IP, so links can't reach the server's network) and asks
-for an agenda (`propose_agenda`). Importing is always an explicit action in the app. The materials and Claude's brief
+a fetcher that pins each connection to a resolved *public* IP, so links can't reach the server's network).
+Importing is always an explicit action in the app. The materials and Claude's brief
 (`write_brief`) form the workshop context. When an answerable alert (repeated question / shared blocker) is raised,
 `draft_answer` gets the brief + sources (prompt-cached) + the chat evidence and returns a structured draft or "can't
 answer from the materials". Validation drops drafts whose URLs are not literally in the materials. Every calendar,

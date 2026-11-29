@@ -28,7 +28,8 @@ export function rowToWorkshop(r: WorkshopRow): Workshop {
     ownerId: r.owner_id,
     title: r.title,
     totalDurationSec: r.total_duration_sec,
-    sections: JSON.parse(r.sections_json) as AgendaSection[],
+    // Workshops no longer have an agenda: sections stored by older versions are ignored everywhere.
+    sections: [] as AgendaSection[],
     settings: SensitivitySettings.parse({ ...DEFAULT_SETTINGS, ...JSON.parse(r.settings_json) }),
     calendar: r.calendar_json ? (JSON.parse(r.calendar_json) as Workshop['calendar']) : null,
     createdAt: r.created_at,

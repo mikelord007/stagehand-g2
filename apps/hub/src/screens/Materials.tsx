@@ -3,6 +3,7 @@ import { AddContextSourceRequest, type ContextSource, type Snapshot, type Worksh
 import { Button, Empty, ErrorNote, Field, StatusMark, timeAgo, useTask } from '../components/ui';
 import type { Level } from '../status';
 import { useHub, useLocalNow } from '../store/context';
+import { WorkshopSection } from './Workshop';
 
 export const SOURCE_KIND_NAME: Record<ContextSource['kind'], string> = {
   calendar_event: 'Calendar event',
@@ -39,7 +40,21 @@ function statusLine(ctx: WorkshopContext, now: number): string {
  * Workshop context: the calendar event, its slides/docs and any links or notes the teacher adds.
  * Answer drafts are grounded only in these.
  */
-export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
+/** The Materials tab: the workshop's title and length, then what answers are drafted from. */
+export function MaterialsScreen({ snapshot }: { snapshot: Snapshot }) {
+  return (
+    <section className="screen plan" aria-labelledby="mat-title">
+      <div className="screen-head">
+        <h1 id="mat-title">Materials</h1>
+      </div>
+      {/* Remount per workshop so a draft never leaks into another workshop. */}
+      <WorkshopSection key={snapshot.workshop.id} snapshot={snapshot} />
+      <MaterialsList snapshot={snapshot} />
+    </section>
+  );
+}
+
+function MaterialsList({ snapshot }: { snapshot: Snapshot }) {
   const hub = useHub();
   const now = useLocalNow(10_000);
   const wid = snapshot.workshop.id;
@@ -57,7 +72,7 @@ export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
   return (
     <section className="plan-section" aria-labelledby="mt-title">
       <div className="list-head">
-        <h2 id="mt-title">Materials</h2>
+        <h2 id="mt-title">Sources</h2>
         <Button tone="quiet" className="btn-sm" onClick={() => void mutate.run(() => hub.api.rebuildContext(wid))} busy={mutate.pending} disabled={!ctx || ctx.sources.length === 0 || ctx.status === 'building'}>
           Rebuild
         </Button>

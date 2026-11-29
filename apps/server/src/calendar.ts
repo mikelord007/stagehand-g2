@@ -1,13 +1,13 @@
-import type { CalendarCandidate, CalendarScanResponse, WorkshopProposal, WorkshopSummary } from '@stagehand/shared';
+import { LIMITS, type CalendarCandidate, type CalendarScanResponse, type WorkshopProposal, type WorkshopSummary } from '@stagehand/shared';
 import type { DB } from './db.js';
 import { HttpError, type Principal } from './auth.js';
 import type { Core } from './core.js';
-import { docsFromRows, insertSource, type ContextService } from './context.js';
+import { insertSource, type ContextService } from './context.js';
 import { GoogleError, type GEvent, type GoogleService } from './integrations/google.js';
 import { fetchMaterial, materialRefs, meetingLink, type MaterialRef } from './integrations/materials.js';
 import type { WebFetcher } from './integrations/web.js';
 import type { Llm } from './intelligence/llm.js';
-import { detectWorkshops, normalizeAgenda, proposeAgenda, type DetectInputEvent } from './intelligence/workshopAi.js';
+import { detectWorkshops, type DetectInputEvent } from './intelligence/workshopAi.js';
 import { ACCOUNT_BUDGET_REASON, type AiBudget } from './aiBudget.js';
 
 /**
@@ -82,6 +82,11 @@ export function eligibleEvent(ev: GEvent): boolean {
   if (self?.responseStatus === 'declined') return false;
   const dur = (Date.parse(ev.end.dateTime) - Date.parse(ev.start.dateTime)) / 60_000;
   return dur >= 15 && dur <= 12 * 60;
+}
+
+/** A workshop is its title and its length; the event gives both. */
+function proposalFor(ev: { title: string; durationMin: number }): WorkshopProposal {
+  return { title: ev.title.trim().slice(0, LIMITS.workshopTitleMax) || 'Workshop', totalDurationSec: Math.min(12 * 3600, Math.max(60, ev.durationMin * 60)), sections: [] };
 }
 
 export class CalendarService {
@@ -190,7 +195,7 @@ export class CalendarService {
         }
       }
 
-      // 3. For suggested workshops: read the materials and propose an agenda.
+      // 3. For suggested workshops: read the materials so the workshop is ready to import.
       const needProposal = this.list(ownerId).filter((c) => c.status === 'suggested' && !c.proposal).slice(0, MAX_PROPOSALS_PER_SCAN);
       for (const c of needProposal) {
         if (!this.d.budget.left(ownerId)) break;
@@ -238,17 +243,12 @@ export class CalendarService {
     return c;
   }
 
-  /** Fetch the event's materials into candidate sources (once) and ask Claude for an agenda. */
+  /** Fetch the event's materials into candidate sources (once) and prepare the workshop to import. */
   private async prepare(ownerId: string, eventId: string): Promise<void> {
     const ev = this.stored(ownerId, eventId);
     if (!ev) return;
     await this.fetchCandidateMaterials(ownerId, eventId, ev);
-    const rows = this.d.db.prepare("SELECT kind, title, url, text, pdf_base64 FROM context_sources WHERE owner_id = ? AND candidate_event_id = ? AND status = 'ok'").all(ownerId, eventId) as {
-      kind: string; title: string; url: string | null; text: string | null; pdf_base64: string | null;
-    }[];
-    const r = await proposeAgenda(this.d.llm, { title: ev.title, description: ev.description, durationMin: ev.durationMin }, docsFromRows(rows));
-    this.d.budget.add(ownerId, r.tokens);
-    this.update(ownerId, eventId, { proposal: { title: r.title, totalDurationSec: ev.durationMin * 60, sections: r.sections } });
+    this.update(ownerId, eventId, { proposal: proposalFor(ev) });
   }
 
   private async fetchCandidateMaterials(ownerId: string, eventId: string, ev: StoredEvent): Promise<void> {
@@ -277,7 +277,8 @@ export class CalendarService {
     if (c.status === 'imported' && c.workshopId) throw new HttpError(409, 'already_imported', 'This event already has a workshop');
     const ev = JSON.parse(r.event_json) as StoredEvent;
     if (this.d.google.isConnected(p.ownerId)) await this.fetchCandidateMaterials(p.ownerId, eventId, ev);
-    const proposal = edited ?? c.proposal ?? { ...normalizeAgenda({ title: ev.title, sections: [] }, ev.title, ev.durationMin), totalDurationSec: ev.durationMin * 60 };
+    const base = edited ?? c.proposal ?? proposalFor(ev);
+    const proposal: WorkshopProposal = { title: base.title, totalDurationSec: base.totalDurationSec, sections: [] };
     const summary = this.d.core.createWorkshop(
       p,
       { title: proposal.title, totalDurationSec: proposal.totalDurationSec, sections: proposal.sections },

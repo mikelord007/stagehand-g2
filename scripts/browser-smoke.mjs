@@ -63,11 +63,7 @@ try {
   const w = await api('POST', '/api/workshops', owner, {
     title: 'Browser smoke workshop',
     totalDurationSec: 3600,
-    sections: [
-      { id: 'a', title: 'Welcome', plannedSec: 600, cue: 'Share repo link' },
-      { id: 'b', title: 'Build the API', plannedSec: 1800, cue: 'Live-code the route' },
-      { id: 'c', title: 'Q&A', plannedSec: 1200, cue: '' },
-    ],
+    sections: [],
   });
   log('server ready', { workshop: w.workshop.id });
 
@@ -128,9 +124,9 @@ try {
     await pg.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
     log('live view rendered', { name });
   }
-  // Calendar (Google not configured on this throwaway server) and Plan tabs, then Settings (the gear in the header).
+  // Calendar (Google not configured on this throwaway server) and Materials tabs, then Settings (the gear in the header).
   await api('POST', `/api/workshops/${w.workshop.id}/context/sources`, owner, { kind: 'note', title: 'Deploy notes', text: 'If deploy returns 403, run vercel login first.' });
-  for (const tab of ['Calendar', 'Plan', 'Settings']) {
+  for (const tab of ['Calendar', 'Materials', 'Settings']) {
     // eslint-disable-next-line no-undef -- runs in the page
     const clicked = await page.evaluate((label) => { const b = [...document.querySelectorAll('nav button, header button')].find((x) => (x.firstChild?.textContent?.trim() ?? '') === label || x.getAttribute('aria-label') === label); b?.click(); return !!b; }, tab);
     await sleep(1200);

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LIMITS, truncate, type AgendaSection } from '@stagehand/shared';
+import { LIMITS, truncate } from '@stagehand/shared';
 import type { Llm, LlmBlock } from './llm.js';
 
 /**
@@ -103,62 +103,6 @@ export function materialBlocks(docs: MaterialDoc[], maxChars = 120_000): LlmBloc
   }
   blocks.push({ type: 'text', text: `<materials>\n${parts.join('\n\n') || '(no text sources)'}\n</materials>`, cache: true });
   return blocks;
-}
-
-/* --------------------------------------------------------------- agenda */
-
-const AgendaSchema = z.object({
-  title: z.string(),
-  sections: z.array(z.object({ title: z.string(), minutes: z.number(), cue: z.string() })),
-});
-
-const AGENDA_SYSTEM = `You prepare a timed agenda for a live online workshop from its calendar event and teaching materials (slides, docs, linked pages).
-Rules: 2 to 8 sections in teaching order; follow the structure of the slides/materials when present; section titles max 50 characters; minutes are whole numbers that add up to the total duration given; cue is an optional short reminder for the teacher at the start of that section (max 70 characters, e.g. "Share the repo link"), or an empty string.
-title is a short workshop title (max 90 characters).
-${DATA_RULE}`;
-
-export async function proposeAgenda(
-  llm: Llm,
-  event: { title: string; description: string; durationMin: number },
-  docs: MaterialDoc[],
-): Promise<{ title: string; sections: AgendaSection[]; tokens: number }> {
-  const r = await llm.run({
-    task: 'propose_agenda',
-    system: AGENDA_SYSTEM,
-    content: [
-      ...materialBlocks(docs, 80_000),
-      {
-        type: 'text',
-        text: `<calendar_data>\n${JSON.stringify({ title: truncate(event.title, 200), description: truncate(event.description, 4000), total_minutes: event.durationMin })}\n</calendar_data>\nPropose the agenda.`,
-      },
-    ],
-    schema: AgendaSchema,
-    maxTokens: 3000,
-    timeoutMs: 120_000,
-    effort: 'low',
-  });
-  return { ...normalizeAgenda(r.data, event.title, event.durationMin), tokens: r.usage.inputTokens + r.usage.outputTokens };
-}
-
-/** Clamp the model's agenda to valid sections whose planned time sums to the event duration. */
-export function normalizeAgenda(raw: z.infer<typeof AgendaSchema>, fallbackTitle: string, durationMin: number): { title: string; sections: AgendaSection[] } {
-  const total = Math.max(1, Math.round(durationMin));
-  let secs = raw.sections
-    .slice(0, Math.min(8, LIMITS.sectionsMax))
-    .map((s) => ({ title: truncate(stripUrls(s.title).trim(), LIMITS.sectionTitleMax), minutes: Math.max(1, Math.round(s.minutes) || 1), cue: truncate(stripUrls(s.cue).trim(), LIMITS.cueMax) }))
-    .filter((s) => s.title.length > 0);
-  if (secs.length === 0) secs = [{ title: 'Workshop', minutes: total, cue: '' }];
-  const sum = secs.reduce((a, s) => a + s.minutes, 0);
-  if (sum !== total) {
-    // Scale to the real duration, then put the rounding remainder on the last section.
-    secs = secs.map((s) => ({ ...s, minutes: Math.max(1, Math.round((s.minutes * total) / sum)) }));
-    const diff = total - secs.reduce((a, s) => a + s.minutes, 0);
-    const last = secs[secs.length - 1]!;
-    last.minutes = Math.max(1, last.minutes + diff);
-  }
-  const sections: AgendaSection[] = secs.map((s, i) => ({ id: `s${i + 1}`, title: s.title, plannedSec: Math.max(30, s.minutes * 60), cue: s.cue }));
-  const title = truncate(stripUrls(raw.title).trim() || fallbackTitle, LIMITS.workshopTitleMax) || 'Workshop';
-  return { title, sections };
 }
 
 /* ---------------------------------------------------------------- brief */

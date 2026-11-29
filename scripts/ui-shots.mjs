@@ -23,7 +23,7 @@ for (const [name, vp] of [['desktop', { width: 1366, height: 900 }], ...phones])
   await p.evaluate((c) => localStorage.setItem('stagehand.hub.config.v1', c), JSON.stringify({ serverUrl: server, token, workshopId: wid, workshopTitle: null, onboarded: true }));
   await p.goto(server + '/');
   await sleep(2000);
-  // The section tabs: a row under the header.
+  // The tabs: a row under the header.
   // eslint-disable-next-line no-undef -- runs in the page
   const tabs = await p.evaluate(() => [...document.querySelectorAll('nav button')].map((x) => x.firstChild?.textContent?.trim() ?? ''));
   for (const t of tabs) {

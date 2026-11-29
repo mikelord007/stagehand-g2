@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CalendarCandidate, CalendarScanResponse, GoogleStatus, WorkshopProposal } from '@stagehand/shared';
-import { AgendaForm, draftFromWorkshop, validateDraft, type AgendaDraft, type DraftErrors } from '../components/AgendaForm';
+import { LIMITS, type CalendarCandidate, type CalendarScanResponse, type GoogleStatus, type WorkshopProposal } from '@stagehand/shared';
 import { BrowserLink, Button, ConfirmButton, Empty, ErrorNote, Loading, openBlankTab, openInBrowser, timeAgo, useTask } from '../components/ui';
 import { useHub, useHubState, useLocalNow } from '../store/context';
 
@@ -10,7 +9,7 @@ const CONNECT_POLL_MAX_MS = 10 * 60_000;
 
 export const CONNECT_DISCLOSURE = [
   'Stagehand asks Google for read-only access to your calendar events and to the Drive files that are linked or attached to them. It cannot change or delete anything in your Google account.',
-  "Event text, those materials and linked web pages are sent to Anthropic's Claude to spot the workshops you teach, propose an agenda and later draft answers to students' questions.",
+  "Event text, those materials and linked web pages are sent to Anthropic's Claude to spot the workshops you teach and later draft answers to students' questions.",
   'Nothing is created or posted anywhere without your approval: you choose which events become workshops, and every answer waits for you to press Post to chat.',
 ];
 
@@ -185,7 +184,7 @@ function Connect({ status, onConnected, recheck }: { status: GoogleStatus; onCon
       <h2 className="block-title" id="cal-connect">
         Connect Google Calendar
       </h2>
-      <p>Find the workshops you teach and create them here with a proposed agenda and their materials.</p>
+      <p>Find the workshops you teach and create them here with their materials.</p>
       <div className="disclosure" data-testid="google-disclosure">
         {CONNECT_DISCLOSURE.map((p) => (
           <p key={p}>{p}</p>
@@ -369,6 +368,14 @@ waitingFirst ? (
   );
 }
 
+/** The title and length a calendar event becomes. Undefined when the event has no usable title (the server then decides). */
+export function workshopFromEvent(c: CalendarCandidate): WorkshopProposal | undefined {
+  const title = (c.proposal?.title ?? c.title).trim().slice(0, LIMITS.workshopTitleMax);
+  if (!title) return undefined;
+  const seconds = c.proposal?.totalDurationSec ?? Math.round((c.endsAt - c.startsAt) / 1000);
+  return { title, totalDurationSec: Math.min(12 * 3600, Math.max(60, Math.round(seconds))), sections: [] };
+}
+
 function CandidateCard({
   c,
   onUpdate,
@@ -379,9 +386,6 @@ function CandidateCard({
   onOpenWorkshop: (workshopId: string, title: string) => void;
 }) {
   const hub = useHub();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<AgendaDraft | null>(() => (c.proposal ? draftFromWorkshop(c.proposal) : null));
-  const [errors, setErrors] = useState<DraftErrors | null>(null);
   const importTask = useTask(async (proposal: WorkshopProposal | undefined) => {
     const r = await hub.api.importCandidate(c.eventId, proposal ? { proposal } : {});
     onUpdate({ ...c, status: 'imported', workshopId: r.workshop.id });
@@ -391,17 +395,8 @@ function CandidateCard({
     await hub.api.ignoreCandidate(c.eventId);
     onUpdate({ ...c, status: 'ignored' });
   });
-  const create = () => {
-    if (editing && draft) {
-      const v = validateDraft(draft);
-      setErrors(v.errors);
-      if (!v.input) return;
-      void importTask.run({ title: v.input.title, totalDurationSec: v.input.totalDurationSec, sections: v.input.sections });
-    } else {
-      // Unedited: the server uses Claude's proposal as is.
-      void importTask.run(undefined);
-    }
-  };
+  // A workshop is a title and a length: the event's own, or the ones Claude read from it.
+  const create = () => void importTask.run(workshopFromEvent(c));
   const busy = importTask.pending || ignore.pending;
   const titleId = `cand-${c.eventId}`;
   return (
@@ -434,25 +429,6 @@ function CandidateCard({
         </p>
       ) : null}
 
-      {c.status === 'suggested' && c.proposal && draft ? (
-        editing ? (
-          <AgendaForm draft={draft} errors={errors} onChange={setDraft} />
-        ) : (
-          <div>
-            <p className="proposal-head">Proposed agenda, {Math.round(c.proposal.totalDurationSec / 60)} min</p>
-            <ol className="proposal">
-              {c.proposal.sections.map((s) => (
-                <li key={s.id}>
-                  <span className="proposal-min">{Math.round((s.plannedSec / 60) * 10) / 10} min</span>
-                  <span className="proposal-title">{s.title}</span>
-                  {s.cue ? <span className="proposal-cue">{s.cue}</span> : null}
-                </li>
-              ))}
-            </ol>
-          </div>
-        )
-      ) : null}
-
       {c.status === 'imported' ? (
         c.workshopId ? (
           <div className="form-actions">
@@ -464,21 +440,6 @@ function CandidateCard({
           <Button tone={c.status === 'suggested' ? 'primary' : 'plain'} onClick={create} busy={importTask.pending} disabled={busy}>
             {c.status === 'suggested' ? 'Create workshop' : 'Create workshop anyway'}
           </Button>
-          {c.status === 'suggested' && c.proposal ? (
-            <Button
-              tone="quiet"
-              disabled={busy}
-              onClick={() => {
-                if (editing) {
-                  setDraft(draftFromWorkshop(c.proposal!));
-                  setErrors(null);
-                }
-                setEditing(!editing);
-              }}
-            >
-              {editing ? 'Use the proposal as is' : 'Edit agenda'}
-            </Button>
-          ) : null}
           {c.status === 'suggested' || c.status === 'pending' ? (
             <Button tone="quiet" onClick={() => void ignore.run()} busy={ignore.pending} disabled={busy}>
               Ignore

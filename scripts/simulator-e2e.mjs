@@ -104,11 +104,7 @@ async function main() {
   const ws = await api('POST', '/api/workshops', owner, {
     title: 'Simulator test workshop',
     totalDurationSec: 1800,
-    sections: [
-      { id: 'intro', title: 'Intro & setup', plannedSec: 300, cue: 'Share the repo link' },
-      { id: 'deploy', title: 'Deploy to cloud', plannedSec: 900, cue: 'Show the logs tab' },
-      { id: 'qa', title: 'Q&A', plannedSec: 600, cue: '' },
-    ],
+    sections: [],
   });
   const wid = ws.workshop.id;
   const sid = ws.currentSession.id;
@@ -186,10 +182,12 @@ async function main() {
   await sleep(800);
   await shot('06-home-with-question');
 
-  // Next section from the glasses home list (navigate to the "Next section" item).
-  await action(owner, sid, { type: 'next_section' });
+  // Paused from the phone: the glasses say so, with a Resume action.
+  await action(owner, sid, { type: 'pause' });
   await sleep(1500);
-  await shot('07-home-section-2-cue');
+  await shot('07-home-paused');
+  await action(owner, sid, { type: 'resume' });
+  await sleep(800);
 
   // Reconnect: stop the server process (every live socket drops), restart it on the same database,
   // then send a new complaint. The plugin must reconnect, fetch a fresh snapshot and render it.

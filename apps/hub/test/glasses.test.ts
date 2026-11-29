@@ -88,10 +88,11 @@ describe('layout', () => {
 
   it('keeps the page minimal: a small action at the bottom-left, nothing drawn for "fine"', () => {
     const page = buildGlassesPage(runningSnapshot(), { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0);
-    // One header line and at most two body lines.
-    expect(page.header.includes('\n')).toBe(false);
-    expect(page.body.split('\n').length).toBeLessThanOrEqual(2);
-    const spec = pageToSpec({ ...page, menu: [{ label: 'Next section', action: 'next_section' }], footer: '' });
+    // One line saying how much time is left, nothing else: no agenda, no section, no cue.
+    expect(page.header).toMatch(/min left$/);
+    expect(page.body).toBe('');
+    expect(page.menu).toEqual([]);
+    const spec = pageToSpec({ ...page, menu: [{ label: 'Acknowledge', action: 'ack_alert' }], footer: '' });
     const list = spec.listObject[0]!;
     // The outline wraps the label instead of spanning the display, and sits on the bottom edge.
     expect(list.width).toBeLessThan(576 / 2);
@@ -138,11 +139,11 @@ describe('SDK glasses renderer', () => {
     expect(spec.listObject[0]!.itemContainer.itemName).toContain('Start workshop');
   });
 
-  it('timer ticks only use textContainerUpgrade (never rebuild)', async () => {
+  it('minute ticks only use textContainerUpgrade (never rebuild)', async () => {
     const { bridge, rt } = await setup(runningSnapshot());
     bridge.clear();
     for (let i = 1; i <= 3; i++) {
-      vi.setSystemTime(T0 + i * 1000);
+      vi.setSystemTime(T0 + i * 60_000);
       await rt.controller.render();
     }
     expect(bridge.methods().length).toBeGreaterThan(0);
@@ -398,12 +399,12 @@ describe('SDK glasses renderer', () => {
   it('a failed text upgrade forces a rebuild on the next render', async () => {
     const env = await setup(runningSnapshot());
     env.bridge.upgradeResult = false;
-    vi.setSystemTime(T0 + 1000);
+    vi.setSystemTime(T0 + 60_000);
     await env.rt.controller.render();
     expect(env.hub.state.glasses?.lastRenderOk).toBe(false);
     env.bridge.upgradeResult = true;
     env.bridge.clear();
-    vi.setSystemTime(T0 + 2000);
+    vi.setSystemTime(T0 + 120_000);
     await env.rt.controller.render();
     expect(env.bridge.methods()).toEqual(['rebuildPageContainer']);
     expect(env.hub.state.glasses?.lastRenderOk).toBe(true);

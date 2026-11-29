@@ -39,8 +39,6 @@ function llm(): ScriptedLlm {
     switch (req.task) {
       case 'detect_workshops':
         return { results: [...all.matchAll(/"event_id":"([^"]+)"/g)].map((m) => ({ event_id: m[1]!, is_workshop: true, confidence: 0.9, reason: 'A class you teach' })) };
-      case 'propose_agenda':
-        return { title: 'Deploy your first API', sections: [{ title: 'Setup', minutes: 30, cue: '' }, { title: 'Deploy', minutes: 60, cue: '' }] };
       case 'write_brief':
         return { brief: 'Students deploy with vercel. Fix 403 by running vercel login.' };
       case 'draft_answer':
@@ -851,7 +849,7 @@ describe('per-account daily AI budget', () => {
     expect(scan).toMatchObject({ ai: 'unavailable', scannedEvents: 1 });
     expect(scan.aiReason).toMatch(/Daily AI budget for this account reached/);
     expect(scan.candidates.map((c) => c.status)).toEqual(['pending']);
-    expect(l.calls.filter((c) => c.task === 'detect_workshops' || c.task === 'propose_agenda')).toHaveLength(0);
+    expect(l.calls.filter((c) => c.task === 'detect_workshops')).toHaveLength(0);
 
     // Another account on the same server is unaffected.
     g.events = [];

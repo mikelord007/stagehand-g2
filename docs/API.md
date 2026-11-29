@@ -170,7 +170,7 @@ says which.
 - `POST /api/calendar/scan` → `CalendarScanResponse { candidates, scannedEvents, ai: 'used'|'unavailable', aiReason }`
   — reads the next `STAGEHAND_CALENDAR_DAYS` of the primary calendar (timed events, 15 min–12 h, not
   declined/cancelled). Claude marks the workshops the teacher runs (`suggested` / `not_workshop`), and for
-  suggestions reads the materials and proposes an agenda. Changed events are re-analysed; imported and ignored
+  suggestions reads the materials. Changed events are re-analysed; imported and ignored
   events keep their state. With no AI key or a spent daily budget, events are listed as `pending` and `aiReason`
   explains why.
 - `POST /api/calendar/candidates/:eventId/import` `{ proposal? }` → `WorkshopSummary` (201). Creates the workshop with

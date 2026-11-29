@@ -217,8 +217,6 @@ code,
 .disclosure,
 .follow-line,
 .clock-sub,
-.next,
-.section-index,
 .clock-state,
 .alert-count,
 .evidence-meta,
@@ -234,8 +232,6 @@ code,
 .source-meta,
 .question-meta,
 .candidate-meta,
-.proposal-head,
-.proposal-cue,
 .check-detail,
 .ai-state,
 .brief,
@@ -255,8 +251,7 @@ code,
 .alert-body,
 .evidence-text,
 .answer-text,
-.candidate-reason,
-.cue {
+.candidate-reason {
   font-weight: 300;
 }
 
@@ -269,8 +264,7 @@ code,
 .block-title,
 .set-intro > h2,
 .plan-section > h2,
-.plan-section > .list-head > h2,
-.sections > legend {
+.plan-section > .list-head > h2 {
   color: var(--ink);
   font-size: 13px;
   letter-spacing: -0.13px;
@@ -949,7 +943,6 @@ details[open] > summary::after,
 /* Tags are grey; the one that leads is dark. Never the accent. */
 .tag,
 .chip,
-.cue-label,
 .alert-category {
   display: inline-flex;
   align-items: center;
@@ -1401,23 +1394,17 @@ p.loading {
   min-width: 0;
 }
 
+/* The workshop clock: its state, one large figure, one line under it. */
 .clock {
-  overflow: hidden;
+  padding: 20px var(--pad);
 }
 
-/* Two figures side by side. While the workshop runs the block takes the accent: an ongoing action. */
-.clock-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  padding: var(--pad);
-}
-
-.clock[data-status='running'] > .clock-stats {
+/* While the workshop runs the card takes the accent: an ongoing action. */
+.clock[data-status='running'] {
   background: var(--accent);
 }
 
-.clock[data-status='running'] > .clock-stats :is(.clock-state, .state, .section-index, .clock-sub) {
+.clock[data-status='running'] :is(.clock-state, .state, .clock-sub) {
   color: var(--ink);
 }
 
@@ -1434,90 +1421,23 @@ p.loading {
   background: var(--ink-2);
 }
 
-.state-running::before {
-  background: var(--green);
-}
-
-.state-paused::before {
-  background: var(--ink);
-}
-
+.state-paused::before,
 .clock[data-status='running'] .state::before {
   background: var(--ink);
 }
 
-.clock-digits,
-.section-remaining {
-  margin-top: 2px;
-  font-size: 24px;
-  letter-spacing: -0.72px;
-  line-height: 1.25;
+.clock-digits {
+  margin: 4px 0 2px;
+  font-size: 56px;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.clock-digits.is-over,
-.section-remaining.is-over {
+.clock-digits.is-over {
   color: var(--red);
-}
-
-.clock-section {
-  padding: 12px var(--pad) var(--pad);
-}
-
-.section-title {
-  font-size: 17px;
-  letter-spacing: -0.17px;
-  line-height: 1.3;
-}
-
-.cue {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.cue-label {
-  flex: none;
-}
-
-.next {
-  margin-top: 8px;
-}
-
-.order {
-  position: relative;
-  margin-top: 16px;
-}
-
-.order-strip {
-  display: flex;
-  gap: 2px;
-  height: 2px;
-}
-
-.order-seg {
-  min-width: 4px;
-  background: var(--fill-4);
-}
-
-.seg-done {
-  background: var(--ink-2);
-}
-
-.seg-current {
-  background: var(--ink);
-}
-
-.order-playhead {
-  position: absolute;
-  top: -4px;
-  width: 2px;
-  height: 10px;
-  margin-left: -1px;
-  background: var(--ink);
-  transition: left 1s linear;
 }
 
 .milestone {
@@ -1538,6 +1458,10 @@ p.loading {
   display: grid;
   gap: 12px;
   margin-top: 12px;
+}
+
+.more-row:empty {
+  display: none;
 }
 
 .more-label {
@@ -2180,67 +2104,6 @@ input.num {
   padding: 0 4px;
 }
 
-.agenda-form > .agenda-head > .field:first-child {
-  margin-top: 0;
-}
-
-.sections {
-  margin-top: 24px;
-}
-
-.sections > legend {
-  padding-bottom: 6px;
-}
-
-/* One entry per agenda section, a thin line between them. */
-.section-row {
-  padding: 0 0 12px;
-}
-
-.section-row + .section-row {
-  margin-top: 4px;
-  border-top: 1px solid var(--divider);
-}
-
-.section-row:first-child > .section-fields > .field:nth-child(-n + 2) {
-  margin-top: 6px;
-}
-
-.section-num {
-  display: none;
-}
-
-.section-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 88px;
-  gap: 0 6px;
-}
-
-.section-fields > :nth-child(3) {
-  grid-column: 1 / -1;
-}
-
-.section-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.section-tools > .btn-icon {
-  width: 36px;
-  min-height: 36px;
-}
-
-.section-tools > .btn-sm {
-  margin-left: auto;
-  color: var(--red);
-}
-
-.sections > .field-error {
-  margin-top: 8px;
-}
-
 .brief {
   padding-bottom: 12px;
   white-space: pre-wrap;
@@ -2256,6 +2119,14 @@ input.num {
 
 .plan-section > .empty {
   padding: 24px var(--pad);
+}
+
+.workshop-fields > .field:first-child {
+  margin-top: 0;
+}
+
+.plan-section > form + .hint {
+  padding: 6px 4px 0;
 }
 
 /* ------------------------------------------------------------ questions */
@@ -2323,31 +2194,6 @@ input.num {
 
 .candidate-reason strong {
   font-weight: 400;
-}
-
-.proposal-head {
-  margin-top: 16px;
-  color: var(--ink);
-}
-
-.proposal {
-  margin-top: 6px;
-}
-
-.proposal > li {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  column-gap: 12px;
-  padding: 6px 0;
-}
-
-.proposal-min {
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.proposal-cue {
-  grid-column: 2;
 }
 
 .other-events > summary {
