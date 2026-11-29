@@ -7,19 +7,23 @@ import { Countdown, SessionControls } from './components/Timer';
 import { Button, Empty, ErrorNote, useTask } from './components/ui';
 import type { GlassesRuntime } from './glasses/runtime';
 import { AgendaScreen } from './screens/Agenda';
+import { CalendarScreen } from './screens/Calendar';
 import { DataScreen } from './screens/Data';
+import { MaterialsScreen } from './screens/Materials';
 import { Onboarding } from './screens/Onboarding';
 import { PairingScreen } from './screens/Pairing';
 import { QuestionsScreen } from './screens/Questions';
 import { SettingsScreen } from './screens/Settings';
 import { useHub, useHubState, useServerNow } from './store/context';
 
-type Tab = 'live' | 'questions' | 'agenda' | 'settings' | 'pairing' | 'data';
+type Tab = 'live' | 'questions' | 'agenda' | 'materials' | 'calendar' | 'settings' | 'pairing' | 'data';
 
 const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
   { id: 'live', label: 'Live' },
   { id: 'questions', label: 'Questions' },
   { id: 'agenda', label: 'Agenda' },
+  { id: 'materials', label: 'Materials' },
+  { id: 'calendar', label: 'Calendar', ownerOnly: true },
   { id: 'settings', label: 'Settings' },
   { id: 'pairing', label: 'Pairing', ownerOnly: true },
   { id: 'data', label: 'Data' },
@@ -85,17 +89,19 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
       <StatusBar />
       <ConnectionBanner />
       <main id="main" className="content">
-        <TabBody tab={tab} runtime={runtime} />
+        <TabBody tab={tabs.some((t) => t.id === tab) ? tab : 'live'} runtime={runtime} onOpenWorkshop={() => setTab('live')} />
       </main>
     </div>
   );
 }
 
-function TabBody({ tab, runtime }: { tab: Tab; runtime: GlassesRuntime | null }) {
+function TabBody({ tab, runtime, onOpenWorkshop }: { tab: Tab; runtime: GlassesRuntime | null; onOpenWorkshop: () => void }) {
   const hub = useHub();
   const st = useHubState();
   const snap = st.snapshot;
   const newRun = useTask(() => hub.newSession());
+  // Calendar import does not depend on the current workshop's run.
+  if (tab === 'calendar') return <CalendarScreen onOpenWorkshop={onOpenWorkshop} />;
   if (!snap) {
     if (st.noSession) {
       return (
@@ -122,6 +128,8 @@ function TabBody({ tab, runtime }: { tab: Tab; runtime: GlassesRuntime | null })
       return <QuestionsScreen snapshot={snap} />;
     case 'agenda':
       return <AgendaScreen snapshot={snap} />;
+    case 'materials':
+      return <MaterialsScreen snapshot={snap} />;
     case 'settings':
       return <SettingsScreen snapshot={snap} />;
     case 'pairing':
