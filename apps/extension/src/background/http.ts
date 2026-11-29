@@ -11,10 +11,13 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 export async function requestJson(
   fetchFn: FetchLike,
   url: string,
-  opts: { method?: string; token?: string | null; body?: unknown; timeoutMs?: number } = {},
+  opts: { method?: string; token?: string | null; body?: unknown; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<HttpResult> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const onAbort = (): void => ctrl.abort();
+  if (opts.signal?.aborted) ctrl.abort();
+  else opts.signal?.addEventListener('abort', onAbort, { once: true });
   try {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
@@ -46,8 +49,10 @@ export async function requestJson(
     };
   } catch (e) {
     const aborted = (e as { name?: string })?.name === 'AbortError';
+    if (aborted && opts.signal?.aborted) return { kind: 'network', message: 'request cancelled' };
     return { kind: 'network', message: aborted ? 'request timed out' : `network error: ${String((e as Error)?.message ?? e).slice(0, 160)}` };
   } finally {
     clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', onAbort);
   }
 }

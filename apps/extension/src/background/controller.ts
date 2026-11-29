@@ -1,7 +1,32 @@
-import { IngestBatchResponse, PairResponse, randomId, type CaptureState, type HeartbeatRequest } from '@stagehand/shared';
-import type { ContentConfig, ContentMessage, PopupCommand } from '../messages.js';
+import {
+  IngestBatchResponse,
+  OutboxItem,
+  PairResponse,
+  randomId,
+  type CaptureState,
+  type HeartbeatRequest,
+  type OutboxResultRequest,
+} from '@stagehand/shared';
+import {
+  POST_TEXT_MAX,
+  PostChatResultSchema,
+  type ContentConfig,
+  type ContentMessage,
+  type PopupCommand,
+  type PostChatMsg,
+  type PostChatResult,
+} from '../messages.js';
 import { backoffDelay, NO_SESSION_MAX_MS } from './backoff.js';
 import { requestJson, type FetchLike, type HttpResult } from './http.js';
+import {
+  forgetPosted,
+  OUTBOX_MIN_INTERVAL_MS,
+  OUTBOX_REQUEST_TIMEOUT_MS,
+  OUTBOX_WAIT_MS,
+  pickPostFrame,
+  POST_REPLY_TIMEOUT_MS,
+  rememberPosted,
+} from './outbox.js';
 import { BATCH_MAX, enqueue, QUEUE_MAX, rememberSent, removeKeys, selectBatch } from './queue.js';
 import {
   freshStats,
@@ -11,6 +36,7 @@ import {
   type Backend,
   type Delivery,
   type FrameHealth,
+  type OutboxState,
   type Pairing,
   type QueueEntry,
   type Stats,
@@ -40,6 +66,11 @@ export interface TabsPort {
   inject(tabId: number, config: ContentConfig): Promise<void>;
   /** Ask the content script(s) in the tab to disconnect. Must not throw. */
   sendStop(tabId: number, captureId: string): Promise<void>;
+  /**
+   * Ask the content script in ONE frame of the tab to post an approved answer; resolves with its
+   * (unvalidated) reply. Rejects if no content script answers.
+   */
+  postChat(tabId: number, frameId: number, msg: PostChatMsg): Promise<unknown>;
 }
 
 export interface BackgroundDeps {
@@ -53,6 +84,8 @@ export interface BackgroundDeps {
   wake?: (ms: number, fn: () => void) => void;
   newCaptureId?: () => string;
   label?: string;
+  /** Wait for the content script's post_chat reply (default 10 s). */
+  postReplyTimeoutMs?: number;
 }
 
 export const HEARTBEAT_MIN_MS = 15_000;
@@ -60,6 +93,7 @@ export const FRAME_STALE_MS = 45_000;
 const BACKEND_CHECK_MS = 20_000;
 
 export type FlushOutcome = 'idle' | 'not_paired' | 'backoff' | 'retry' | 'no_session' | 'unauthorized' | 'busy';
+export type OutboxOutcome = 'idle' | 'not_paired' | 'not_capturing' | 'backoff' | 'retry' | 'unauthorized' | 'stopped';
 
 export interface PublicState {
   pairing: Omit<Pairing, 'token'> | null;
@@ -69,6 +103,8 @@ export interface PublicState {
   queueMax: number;
   delivery: Delivery;
   backend: Omit<Backend, 'lastHeartbeatAt'> & { lastHeartbeatAt: number | null };
+  /** Answers posted into the meeting chat (popup line). */
+  outbox: Pick<OutboxState, 'posted' | 'failed' | 'lastError' | 'lastResultAt'>;
 }
 
 export type CommandResponse = { ok: true; state: PublicState } | { ok: false; error: string; state?: PublicState };
@@ -97,6 +133,11 @@ export class Background {
   private readonly random: () => number;
   private chain: Promise<unknown> = Promise.resolve();
   private flushing = false;
+  /** Running outbox loop (in-memory; a killed worker restarts it from the alarm/heartbeat). */
+  private outboxLoop: Promise<OutboxOutcome> | null = null;
+  /** Set when a poll was requested while the loop was running: poll once more before exiting. */
+  private outboxKick = false;
+  private outboxAbort: AbortController | null = null;
 
   constructor(private readonly d: BackgroundDeps) {
     this.now = d.now ?? (() => Date.now());
@@ -221,7 +262,9 @@ export class Background {
       const { delivery } = await load(this.d.kv, ['delivery']);
       // A user action is a good moment to retry immediately.
       delivery.nextAttemptAt = 0;
-      await save(this.d.kv, { capture, stats, delivery });
+      const { outbox } = await load(this.d.kv, ['outbox']);
+      outbox.nextAttemptAt = 0;
+      await save(this.d.kv, { capture, stats, delivery, outbox });
       return { capture };
     });
     if ('error' in prepared) return { ok: false, error: prepared.error, state: await this.getPublicState() };
@@ -241,6 +284,7 @@ export class Background {
     }
     void this.heartbeat(true);
     void this.flush();
+    void this.pollOutbox();
     return { ok: true, state: await this.getPublicState() };
   }
 
@@ -263,6 +307,7 @@ export class Background {
     const cap = s.capture;
     if (!cap) return;
     if (opts.captureId && opts.captureId !== cap.captureId) return;
+    this.outboxAbort?.abort(); // end the outbox long-poll for this capture
     if (opts.notifyTab) void this.d.tabs.sendStop(cap.tabId, cap.captureId).catch(() => undefined);
     const stats = s.stats;
     stats.state = opts.finalState ?? 'stopped';
@@ -326,6 +371,7 @@ export class Background {
     }
     await this.flush();
     await this.heartbeat();
+    void this.pollOutbox();
   }
 
   /* ============================================================ pairing */
@@ -357,7 +403,7 @@ export class Background {
       const sameWorkshop = s.pairing?.workshopId === p.workshopId && s.pairing?.serverUrl === norm.baseUrl;
       if (!sameWorkshop) {
         await this.stopCaptureLocked('Paired to a different workshop', { notifyTab: true });
-        await save(this.d.kv, { queue: [], sentKeys: [], delivery: { attempt: 0, nextAttemptAt: 0, batchLimit: BATCH_MAX, lastResult: null, serverSession: 'unknown', sessionId: null } });
+        await save(this.d.kv, { queue: [], sentKeys: [], delivery: { attempt: 0, nextAttemptAt: 0, batchLimit: BATCH_MAX, lastResult: null, serverSession: 'unknown', sessionId: null }, outbox: { attempt: 0, nextAttemptAt: 0, posted: 0, failed: 0, lastError: null, lastResultAt: null }, postedIds: [] });
       }
       const pairing: Pairing = {
         serverUrl: norm.baseUrl,
@@ -380,7 +426,7 @@ export class Background {
   async unpair(): Promise<void> {
     await this.withLock(async () => {
       await this.stopCaptureLocked('Unpaired', { notifyTab: true });
-      await this.d.kv.remove(['pairing', 'queue', 'sentKeys', 'delivery', 'backend'].map((k) => STORAGE_PREFIX + k));
+      await this.d.kv.remove(['pairing', 'queue', 'sentKeys', 'delivery', 'backend', 'outbox', 'postedIds'].map((k) => STORAGE_PREFIX + k));
     });
   }
 
@@ -523,6 +569,206 @@ export class Background {
     return 'retry';
   }
 
+  /* ============================================================ outbox (post approved answers) */
+
+  /**
+   * Long-poll `GET /api/ingest/outbox` while a capture is active and post each item into the
+   * captured tab's chat. Only one loop runs per worker; calling this while it runs makes it poll
+   * once more before exiting. Resolves when the loop stops (capture stopped, unpaired, backoff).
+   */
+  pollOutbox(): Promise<OutboxOutcome> {
+    if (this.outboxLoop) {
+      this.outboxKick = true;
+      return this.outboxLoop;
+    }
+    const run = this.runOutbox().finally(() => {
+      if (this.outboxLoop === run) this.outboxLoop = null;
+    });
+    this.outboxLoop = run;
+    return run;
+  }
+
+  private async runOutbox(): Promise<OutboxOutcome> {
+    for (;;) {
+      this.outboxKick = false;
+      const s = await load(this.d.kv, ['pairing', 'capture', 'outbox']);
+      if (!s.pairing || s.pairing.invalid) return 'not_paired';
+      if (!s.capture) return 'not_capturing';
+      const startedAt = this.now();
+      if (s.outbox.nextAttemptAt > startedAt) {
+        this.d.wake?.(s.outbox.nextAttemptAt - startedAt, () => void this.pollOutbox());
+        return 'backoff';
+      }
+      const pairing = s.pairing;
+      const ctrl = new AbortController();
+      this.outboxAbort = ctrl;
+      const res = await requestJson(this.d.fetch, `${pairing.serverUrl}/api/ingest/outbox?waitMs=${OUTBOX_WAIT_MS}`, {
+        token: pairing.token,
+        timeoutMs: OUTBOX_REQUEST_TIMEOUT_MS,
+        signal: ctrl.signal,
+      });
+      if (this.outboxAbort === ctrl) this.outboxAbort = null;
+      if (ctrl.signal.aborted) return 'stopped';
+
+      const rawItems = res.kind === 'ok' ? (res.body as { items?: unknown } | null)?.items : undefined;
+      if (res.kind !== 'ok' || !Array.isArray(rawItems)) {
+        const unauthorized = res.kind === 'http' && (res.status === 401 || res.status === 403);
+        const outcome = await this.withLock(async () => {
+          const st = await load(this.d.kv, ['outbox', 'backend']);
+          const now = this.now();
+          if (res.kind === 'network') Object.assign(st.backend, { reachable: false, checkedAt: now, error: res.message });
+          if (unauthorized) {
+            await save(this.d.kv, { backend: st.backend });
+            await this.invalidatePairingLocked(res.code ?? `HTTP ${res.status}`);
+            return 'unauthorized' as const;
+          }
+          st.outbox.attempt += 1;
+          st.outbox.nextAttemptAt = now + backoffDelay(st.outbox.attempt, this.random);
+          await save(this.d.kv, { outbox: st.outbox, backend: st.backend });
+          this.d.wake?.(st.outbox.nextAttemptAt - now, () => void this.pollOutbox());
+          return 'retry' as const;
+        });
+        return outcome;
+      }
+
+      if (s.outbox.attempt > 0) {
+        await this.withLock(async () => {
+          const { outbox } = await load(this.d.kv, ['outbox']);
+          await save(this.d.kv, { outbox: { ...outbox, attempt: 0, nextAttemptAt: 0 } });
+        });
+      }
+      for (const raw of rawItems) {
+        const item = OutboxItem.safeParse(raw);
+        if (item.success) await this.processOutboxItem(item.data, pairing);
+        else await this.rejectOutboxItem(raw, pairing);
+      }
+
+      if (rawItems.length === 0 && !this.outboxKick && this.now() - startedAt < OUTBOX_MIN_INTERVAL_MS) {
+        // The server answered an empty poll at once (not long-polling): don't spin.
+        this.d.wake?.(OUTBOX_MIN_INTERVAL_MS, () => void this.pollOutbox());
+        return 'idle';
+      }
+    }
+  }
+
+  /** Post one leased item into the captured tab (never any other tab) and report the result. */
+  async processOutboxItem(item: OutboxItem, pairing: Pairing): Promise<OutboxResultRequest> {
+    type Plan = { report: OutboxResultRequest; count: boolean } | { post: { tabId: number; frameId: number; captureId: string } };
+    const plan = await this.withLock<Plan>(async () => {
+      const s = await load(this.d.kv, ['capture', 'postedIds', 'stats']);
+      const prev = s.postedIds.find((r) => r.id === item.id);
+      if (prev) {
+        // Re-leased after a lost result report (or a worker restart): never type it twice.
+        return {
+          count: false,
+          report:
+            prev.outcome === 'posted'
+              ? { ok: true, error: null, detail: 'Already posted in the meeting chat (not posted again)' }
+              : { ok: false, error: prev.error ?? 'not_confirmed', detail: 'An earlier attempt may already have posted this; not posting it again' },
+        };
+      }
+      if (!s.capture) return { count: true, report: { ok: false, error: 'not_capturing', detail: 'No capture is active in the browser extension' } };
+      if (item.text.length > POST_TEXT_MAX) {
+        return { count: true, report: { ok: false, error: 'text_too_long', detail: `Answer is ${item.text.length} chars (max ${POST_TEXT_MAX})` } };
+      }
+      const now = this.now();
+      const frameId = pickPostFrame(s.stats.frames, now, FRAME_STALE_MS);
+      if (frameId === null) {
+        return { count: true, report: { ok: false, error: 'not_capturing', detail: 'The meeting page has not reported recently — is the tab still on the meeting?' } };
+      }
+      // Record before touching the page, so a worker killed mid-post never posts twice.
+      await save(this.d.kv, { postedIds: rememberPosted(s.postedIds, { id: item.id, outcome: 'posting', at: now, error: null }) });
+      return { post: { tabId: s.capture.tabId, frameId, captureId: s.capture.captureId } };
+    });
+
+    let report: OutboxResultRequest;
+    let count = true;
+    if ('report' in plan) {
+      report = plan.report;
+      count = plan.count;
+    } else {
+      const reply = await this.requestPost(plan.post.tabId, plan.post.frameId, {
+        type: 'stagehand_post_chat',
+        captureId: plan.post.captureId,
+        id: item.id,
+        text: item.text,
+      });
+      report = { ok: reply.ok, error: reply.ok ? null : (reply.error ?? 'post_failed'), detail: reply.detail.slice(0, 200) };
+      await this.withLock(async () => {
+        const { postedIds } = await load(this.d.kv, ['postedIds']);
+        const next = reply.ok
+          ? rememberPosted(postedIds, { id: item.id, outcome: 'posted', at: this.now(), error: null })
+          : reply.dispatched
+            ? rememberPosted(postedIds, { id: item.id, outcome: 'unconfirmed', at: this.now(), error: report.error })
+            : forgetPosted(postedIds, item.id); // nothing was sent: a later re-lease may post it
+        await save(this.d.kv, { postedIds: next });
+      });
+    }
+
+    if (count) {
+      await this.withLock(async () => {
+        const { outbox } = await load(this.d.kv, ['outbox']);
+        if (report.ok) outbox.posted += 1;
+        else {
+          outbox.failed += 1;
+          outbox.lastError = report.error;
+        }
+        outbox.lastResultAt = this.now();
+        await save(this.d.kv, { outbox });
+      });
+    }
+
+    const res = await requestJson(this.d.fetch, `${pairing.serverUrl}/api/ingest/outbox/${encodeURIComponent(item.id)}/result`, {
+      token: pairing.token,
+      body: report,
+    });
+    if (res.kind === 'http' && (res.status === 401 || res.status === 403)) {
+      await this.withLock(() => this.invalidatePairingLocked(res.code ?? `HTTP ${res.status}`));
+    }
+    // Other failures: the lease expires, the item is handed out again and the idempotency
+    // record above makes us report the same outcome without posting twice.
+    return report;
+  }
+
+/** An item that does not match the contract: report it (if it has an id) instead of retrying forever. */
+  private async rejectOutboxItem(raw: unknown, pairing: Pairing): Promise<void> {
+    const o = (raw ?? {}) as { id?: unknown; text?: unknown };
+    if (typeof o.id !== 'string' || !o.id) return;
+    const tooLong = typeof o.text === 'string' && o.text.length > POST_TEXT_MAX;
+    const report: OutboxResultRequest = tooLong
+      ? { ok: false, error: 'text_too_long', detail: `Answer is ${(o.text as string).length} chars (max ${POST_TEXT_MAX})` }
+      : { ok: false, error: 'invalid_item', detail: 'Outbox item did not match the expected shape' };
+    await this.withLock(async () => {
+      const { outbox } = await load(this.d.kv, ['outbox']);
+      await save(this.d.kv, { outbox: { ...outbox, failed: outbox.failed + 1, lastError: report.error, lastResultAt: this.now() } });
+    });
+    await requestJson(this.d.fetch, `${pairing.serverUrl}/api/ingest/outbox/${encodeURIComponent(o.id)}/result`, { token: pairing.token, body: report });
+  }
+
+  private async requestPost(tabId: number, frameId: number, msg: PostChatMsg): Promise<PostChatResult> {
+    const timeoutMs = this.d.postReplyTimeoutMs ?? POST_REPLY_TIMEOUT_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<PostChatResult>((resolve) => {
+      timer = setTimeout(
+        () => resolve({ ok: false, error: 'timeout', detail: `The meeting page did not answer within ${Math.round(timeoutMs / 1000)} s`, dispatched: true }),
+        timeoutMs,
+      );
+    });
+    const reply = this.d.tabs.postChat(tabId, frameId, msg).then(
+      (raw): PostChatResult => {
+        const p = PostChatResultSchema.safeParse(raw);
+        // An unreadable reply means we cannot know whether it was sent: treat as dispatched.
+        return p.success ? p.data : { ok: false, error: 'invalid_reply', detail: 'The meeting page sent an unexpected reply', dispatched: true };
+      },
+      (): PostChatResult => ({ ok: false, error: 'not_capturing', detail: 'The capture script is not running in the meeting tab', dispatched: false }),
+    );
+    try {
+      return await Promise.race([reply, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /* ============================================================ heartbeat / health */
 
   private heartbeatBody(cap: ActiveCapture, stats: Stats, buffered: number): HeartbeatRequest {
@@ -553,6 +799,7 @@ export class Background {
     });
     if (!plan) return false;
     const res = await requestJson(this.d.fetch, `${plan.pairing.serverUrl}/api/ingest/heartbeat`, { token: plan.pairing.token, body: plan.body });
+    let outboxPending = false;
     await this.withLock(async () => {
       const s = await load(this.d.kv, ['backend', 'delivery']);
       const now = this.now();
@@ -566,6 +813,13 @@ export class Background {
       if (res.kind === 'http' && (res.status === 401 || res.status === 403)) {
         await this.invalidatePairingLocked(res.code ?? `HTTP ${res.status}`);
       } else if (res.kind === 'ok') {
+        const pending = (res.body as { outboxPending?: unknown } | null)?.outboxPending;
+        if (typeof pending === 'number' && pending > 0) {
+          outboxPending = true;
+          // The server is reachable and has answers for us: skip any outbox backoff.
+          const { outbox } = await load(this.d.kv, ['outbox']);
+          if (outbox.nextAttemptAt > now) await save(this.d.kv, { outbox: { ...outbox, nextAttemptAt: 0 } });
+        }
         const sid = (res.body as { sessionId?: unknown } | null)?.sessionId;
         s.delivery.sessionId = typeof sid === 'string' ? sid : null;
         if (typeof sid === 'string' && s.delivery.serverSession === 'no_active_session') {
@@ -579,6 +833,8 @@ export class Background {
       }
     });
     if (res.kind === 'ok') void this.flush();
+    // Fallback for a suspended worker / dropped long-poll: fetch right away.
+    if (outboxPending) void this.pollOutbox();
     return res.kind === 'ok';
   }
 
@@ -599,7 +855,7 @@ export class Background {
   }
 
   async getPublicState(): Promise<PublicState> {
-    const s = await load(this.d.kv, ['pairing', 'capture', 'stats', 'queue', 'delivery', 'backend']);
+    const s = await load(this.d.kv, ['pairing', 'capture', 'stats', 'queue', 'delivery', 'backend', 'outbox']);
     let pairing: PublicState['pairing'] = null;
     if (s.pairing) {
       const { token: _token, ...rest } = s.pairing;
@@ -619,6 +875,7 @@ export class Background {
       queueMax: QUEUE_MAX,
       delivery: s.delivery,
       backend: { ...backend, lastHeartbeatAt: lastHeartbeatAt || null },
+      outbox: { posted: s.outbox.posted, failed: s.outbox.failed, lastError: s.outbox.lastError, lastResultAt: s.outbox.lastResultAt },
     };
   }
 }

@@ -1,4 +1,4 @@
-import { CONTENT_CONFIG_KEY, type ContentConfig, type StopContentMsg } from '../messages.js';
+import { CONTENT_CONFIG_KEY, type ContentConfig, type PostChatMsg, type StopContentMsg } from '../messages.js';
 import { Background, type TabsPort } from './controller.js';
 import { chromeKV } from './storage.js';
 
@@ -36,6 +36,8 @@ const tabs: TabsPort = {
       /* no listener (tab reloaded/closed) — nothing to stop */
     }
   },
+  // Only ever called with the active capture's tab id; one frame (the one showing the chat).
+  postChat: (tabId, frameId, msg: PostChatMsg) => chrome.tabs.sendMessage(tabId, msg, { frameId }),
 };
 
 const bg = new Background({

@@ -88,6 +88,33 @@ export const Backend = z.object({
 });
 export type Backend = z.infer<typeof Backend>;
 
+/** Outbox (teacher-approved answers posted into the meeting chat): polling backoff + popup counters. */
+export const OutboxState = z.object({
+  attempt: z.number().int().default(0),
+  nextAttemptAt: z.number().default(0),
+  posted: z.number().int().default(0),
+  failed: z.number().int().default(0),
+  lastError: z.string().nullable().default(null),
+  lastResultAt: z.number().nullable().default(null),
+});
+export type OutboxState = z.infer<typeof OutboxState>;
+
+/**
+ * Idempotency record per outbox item id (bounded, newest last).
+ * - `posting`: handed to the page; the worker may have died before the reply.
+ * - `posted`: confirmed in the chat.
+ * - `unconfirmed`: send was dispatched but not confirmed (may be in the chat).
+ * Any record means: never type this item again. Items that failed before anything was sent
+ * (e.g. chat panel closed) are not recorded, so a re-leased item can still be posted later.
+ */
+export const PostedRecord = z.object({
+  id: z.string(),
+  outcome: z.enum(['posting', 'posted', 'unconfirmed']),
+  at: z.number(),
+  error: z.string().nullable().default(null),
+});
+export type PostedRecord = z.infer<typeof PostedRecord>;
+
 export const SCHEMAS = {
   pairing: Pairing.nullable(),
   capture: ActiveCapture.nullable(),
@@ -96,6 +123,8 @@ export const SCHEMAS = {
   sentKeys: z.array(z.string()),
   delivery: Delivery,
   backend: Backend,
+  outbox: OutboxState,
+  postedIds: z.array(PostedRecord),
 } as const;
 
 export type StateKey = keyof typeof SCHEMAS;
@@ -109,6 +138,8 @@ const DEFAULTS: { [K in StateKey]: () => StateShape[K] } = {
   sentKeys: () => [],
   delivery: () => Delivery.parse({}),
   backend: () => Backend.parse({}),
+  outbox: () => OutboxState.parse({}),
+  postedIds: () => [],
 };
 
 export const STORAGE_PREFIX = 'stagehand.';
