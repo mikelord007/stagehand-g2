@@ -109,11 +109,14 @@ describe('layout', () => {
     expect(body.yPosition + body.height).toBeLessThanOrEqual(100);
   });
 
-  it('with nothing to do there is no outlined row', () => {
+  it('with nothing to do there is no list at all', () => {
     const page = buildGlassesPage(runningSnapshot(), { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0);
     const spec = pageToSpec({ ...page, menu: [] });
     expect(validateSpec(spec)).toEqual([]);
-    expect(spec.listObject[0]!.itemContainer.isItemSelectBorderEn).toBe(0);
+    // No list, no dot, no outline: the header line takes the taps so double-tap still works.
+    expect(spec.listObject).toEqual([]);
+    expect(spec.textObject.find((t) => t.containerName === 'hdr')!.isEventCapture).toBe(1);
+    expect(spec.containerTotalNum).toBe(3);
   });
 
   it('flags violations', () => {
@@ -251,7 +254,8 @@ describe('SDK glasses renderer', () => {
     expect(env.bridge.calls).toHaveLength(0);
     vi.setSystemTime(T0 + 12_000);
     await env.rt.controller.render();
-    expect(env.bridge.methods()).toEqual(['rebuildPageContainer']);
+    // The page may have been closed by the exit dialog: a fresh startup page is tried first (a rebuild follows if one still exists).
+    expect(env.bridge.methods()[0]).toBe('createStartUpPageContainer');
   });
 
   it('double-tap on a non-root page goes home instead of exiting', async () => {
@@ -417,7 +421,7 @@ describe('SDK glasses renderer', () => {
     env.bridge.emit({ sysEvent: { eventType: 4 } });
     await flush(15);
     expect(env.fetchMock.calls.some((c) => c.url.endsWith('/api/sessions/sess1/snapshot'))).toBe(true);
-    expect(env.bridge.methods()).toContain('rebuildPageContainer');
+    expect(env.bridge.methods()).toContain('createStartUpPageContainer');
   });
 
   it('SYSTEM_EXIT unsubscribes from bridge events', async () => {

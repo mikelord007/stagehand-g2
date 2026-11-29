@@ -82,6 +82,9 @@ export class SdkRenderer {
   /** Forget what is on screen so the next render rebuilds (e.g. after foreground re-entry). */
   invalidate(): void {
     this.shown = null;
+    // The page may be gone altogether (the exit dialog closes it, and so does the simulator):
+    // start again with a startup page; doRender falls back to a rebuild when one still exists.
+    this.created = false;
   }
 
   render(page: GlassesPage): Promise<unknown> {

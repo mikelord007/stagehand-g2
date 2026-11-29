@@ -1,25 +1,25 @@
 {
-  "startedAt": "2026-11-29T15:59:24.047Z",
+  "startedAt": "2026-11-29T16:07:58.456Z",
   "steps": [
     {
       "step": "server up",
-      "at": "2026-11-29T15:59:26.278Z",
+      "at": "2026-11-29T16:08:00.695Z",
       "url": "http://127.0.0.1:8796"
     },
     {
       "step": "workshop + pairing codes",
-      "at": "2026-11-29T15:59:27.573Z",
-      "wid": "wks_edb19332481526138fd71ad6",
-      "sid": "ses_8da99b0e8e8694b3a510ed72"
+      "at": "2026-11-29T16:08:02.000Z",
+      "wid": "wks_7ad1f33488a99836e59fc06f",
+      "sid": "ses_dcba5c8378a0e657d9256e4f"
     },
     {
       "step": "simulator up",
-      "at": "2026-11-29T15:59:29.189Z",
-      "url": "http://127.0.0.1:5183/?server=http%3A%2F%2F127.0.0.1%3A8796&pair=JUKE-6B83"
+      "at": "2026-11-29T16:08:03.938Z",
+      "url": "http://127.0.0.1:5183/?server=http%3A%2F%2F127.0.0.1%3A8796&pair=5JP6-X788"
     },
     {
       "step": "plugin connected",
-      "at": "2026-11-29T15:59:29.513Z",
+      "at": "2026-11-29T16:08:04.570Z",
       "glasses": {
         "renderMode": "sdk",
         "bridge": true,
@@ -27,161 +27,161 @@
         "model": "g2",
         "batteryLevel": 100,
         "isWearing": true,
-        "lastRenderAt": 1795967969390,
+        "lastRenderAt": 1795968484245,
         "lastRenderOk": true,
         "lastRenderedAlertId": null
       }
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:31.027Z",
+      "at": "2026-11-29T16:08:06.083Z",
       "name": "01-home-ready",
       "bytes": 5364
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:33.545Z",
+      "at": "2026-11-29T16:08:08.608Z",
       "name": "02-home-running",
-      "bytes": 4225
+      "bytes": 4218
     },
     {
       "step": "alert rendered via SDK (reported by plugin)",
-      "at": "2026-11-29T15:59:33.868Z",
-      "msSinceFirstMessage": 322,
+      "at": "2026-11-29T16:08:08.938Z",
+      "msSinceFirstMessage": 330,
       "alert": "3 participants report no sound."
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:34.679Z",
+      "at": "2026-11-29T16:08:09.751Z",
       "name": "03-alert-audio",
       "bytes": 6522
     },
     {
       "step": "input",
-      "at": "2026-11-29T15:59:34.682Z",
+      "at": "2026-11-29T16:08:09.754Z",
       "action": "click",
       "status": 200
     },
     {
       "step": "acknowledged via simulator tap",
-      "at": "2026-11-29T15:59:35.001Z",
+      "at": "2026-11-29T16:08:10.067Z",
       "focusAfter": null
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:36.020Z",
+      "at": "2026-11-29T16:08:11.084Z",
       "name": "04-home-after-ack",
-      "bytes": 5127
+      "bytes": 5125
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:37.163Z",
+      "at": "2026-11-29T16:08:12.217Z",
       "name": "05-alert-blocker",
       "bytes": 8839
     },
     {
       "step": "input",
-      "at": "2026-11-29T15:59:37.163Z",
+      "at": "2026-11-29T16:08:12.218Z",
       "action": "down",
       "status": 200
     },
     {
       "step": "input",
-      "at": "2026-11-29T15:59:37.565Z",
+      "at": "2026-11-29T16:08:12.621Z",
       "action": "click",
       "status": 200
     },
     {
       "step": "saved question via simulator",
-      "at": "2026-11-29T15:59:37.880Z",
+      "at": "2026-11-29T16:08:12.936Z",
       "text": "deploy fails with 403 forbidden",
       "alertStatus": "acknowledged"
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:38.703Z",
+      "at": "2026-11-29T16:08:13.759Z",
       "name": "06-home-with-question",
       "bytes": 6089
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:40.216Z",
+      "at": "2026-11-29T16:08:15.271Z",
       "name": "07-home-paused",
       "bytes": 6720
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:42.495Z",
+      "at": "2026-11-29T16:08:17.567Z",
       "name": "08-during-disconnect",
       "bytes": 5133
     },
     {
       "step": "server restarted on the same database",
-      "at": "2026-11-29T15:59:44.679Z"
+      "at": "2026-11-29T16:08:19.748Z"
     },
     {
       "step": "reconnected after server restart and rendered new alert",
-      "at": "2026-11-29T15:59:45.007Z",
-      "focus": "alr_8d1136c2eb23a2b718a04cf2"
+      "at": "2026-11-29T16:08:20.394Z",
+      "focus": "alr_2ec437983b4b29bddfd30863"
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:45.828Z",
+      "at": "2026-11-29T16:08:21.215Z",
       "name": "09-after-reconnect-alert",
       "bytes": 7430
     },
     {
       "step": "input",
-      "at": "2026-11-29T15:59:45.829Z",
+      "at": "2026-11-29T16:08:21.217Z",
       "action": "double_click",
       "status": 200
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:47.052Z",
+      "at": "2026-11-29T16:08:22.434Z",
       "name": "10-home-after-back",
       "bytes": 5818
     },
     {
       "step": "input",
-      "at": "2026-11-29T15:59:47.053Z",
+      "at": "2026-11-29T16:08:22.435Z",
       "action": "double_click",
       "status": 200
     },
     {
       "step": "screenshot",
-      "at": "2026-11-29T15:59:48.562Z",
+      "at": "2026-11-29T16:08:23.950Z",
       "name": "11-root-double-tap-exit-dialog",
       "bytes": 3969
     },
     {
       "step": "simulator console",
-      "at": "2026-11-29T15:59:48.563Z",
-      "total": 54,
+      "at": "2026-11-29T16:08:23.952Z",
+      "total": 51,
       "errors": [
         {
-          "id": 4,
+          "id": 12,
           "level": "error",
           "message": "[fetch] 401 Unauthorized http://127.0.0.1:8796/api/me",
-          "ts": 1795967969363
+          "ts": 1795968484222
+        },
+        {
+          "id": 13,
+          "level": "error",
+          "message": "[fetch] 401 Unauthorized http://127.0.0.1:8796/api/workshops",
+          "ts": 1795968484227
         },
         {
           "id": 14,
           "level": "error",
           "message": "[fetch] 401 Unauthorized http://127.0.0.1:8796/api/workshops",
-          "ts": 1795967969379
-        },
-        {
-          "id": 15,
-          "level": "error",
-          "message": "[fetch] 401 Unauthorized http://127.0.0.1:8796/api/workshops",
-          "ts": 1795967969379
+          "ts": 1795968484231
         }
       ]
     },
     {
       "step": "metrics",
-      "at": "2026-11-29T15:59:48.565Z",
+      "at": "2026-11-29T16:08:23.953Z",
       "captureToAlert": {
         "count": 3,
         "p50": 1,
@@ -190,9 +190,9 @@
       },
       "alertToRenderSdk": {
         "count": 3,
-        "p50": 216,
-        "p95": 216,
-        "max": 221
+        "p50": 235,
+        "p95": 235,
+        "max": 336
       },
       "alertToRenderPreview": {
         "count": 0,
@@ -203,5 +203,5 @@
     }
   ],
   "ok": true,
-  "finishedAt": "2026-11-29T15:59:48.565Z"
+  "finishedAt": "2026-11-29T16:08:23.954Z"
 }

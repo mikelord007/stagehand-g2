@@ -107,15 +107,12 @@ export function clampText(s: string, max: number = LIMITS.maxTextCreate): string
   return t.length === 0 ? ' ' : t;
 }
 
-/** A page with nothing to do still needs one event-capturing row; it is shown without an outline. */
-export const IDLE_ROW = '·';
-
 export function menuItems(page: GlassesPage): string[] {
   const items = page.menu.slice(0, LIMITS.maxListItems).map((m) => {
-    const label = m.label.trim() || IDLE_ROW;
+    const label = m.label.trim() || '—';
     return label.length > LIMITS.maxListItemChars ? `${label.slice(0, LIMITS.maxListItemChars - 1)}…` : label;
   });
-  return items.length ? items : [IDLE_ROW];
+  return items;
 }
 
 export function slotText(page: GlassesPage, slot: TextSlot): string {
@@ -128,11 +125,12 @@ export function pageToSpec(page: GlassesPage): PageSpec {
   const textObject: TextSpec[] = (Object.keys(TEXT_SLOTS) as TextSlot[]).map((slot) => {
     const d = TEXT_SLOTS[slot];
     const spec: TextSpec = {
-      ...(slot === 'footer' ? noteBox(menu) : d.box),
+      ...(slot === 'footer' && names.length > 0 ? noteBox(menu) : d.box),
       containerID: d.id,
       containerName: d.name,
       content: clampText(slotText(page, slot)),
-      isEventCapture: 0,
+      // With nothing to select there is no list at all: the header takes the taps instead.
+      isEventCapture: names.length === 0 && slot === 'header' ? 1 : 0,
       borderWidth: 0,
       borderColor: 0,
       borderRadius: 0,
@@ -141,19 +139,19 @@ export function pageToSpec(page: GlassesPage): PageSpec {
     if (d.textColor !== undefined) spec.textColor = d.textColor;
     return spec;
   });
-  const listObject: ListSpec[] = [
+  const listObject: ListSpec[] = names.length === 0 ? [] : [
     {
       ...menu,
       containerID: MENU_SLOT.id,
       containerName: MENU_SLOT.name,
       isEventCapture: 1,
       // Even OS "selection list": the list has no frame; the firmware outlines the selected row,
-      // which is the only outlined element on screen. With nothing to select there is no outline.
+      // which is the only outlined element on screen.
       borderWidth: 0,
       borderColor: 0,
       borderRadius: RADIUS,
       paddingLength: 0,
-      itemContainer: { itemCount: names.length, itemWidth: menu.width, isItemSelectBorderEn: page.menu.length ? 1 : 0, itemName: names },
+      itemContainer: { itemCount: names.length, itemWidth: menu.width, isItemSelectBorderEn: 1, itemName: names },
     },
   ];
   return { containerTotalNum: textObject.length + listObject.length, textObject, listObject };
