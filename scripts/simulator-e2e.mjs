@@ -12,9 +12,9 @@ import { tmpdir } from 'node:os';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const SERVER_PORT = Number(process.env.SIM_E2E_SERVER_PORT ?? 8796);
-const HUB_PORT = 5173;
-const AUTO_PORT = 9898;
-const SERVER = `http://localhost:${SERVER_PORT}`;
+const HUB_PORT = Number(process.env.SIM_E2E_HUB_PORT ?? 5183);
+const AUTO_PORT = Number(process.env.SIM_E2E_AUTO_PORT ?? 9897);
+const SERVER = `http://127.0.0.1:${SERVER_PORT}`;
 const AUTO = `http://127.0.0.1:${AUTO_PORT}`;
 const SHOTS = join(ROOT, 'docs', 'screenshots');
 mkdirSync(SHOTS, { recursive: true });
@@ -28,7 +28,7 @@ const log = (step, data = {}) => {
 };
 
 function run(cmd, args, opts = {}) {
-  const p = spawn(cmd, args, { cwd: ROOT, shell: process.platform === 'win32', env: { ...process.env, ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const p = spawn(cmd, args, { cwd: opts.cwd ?? ROOT, shell: process.platform === 'win32', env: { ...process.env, ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
   p.stdout.on('data', (d) => opts.onOut?.(d.toString()));
   p.stderr.on('data', (d) => opts.onOut?.(d.toString()));
   procs.push(p);
@@ -123,9 +123,9 @@ async function main() {
   const hbTimer = setInterval(heartbeat, 10000);
   procs.push({ pid: null, kill: () => clearInterval(hbTimer) });
 
-  run('npm', ['run', 'dev', '-w', 'apps/hub', '--', '--port', String(HUB_PORT), '--strictPort'], { onOut: (s) => process.env.DEBUG && process.stdout.write('[hub] ' + s) });
-  await waitFor(() => fetch(`http://localhost:${HUB_PORT}/`).then((r) => r.ok), 60000, 'hub dev server');
-  const url = `http://localhost:${HUB_PORT}/?server=${encodeURIComponent(SERVER)}&pair=${encodeURIComponent(pluginCode)}`;
+  run('npx', ['vite', '--host', '127.0.0.1', '--port', String(HUB_PORT), '--strictPort'], { cwd: join(ROOT, 'apps', 'hub'), onOut: (s) => process.env.DEBUG && process.stdout.write('[hub] ' + s) });
+  await waitFor(() => fetch(`http://127.0.0.1:${HUB_PORT}/`).then((r) => r.ok), 60000, 'hub dev server');
+  const url = `http://127.0.0.1:${HUB_PORT}/?server=${encodeURIComponent(SERVER)}&pair=${encodeURIComponent(pluginCode)}`;
   run('node', ['node_modules/@evenrealities/evenhub-simulator/bin/index.js', `"${url}"`, '--automation-port', String(AUTO_PORT)], { onOut: (s) => process.env.DEBUG && process.stdout.write('[sim] ' + s) });
   await waitFor(() => fetch(`${AUTO}/api/ping`).then((r) => r.ok), 60000, 'simulator automation port');
   log('simulator up', { url });
