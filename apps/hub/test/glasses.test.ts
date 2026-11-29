@@ -3,7 +3,7 @@ import { buildGlassesPage, type SessionAction, type Snapshot } from '@stagehand/
 import { LIMITS, pageToSpec, validateSpec, type PageSpec } from '../src/glasses/layout';
 import { startPreviewGlasses, startSdkGlasses, detectBridge } from '../src/glasses/runtime';
 import { SdkRenderer } from '../src/glasses/sdkRenderer';
-import { FakeBridge, FakeWebSocket, T0, flush, makeAlert, makeHub, makeQuestion, makeSnapshot, type Call } from './helpers';
+import { FakeBridge, FakeWebSocket, T0, flush, makeAlert, makeAnswer, makeHub, makeQuestion, makeSnapshot, type Call } from './helpers';
 
 function runningSnapshot(over: Partial<Snapshot> = {}): Snapshot {
   return makeSnapshot(over, {
@@ -279,6 +279,48 @@ describe('SDK glasses renderer', () => {
     expect(actions.map((a) => a.type)).toEqual(['save_question', 'dismiss_alert']);
     expect(actions[0]).toMatchObject({ alertId: 'a1', text: null });
     expect(actions[0]!.clientActionId).not.toBe(actions[1]!.clientActionId);
+  });
+
+  describe('answer drafts', () => {
+    const withDraft = (over = {}) =>
+      runningSnapshot({ alerts: [makeAlert({ category: 'repeated_question', title: 'How to deploy?', answer: makeAnswer(over) })], focusAlertId: 'a1' });
+
+    it('shows "Post answer to chat" first; tapping it sends approve_answer (no text) and confirms honestly', async () => {
+      const posting = runningSnapshot({ seq: 5, alerts: [makeAlert({ category: 'repeated_question', title: 'How to deploy?', answer: makeAnswer({ status: 'posting' }) })], focusAlertId: 'a1' });
+      const env = await setup(withDraft(), { 'POST /api/sessions/sess1/actions': () => ({ body: { ok: true, duplicate: false, snapshot: posting } }) });
+      const page = env.rt.controller.ui.get().page!;
+      expect(page.menu.map((m) => m.label)).toEqual(['Post answer to chat', 'Acknowledge', 'Skip answer', 'Save question', 'Dismiss', 'Back']);
+      env.bridge.emit({ listEvent: { containerID: 4, containerName: 'menu', currentSelectItemName: 'Post answer to chat' } });
+      await flush(10);
+      const sent = env.actionCalls();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ type: 'approve_answer', alertId: 'a1' });
+      expect(sent[0]).not.toHaveProperty('text');
+      // Stays on the alert; the transient footer says it was queued, not posted.
+      expect(env.rt.controller.viewState.page).toBe('alert');
+      expect(env.rt.controller.ui.get().page!.footer).toBe('Done: Answer sent to chat queue');
+      // Later the extension confirms: the shared view-model footer says so.
+      vi.setSystemTime(T0 + 4000);
+      env.setSnapshot(runningSnapshot({ seq: 6, alerts: [makeAlert({ category: 'repeated_question', title: 'How to deploy?', answer: makeAnswer({ status: 'posted' }) })], focusAlertId: 'a1' }));
+      await env.rt.controller.render();
+      expect(env.rt.controller.ui.get().page!.footer).toBe('Answer posted in chat');
+    });
+
+    it('"Skip answer" sends skip_answer and keeps the alert in view', async () => {
+      const env = await setup(withDraft());
+      await env.rt.controller.run('skip_answer');
+      expect(env.actionCalls()).toEqual([expect.objectContaining({ type: 'skip_answer', alertId: 'a1' })]);
+      expect(env.rt.controller.ui.get().page!.footer).toBe('Done: Answer skipped');
+      expect(env.rt.controller.viewState.page).toBe('alert');
+    });
+
+    it('never approves a draft that is not ready', async () => {
+      const env = await setup(withDraft({ status: 'drafting', text: null, glassesText: null }));
+      expect(env.rt.controller.ui.get().page!.menu.map((m) => m.action)).not.toContain('approve_answer');
+      await env.rt.controller.run('approve_answer');
+      await env.rt.controller.run('skip_answer');
+      expect(env.actionCalls()).toHaveLength(0);
+    });
   });
 
   it('question actions use the current open question', async () => {

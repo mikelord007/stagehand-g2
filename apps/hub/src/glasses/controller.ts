@@ -61,6 +61,10 @@ const DONE_LABEL: Partial<Record<GlassesAction, string>> = {
   resume: 'Resumed',
   pause: 'Paused',
   next_section: 'Next section',
+  // Honest: approving only queues the answer; the extension confirms posting later
+  // (the shared view-model footer then reads "Answer posted in chat").
+  approve_answer: 'Answer sent to chat queue',
+  skip_answer: 'Answer skipped',
 };
 
 /**
@@ -312,6 +316,15 @@ export class GlassesController {
             ? { type: 'save_question', alertId: a.id, text: null }
             : { type: action, alertId: a.id };
         return this.send(action, input, true);
+      }
+      case 'approve_answer':
+      case 'skip_answer': {
+        // Only the draft the teacher is looking at; the glasses never edit the text.
+        const a = focusedAlert(s);
+        const status = a?.answer?.status;
+        if (!a || !(status === 'ready' || (action === 'approve_answer' && status === 'post_failed'))) return;
+        // Stay on the alert so the posting state and Acknowledge/Dismiss remain in view.
+        return this.send(action, { type: action, alertId: a.id }, false);
       }
       case 'question_answered':
       case 'question_defer': {
