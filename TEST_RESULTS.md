@@ -1,20 +1,24 @@
 # Test results
 
-Run on 2026-11-27 (local time, overnight build) on Windows 11 Home (10.0.26300), Node v22.14.0, npm 10.9.2.
+Run on 2026-11-27 (overnight build); updated 2026-11-29 after removing demo mode and adding Google Calendar, materials and answers, on Windows 11 Home (10.0.26300), Node v22.14.0, npm 10.9.2.
 
 ## Verification matrix
 
 | Area | Status | Evidence |
 | --- | --- | --- |
 | Shared domain logic (timer, dedupe, clock, glasses view-model) | ✅ Verified by automated tests | 19 tests |
-| Server: auth, pairing, ingestion, intelligence, timers, WS, persistence | ✅ Verified by automated tests | 70 tests incl. restart with a real SQLite file and real WebSocket clients |
-| Extension adapters (Meet + Zoom Web App) | 🟨 Verified against **synthetic** DOM fixtures only | 83 tests; fixtures are hand-written models (`apps/extension/test/fixtures/dom/`) — **not live-platform verification** |
+| Server: auth, pairing, ingestion, intelligence, timers, WS, persistence | ✅ Verified by automated tests | 99 tests incl. restart with a real SQLite file and real WebSocket clients |
+| Google OAuth + Calendar scan/import + Drive materials | 🟨 Verified against a **fake Google API** only | `calendar.test.ts`: PKCE/state, encrypted tokens, refresh, event filtering, Claude detection/agenda (scripted model), import, ignore, rescan. No real Google OAuth client was available — see BLOCKERS.md |
+| Web-link fetching guard (SSRF) | ✅ Verified by automated tests | private/loopback/metadata addresses, ports, credentials and schemes refused (`materials.test.ts`) |
+| Answer drafts → approval → outbox | ✅ Server verified by tests (scripted model) | drafting from materials, unknown-link drafts discarded, nothing queued before approval, edit, lease/retry/fail, ended run never posts |
+| Posting answers into Meet/Zoom chat | 🟨 Synthetic DOM fixtures only | extension tests; chat-input/send selectors are UNVERIFIED — see BLOCKERS.md |
+| Extension adapters (Meet + Zoom Web App) | 🟨 Verified against **synthetic** DOM fixtures only | 118 tests; fixtures are hand-written models (`apps/extension/test/fixtures/dom/`) — **not live-platform verification** |
 | Extension loads in a real Chromium browser | ✅ Verified (Edge 158, headless) | `scripts/browser-smoke.mjs`: MV3 service worker started, popup rendered → `docs/screenshots/extension-popup-unpaired.png` |
 | Live Google Meet capture | ❌ Not verified | No controlled Meet meeting/account was available. See BLOCKERS.md |
 | Live Zoom Web App capture | ❌ Not verified | No controlled Zoom meeting/account was available. See BLOCKERS.md |
-| Dashboard + phone UI | ✅ Verified by automated tests + real browser render | 51 hub tests (jsdom) + Edge screenshots of desktop (1366×900) and phone (390×844) |
+| Dashboard + phone UI | ✅ Verified by automated tests + real browser render | 67 hub tests (jsdom) + Edge screenshots of desktop (1366×900, incl. Calendar and Materials tabs) and phone (390×844) |
 | Even Hub SDK integration on the **official simulator** | ✅ Verified | `evenhub-simulator` 0.9.5 driven via its automation API by `scripts/simulator-e2e.mjs` (details below) |
-| Real AI (Anthropic) classification | ❌ Not verified live | No `ANTHROPIC_API_KEY` on this machine. AI path covered by tests with scripted/invalid/slow classifiers; live call untested. See BLOCKERS.md |
+| Real AI (Anthropic): chat grouping, workshop detection, agenda, brief, answer drafts | ❌ Not verified live | No `ANTHROPIC_API_KEY` on this machine. Covered by tests with scripted models; live calls untested. See BLOCKERS.md |
 | AI-unavailable fallback | ✅ Verified | tests + every simulator/browser run (status "Rules only", glasses footer "AI fallback") |
 | Physical G2 glasses / Even app on phone | ❌ Not verified | No hardware available. See BLOCKERS.md |
 | `.ehpk` packaging with the official CLI | ✅ Verified | `evenhub pack … --sdk-ver 0.0.16` → `artifacts/stagehand-0.1.0.ehpk` (168,293 bytes) |
@@ -26,7 +30,7 @@ Run on 2026-11-27 (local time, overnight build) on Windows 11 Home (10.0.26300),
 $ STAGEHAND_PLUGIN_SERVER_URL=http://192.168.1.4:8787 npm run check          # exit 0
   typecheck (all workspaces)                                                    → no errors
   lint (eslint .)                                                               → no problems
-  vitest run                                                                    → Test Files 14 passed (14), Tests 224 passed (224)
+  vitest run                                                                    → Test Files 19 passed (19), Tests 303 passed (303)
   build: shared → hub (vite) → server (esbuild) → extension (esbuild)           → ok
   package: extension zip + Even Hub .ehpk                                       → ok
   node scripts/verify-artifacts.mjs
@@ -40,7 +44,7 @@ $ STAGEHAND_PLUGIN_SERVER_URL=http://192.168.1.4:8787 npm run check          # e
     OK   Even Hub package (.ehpk): artifacts/stagehand-0.1.0.ehpk (168293 bytes)
 ```
 
-Per project (`npx vitest run --project <name>`): shared 19 · server 71 · extension 83 · hub 51 → **224 passed, 0 failed**.
+Per project (`npx vitest run --project <name>`): shared 19 · server 99 · extension 118 · hub 67 → **303 passed, 0 failed**.
 
 Built-bundle smoke test: `node apps/server/dist/main.js` with a scratch DB → `GET /api/health` → `{"ok":true,…,"ai":{"mode":"fallback",…,"reason":"No ANTHROPIC_API_KEY configured — deterministic rules only"}}`; `dist/bootstrap.js` printed a login code that `POST /api/auth/owner-login` accepted.
 

@@ -72,7 +72,7 @@ enter `http://localhost:8787` as the server address).
 ### Everything at once (CI-style)
 
 ```bash
-npm run check   # typecheck → lint → 224 tests → builds → extension ZIP + .ehpk → artifact verification
+npm run check   # typecheck → lint → 303 tests → builds → extension ZIP + .ehpk → artifact verification
 ```
 
 ## Configuration (.env)

@@ -3,7 +3,7 @@
 ## TL;DR
 
 Stagehand is built end to end and pushed to the **private** GitHub repo `mikelord007/stagehand-g2` (branch `main`,
-micro-commits). `npm run check` passes: typecheck, lint, **224/224 tests**, all builds, extension ZIP, and the
+micro-commits). `npm run check` passes: typecheck, lint, **303/303 tests**, all builds, extension ZIP, and the
 `.ehpk` from the official CLI. The glasses UI was verified end to end on the **official Even Hub simulator**
 (alerts, acknowledge/save by tap and scroll, section cue, reconnect). Still unverified: live Meet/Zoom chat
 (selectors modelled, not live-tested), a real Anthropic API call (no key on this machine), and physical G2. Exact
@@ -64,7 +64,7 @@ Nothing else was left running (Vite, simulator and test servers were stopped).
 | 8787 | Stagehand server (API, WebSocket `/ws`, dashboard) |
 | 5173 | Vite dev server for the hub (`npm run dev:hub`) |
 | 9898 | Simulator automation API (only with `--automation-port 9898`) |
-| 8790 / 8791 | Throwaway servers used by `scripts/simulator-e2e.mjs` / `scripts/browser-smoke.mjs` |
+| 8796 / 8791 | Throwaway servers used by `scripts/simulator-e2e.mjs` (override with `SIM_E2E_SERVER_PORT`) / `scripts/browser-smoke.mjs` |
 
 ## What is finished
 
@@ -79,6 +79,10 @@ Nothing else was left running (Vite, simulator and test servers were stopped).
 - Hub: onboarding wizard, live controls, alert evidence, questions, agenda editor, sensitivity and AI settings with a
   disclosure, pairing/revocation, data deletion, a status bar with five independent states, responsive
   desktop and phone layouts, a G2 renderer using the real SDK, and a labelled browser preview.
+- Google Calendar import (2026-11-29): Claude finds the workshops you teach on your calendar, reads the event,
+  attached/linked Slides/Docs/Sheets/PDFs and linked web pages, proposes an agenda; one click creates the workshop.
+  Its Materials (plus Claude's brief) ground suggested answers for repeated questions/blockers, which you approve on
+  the glasses or phone; the extension then posts them into the meeting chat. Demo/replay mode was removed.
 - Optional features: **export unresolved questions** is done. Sending links into the meeting chat and the done/stuck
   check-in were not built; sending can't be validated without a live meeting.
 
@@ -97,5 +101,7 @@ Nothing else was left running (Vite, simulator and test servers were stopped).
 
 1. Add `ANTHROPIC_API_KEY`, then check blocker and repeated-question grouping in a test meeting (BLOCKERS §3).
 2. Run a controlled Meet test and a Zoom Web App test, fixing selectors if needed (BLOCKERS §1–2).
+2b. Create a Google OAuth client, connect your calendar and scan (BLOCKERS §3b); then test posting an approved answer
+    into a live meeting chat (BLOCKERS §3c).
 3. Sideload onto the phone and G2 (BLOCKERS §4).
 4. Rebuild the `.ehpk` against your final HTTPS URL before sharing it with testers.

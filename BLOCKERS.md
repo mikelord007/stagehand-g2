@@ -43,6 +43,34 @@ receives it (`GET /api/sessions/<sid>/messages` as owner). Update Zoom selectors
 4. Temporarily set an invalid key and restart to see the labelled "Rules (AI fallback)" status, then restore the key.
 5. Record the observed latency for blocker alerts (debounce 1.2 s + model time) in TEST_RESULTS.md.
 
+## 3b. Google Calendar connection (real Google account)
+
+**Missing:** a Google Cloud OAuth client (and an Anthropic key, §3). Everything Google-side was tested against a fake
+Google API only.
+
+**Steps (≈15 min):**
+1. Google Cloud console → new project → enable **Google Calendar API** and **Google Drive API** → OAuth consent screen
+   (External, add your own account as a test user) → Credentials → OAuth client ID, type *Web application*, authorized
+   redirect URI `http://localhost:8787/api/google/callback` (or `<STAGEHAND_PUBLIC_URL>/api/google/callback`).
+2. Put `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (and `ANTHROPIC_API_KEY`) in `.env`; restart the server.
+3. Put a test event on your calendar ("Workshop: …", 60–90 min, a Meet link, a Google Slides deck attached or linked,
+   one public docs link in the description). Dashboard → Calendar → Connect → Scan calendar.
+4. Expected: the event is suggested with a reason and an agenda built from the slides; Create workshop → Materials
+   shows the calendar event, the deck (as text) and the web page, plus Claude's brief.
+5. Note in TEST_RESULTS.md: scan time, whether Drive export of your deck worked, and any event the model misjudged.
+
+## 3c. Posting an approved answer into the meeting chat (live)
+
+**Missing:** a controlled Meet / Zoom Web App meeting (same as §1–2) plus §3 and §3b.
+
+**Steps:** run a workshop imported from the calendar, capture its meeting with the extension, have two or three
+people ask the same question that the slides answer. Expected: the alert shows a suggested answer on the glasses and
+phone; tap **Post answer to chat**; the answer appears in the meeting chat for everyone, the alert says "Answer posted
+in chat", and the posted message is not re-captured as a student message. If posting fails, the alert gives the
+reason (e.g. "Open the chat panel…"); update the chat-input / send-button selectors in
+`apps/extension/src/adapters/selectors.ts`. On Zoom, keep the chat recipient set to **Everyone** — the extension does
+not check the recipient.
+
 ## 4. Physical Even G2 glasses and the Even Realities phone app
 
 **Missing:** G2 hardware (and optionally the R1 ring) paired to a phone with the Even Realities app.

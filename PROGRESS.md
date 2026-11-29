@@ -45,3 +45,4 @@ This file exists so work survives context compaction. Update after every milesto
 - Gotcha: backslash-u escapes I type in file contents get turned into literal characters; use String.fromCharCode in source instead.
 - 22:35 all deliverables done; npm run check green (223 tests). Server left running on :8787 (apps/server/data). Remaining = BLOCKERS.md (live Meet/Zoom, real AI key, physical G2, docker).
 - 2026-11-29 demo/replay mode removed at the owner's request (endpoint, Demo tab, REPLAY/DEMO labels, fixtures package; migration 002 drops old replay data). Simulator e2e now restarts the server for the reconnect check. 224 tests green. Next: Google Calendar + workshop context (owner request).
+- 2026-11-29 Google Calendar import + materials + Claude answer drafts + approved posting via extension outbox. 303 tests green; simulator e2e + browser smoke pass. Unverified: real Google OAuth, real Claude, live chat posting.
