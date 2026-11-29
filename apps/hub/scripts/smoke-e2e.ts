@@ -77,7 +77,7 @@ const ws = await owner.createWorkshop({
   ],
 });
 ok(`workshop ${ws.workshop.id}, session ${ws.currentSession?.id}`);
-const pc = await owner.createPairingCode(ws.workshop.id, 'plugin');
+const pc = await owner.createPairingCode('plugin');
 const paired = await anon.pair(pc.code, 'Smoke phone', 'plugin');
 ok(`plugin paired (${paired.clientId})`);
 
@@ -109,7 +109,7 @@ if (!plugin?.glasses || plugin.glasses.renderMode !== 'sdk' || plugin.glasses.la
 }
 ok(`server recorded client_status: ${JSON.stringify(plugin.glasses)}`);
 
-const ec = await owner.createPairingCode(ws.workshop.id, 'extension');
+const ec = await owner.createPairingCode('extension');
 const ext = await anon.pair(ec.code, 'Smoke extension', 'extension');
 const sentAt = Date.now();
 const ingest = await fetch(`${server}/api/ingest/batch`, {
