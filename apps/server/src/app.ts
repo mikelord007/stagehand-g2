@@ -6,7 +6,10 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z, ZodError } from 'zod';
 import {
+  AddContextSourceRequest,
   CreatePairingCodeRequest,
+  ImportCandidateRequest,
+  OutboxResultRequest,
   HeartbeatRequest,
   IngestBatchRequest,
   LIMITS,
@@ -34,6 +37,13 @@ import {
 } from './auth.js';
 import { AnthropicClassifier, type Classifier } from './intelligence/ai.js';
 import * as repo from './repo.js';
+import { AnswerService, leaseOutbox, outboxResult } from './answers.js';
+import { CalendarService } from './calendar.js';
+import { ContextService } from './context.js';
+import { GoogleError, GoogleService, type GoogleEndpoints } from './integrations/google.js';
+import { SecretBox } from './integrations/secrets.js';
+import { safeFetch, type WebFetcher } from './integrations/web.js';
+import { AnthropicLlm, type Llm } from './intelligence/llm.js';
 
 export const VERSION = '0.1.0';
 
@@ -44,12 +54,23 @@ export interface AppOptions {
   now?: () => number;
   /** Disable the 1 s background ticker (tests drive ticks manually). */
   ticker?: boolean;
+  /** LLM for calendar detection, materials brief and answer drafts (default: Anthropic). */
+  llm?: Llm;
+  /** Test seams for Google and web fetching. */
+  googleFetch?: typeof fetch;
+  googleEndpoints?: GoogleEndpoints;
+  web?: WebFetcher;
+  secretBox?: SecretBox;
 }
 
 export interface App {
   fastify: FastifyInstance;
   core: Core;
   live: LiveHub;
+  google: GoogleService;
+  context: ContextService;
+  calendar: CalendarService;
+  answers: AnswerService;
   close(): Promise<void>;
 }
 
@@ -86,6 +107,31 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     log: (msg, extra) => fastify.log.info(extra ?? {}, msg),
   });
   const live = new LiveHub(core);
+  let closing = false;
+  const log = (msg: string, extra?: Record<string, unknown>) => fastify.log.info(extra ?? {}, msg);
+  const llm = opts.llm ?? new AnthropicLlm(config.ai);
+  const web = opts.web ?? safeFetch;
+  const google = new GoogleService({
+    db,
+    box: opts.secretBox ?? SecretBox.fromConfig(config.secretKey, config.dbFile),
+    now: core.now,
+    client: config.google,
+    redirectUri: `${config.publicUrl}/api/google/callback`,
+    fetch: opts.googleFetch,
+    endpoints: opts.googleEndpoints,
+  });
+  const notifyWorkshop = (wid: string) => {
+    const cur = repo.currentSession(db, wid);
+    if (cur) core.changed(cur.session.id);
+  };
+  const context = new ContextService({ db, llm, now: core.now, google, web, fetchWebLinks: config.calendar.fetchWebLinks, notifyWorkshop, log });
+  const answers = new AnswerService({ db, llm, context, now: core.now, changed: (sid) => core.changed(sid), sessionTokenBudget: config.ai.sessionTokenBudget, log });
+  const calendar = new CalendarService({ db, core, google, context, llm, web, now: core.now, days: config.calendar.days, fetchWebLinks: config.calendar.fetchWebLinks, log });
+  core.answersUnavailable = (wid) => answers.unavailable(wid);
+  core.onChange((sid) => answers.maybeDraft(sid));
+  core.onAction((_sid, a) => {
+    if (a.type === 'request_answer') void answers.draft(a.alertId);
+  });
 
   const pairLimiter = new RateLimiter(10, 60_000);
   const loginLimiter = new RateLimiter(10, 60_000);
@@ -174,6 +220,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   fastify.delete('/api/workshops/:wid', { preHandler: ownerOnly }, async (req) => {
     const wid = params(req).wid!;
     core.deleteWorkshop(P(req), wid);
+    calendar.forgetWorkshop(P(req).ownerId, wid);
     live.revalidate();
     return { ok: true };
   });
@@ -228,6 +275,85 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const body = HeartbeatRequest.parse(req.body);
     return { ok: true, ...core.heartbeat(P(req), body) };
   });
+  // Approved answers for the extension to post into the meeting chat (long-poll up to 25 s).
+  fastify.get('/api/ingest/outbox', { preHandler: extensionOnly }, async (req) => {
+    const p = P(req);
+    const q = z.object({ waitMs: z.coerce.number().int().min(0).max(25_000).default(0) }).parse(req.query);
+    const until = Date.now() + q.waitMs;
+    for (;;) {
+      if (!resolveToken(db, bearerFrom(req.headers.authorization), core.now())) throw new HttpError(401, 'unauthorized', 'Token revoked');
+      const { items, touched } = leaseOutbox(db, p.workshopId!, core.now());
+      for (const sid of touched) core.changed(sid);
+      if (items.length > 0 || Date.now() >= until || closing) return { items };
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  });
+  fastify.post('/api/ingest/outbox/:id/result', { preHandler: extensionOnly }, async (req) => {
+    const body = OutboxResultRequest.parse(req.body);
+    const sid = outboxResult(db, P(req).workshopId!, params(req).id!, body.ok, body.error, body.detail, core.now());
+    if (sid) core.changed(sid);
+    return { ok: true };
+  });
+
+  /* ------------------------------------------------ google + calendar */
+
+  fastify.get('/api/google/status', { preHandler: ownerOnly }, async (req) => google.status(P(req).ownerId));
+  fastify.post('/api/google/connect', { preHandler: ownerOnly }, async (req) => ({ authUrl: google.connectUrl(P(req).ownerId) }));
+  fastify.post('/api/google/disconnect', { preHandler: ownerOnly }, async (req) => {
+    await google.disconnect(P(req).ownerId);
+    return { ok: true };
+  });
+  // Browser redirect target after Google consent (no bearer token: bound by the single-use state).
+  fastify.get('/api/google/callback', async (req, reply) => {
+    const q = z.object({ state: z.string().max(200).optional(), code: z.string().max(2000).optional(), error: z.string().max(200).optional() }).parse(req.query);
+    let ok = false;
+    let message: string;
+    if (q.error || !q.state || !q.code) {
+      message = q.error === 'access_denied' ? 'You declined access. Nothing was connected.' : 'Google did not complete the sign-in.';
+    } else {
+      try {
+        const ownerId = await google.handleCallback(q.state, q.code);
+        ok = true;
+        message = 'Google Calendar is connected. You can close this tab and return to Stagehand.';
+        calendar.scan(ownerId).catch((e: unknown) => log('first calendar scan failed', { error: String(e).slice(0, 200) }));
+      } catch (e) {
+        message = e instanceof GoogleError ? e.message : 'Connecting Google failed. Try again from the dashboard.';
+      }
+    }
+    return reply
+      .type('text/html; charset=utf-8')
+      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
+      .send(callbackPage(ok, message));
+  });
+  fastify.get('/api/calendar/candidates', { preHandler: ownerOnly }, async (req) => calendar.list(P(req).ownerId));
+  fastify.post('/api/calendar/scan', { preHandler: ownerOnly }, async (req) => calendar.scan(P(req).ownerId));
+  fastify.post('/api/calendar/candidates/:eventId/import', { preHandler: ownerOnly }, async (req, reply) => {
+    const body = ImportCandidateRequest.parse(req.body ?? {});
+    return reply.status(201).send(await calendar.import(P(req), params(req).eventId!, body.proposal));
+  });
+  fastify.post('/api/calendar/candidates/:eventId/ignore', { preHandler: ownerOnly }, async (req) => {
+    calendar.ignore(P(req).ownerId, params(req).eventId!);
+    return { ok: true };
+  });
+
+  /* ------------------------------------------------ workshop materials */
+
+  fastify.get('/api/workshops/:wid/context', { preHandler: ownerOrPlugin }, async (req) => {
+    const w = core.requireWorkshop(P(req), params(req).wid!, 'read');
+    return context.get(w.id);
+  });
+  fastify.post('/api/workshops/:wid/context/sources', { preHandler: ownerOnly }, async (req) => {
+    const w = core.requireWorkshop(P(req), params(req).wid!, 'manage');
+    return context.addSource(w.ownerId, w.id, AddContextSourceRequest.parse(req.body));
+  });
+  fastify.delete('/api/workshops/:wid/context/sources/:sourceId', { preHandler: ownerOnly }, async (req) => {
+    const w = core.requireWorkshop(P(req), params(req).wid!, 'manage');
+    return context.removeSource(w.id, params(req).sourceId!);
+  });
+  fastify.post('/api/workshops/:wid/context/rebuild', { preHandler: ownerOnly }, async (req) => {
+    const w = core.requireWorkshop(P(req), params(req).wid!, 'manage');
+    return context.rebuild(w.ownerId, w.id);
+  });
 
   /* ----------------------------------------------------------- live */
 
@@ -259,6 +385,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }, 1000);
     ticker.unref?.();
   }
+  calendar.startAutoScan(opts.ticker === false ? 0 : config.calendar.scanMinutes);
   const recovered = core.recoverAfterRestart();
   if (recovered) fastify.log.info({ recovered }, 'reprocessed unclassified messages after restart');
 
@@ -266,11 +393,24 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     fastify,
     core,
     live,
+    google,
+    context,
+    calendar,
+    answers,
     async close() {
+      closing = true;
       if (ticker) clearInterval(ticker);
+      calendar.stop();
       live.close();
       await fastify.close();
       if (!opts.db) db.close();
     },
   };
+}
+
+function callbackPage(ok: boolean, message: string): string {
+  const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stagehand · Google</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#0b0f14;color:#e8edf3;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:28rem;padding:2rem}h1{font-size:1.25rem;color:${ok ? '#7ee2a8' : '#ffb4a8'}}</style></head>
+<body><main><h1>${ok ? 'Connected' : 'Not connected'}</h1><p>${esc(message)}</p></main></body></html>`;
 }

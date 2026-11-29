@@ -217,7 +217,7 @@ describe('end to end', () => {
     alert.run('a-live', JSON.stringify({ isReplay: false, evidence: [{ id: 'm-live', isReplay: false }] }));
     alert.run('a-replay', JSON.stringify({ isReplay: true, evidence: [{ id: 'm-replay', isReplay: true }] }));
 
-    expect(migrate(db)).toEqual(['002_remove_demo_mode.sql']);
+    expect(migrate(db)).toContain('002_remove_demo_mode.sql');
     expect((db.prepare('SELECT id FROM messages').all() as { id: string }[]).map((r) => r.id)).toEqual(['m-live']);
     expect((db.prepare('SELECT id FROM alerts').all() as { id: string }[]).map((r) => r.id)).toEqual(['a-live']);
     const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);

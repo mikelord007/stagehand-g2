@@ -18,6 +18,18 @@ const Env = z.object({
   STAGEHAND_AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(16000).default(4000),
   ANTHROPIC_API_KEY: z.string().optional(),
   STAGEHAND_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  /** Public base URL of this server (used for the Google OAuth redirect). Defaults to http://localhost:<port>. */
+  STAGEHAND_PUBLIC_URL: z.string().url().optional(),
+  /** 32-byte key (base64 or hex) that encrypts Google tokens at rest. Generated into <db dir>/secret.key if unset. */
+  STAGEHAND_SECRET_KEY: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  /** How far ahead to look for workshops. */
+  STAGEHAND_CALENDAR_DAYS: z.coerce.number().int().min(1).max(180).default(30),
+  /** Minutes between automatic calendar scans while Google is connected (0 = manual only). */
+  STAGEHAND_CALENDAR_SCAN_MINUTES: z.coerce.number().int().min(0).max(1440).default(60),
+  /** Fetch public web pages linked from events / added as materials. */
+  STAGEHAND_FETCH_WEB_LINKS: z.enum(['true', 'false']).default('true'),
   STAGEHAND_LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
@@ -41,6 +53,10 @@ export interface Config {
   };
   tokenTtlMs: number;
   logLevel: string;
+  publicUrl: string;
+  secretKey: string | null;
+  google: { clientId: string; clientSecret: string } | null;
+  calendar: { days: number; scanMinutes: number; fetchWebLinks: boolean };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -68,6 +84,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     tokenTtlMs: e.STAGEHAND_TOKEN_TTL_DAYS * 86400_000,
     logLevel: e.STAGEHAND_LOG_LEVEL,
+    publicUrl: (e.STAGEHAND_PUBLIC_URL ?? `http://localhost:${e.STAGEHAND_PORT}`).replace(/\/+$/, ''),
+    secretKey: e.STAGEHAND_SECRET_KEY?.trim() || null,
+    google:
+      e.GOOGLE_CLIENT_ID?.trim() && e.GOOGLE_CLIENT_SECRET?.trim()
+        ? { clientId: e.GOOGLE_CLIENT_ID.trim(), clientSecret: e.GOOGLE_CLIENT_SECRET.trim() }
+        : null,
+    calendar: { days: e.STAGEHAND_CALENDAR_DAYS, scanMinutes: e.STAGEHAND_CALENDAR_SCAN_MINUTES, fetchWebLinks: e.STAGEHAND_FETCH_WEB_LINKS === 'true' },
   };
 }
 

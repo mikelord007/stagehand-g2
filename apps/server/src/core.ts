@@ -36,6 +36,8 @@ import * as repo from './repo.js';
 import { HttpError, canAccessWorkshop, type Principal } from './auth.js';
 import { Engine } from './intelligence/engine.js';
 import type { Classifier } from './intelligence/ai.js';
+import { approveAnswer, outboxPending, skipAnswer } from './answers.js';
+import { contextSummary } from './context.js';
 
 export const CAPTURE_STALE_MS = 45_000;
 
@@ -48,6 +50,7 @@ export interface CoreDeps {
 }
 
 type Listener = (sessionId: string, workshopId: string) => void;
+type ActionListener = (sessionId: string, action: SessionAction) => void;
 
 /**
  * Application core: authoritative state transitions. HTTP routes and the
@@ -59,6 +62,9 @@ export class Core {
   readonly engine: Engine;
   readonly now: () => number;
   private listeners = new Set<Listener>();
+  private actionListeners = new Set<ActionListener>();
+  /** Set by the app: why answer drafts are unavailable for a workshop (null = available). */
+  answersUnavailable: (workshopId: string) => string | null = () => 'Answer drafts are not set up';
   /** clientId → live plugin status (also persisted on the client row). */
   readonly pluginLive = new Map<string, { connected: boolean; glasses: GlassesStatus | null; lastSeenAt: number }>();
   private log: NonNullable<CoreDeps['log']>;
@@ -76,6 +82,12 @@ export class Core {
       notify: (sid) => this.changed(sid),
       log: this.log,
     });
+  }
+
+  /** Called after a (non-duplicate) session action has been committed. */
+  onAction(l: ActionListener): () => void {
+    this.actionListeners.add(l);
+    return () => this.actionListeners.delete(l);
   }
 
   onChange(l: Listener): () => void {
@@ -125,7 +137,7 @@ export class Core {
     throw new HttpError(403, 'forbidden', 'Not allowed');
   }
 
-  createWorkshop(p: Principal, input: WorkshopInput): WorkshopSummary {
+  createWorkshop(p: Principal, input: WorkshopInput, calendar: Workshop['calendar'] = null): WorkshopSummary {
     if (p.kind !== 'owner') throw new HttpError(403, 'forbidden', 'Only the owner can create workshops');
     validateSections(input.sections);
     const now = this.now();
@@ -136,6 +148,7 @@ export class Core {
       totalDurationSec: input.totalDurationSec,
       sections: input.sections,
       settings: SensitivitySettings.parse({ ...DEFAULT_SETTINGS, ...(input.settings ?? {}) }),
+      calendar,
       createdAt: now,
       updatedAt: now,
       revision: 1,
@@ -227,7 +240,10 @@ export class Core {
       this.applyActionTx(session, workshop, action, now);
       return { duplicate: false };
     });
-    if (!result.duplicate) this.changed(sessionId);
+    if (!result.duplicate) {
+      this.changed(sessionId);
+      for (const l of this.actionListeners) l(sessionId, action);
+    }
     return result;
   }
 
@@ -313,6 +329,29 @@ export class Core {
         this.event(session.id, 'question_saved', { questionId: q.id, alertId: alert?.id ?? null }, now);
         return;
       }
+      case 'request_answer': {
+        const alert = this.sessionAlert(session.id, a.alertId);
+        if (alert.category === 'session_problem') throw new HttpError(409, 'not_answerable', 'Audio/video/screen problems have no drafted answer');
+        const why = this.answersUnavailable(workshop.id);
+        if (why) throw new HttpError(409, 'answers_unavailable', why);
+        if (alert.answer && (alert.answer.status === 'posting' || alert.answer.status === 'posted')) return;
+        this.event(session.id, 'answer_requested', { alertId: alert.id }, now);
+        return; // the AnswerService drafts after commit (onAction)
+      }
+      case 'approve_answer': {
+        const alert = this.sessionAlert(session.id, a.alertId);
+        const wasOpen = alert.status === 'open';
+        const r = approveAnswer(this.db, alert, a.text, now);
+        if (wasOpen) this.engine.onAlertStatus(alert, 'acknowledged', now);
+        this.event(session.id, 'answer_approved', { alertId: alert.id, outboxId: r.outboxId, edited: a.text !== undefined }, now);
+        return;
+      }
+      case 'skip_answer': {
+        const alert = this.sessionAlert(session.id, a.alertId);
+        skipAnswer(this.db, alert, now);
+        this.event(session.id, 'answer_skipped', { alertId: alert.id }, now);
+        return;
+      }
       case 'question_status': {
         const q = repo.getQuestion(this.db, a.questionId);
         if (!q || q.sessionId !== session.id) throw new HttpError(404, 'question_not_found', 'Question not found');
@@ -322,6 +361,12 @@ export class Core {
         return;
       }
     }
+  }
+
+  private sessionAlert(sessionId: string, alertId: string): Alert {
+    const alert = repo.getAlert(this.db, alertId);
+    if (!alert || alert.sessionId !== sessionId) throw new HttpError(404, 'alert_not_found', 'Alert not found');
+    return alert;
   }
 
   /* ---------------------------------------------------------- ingestion */
@@ -384,7 +429,7 @@ export class Core {
     return { accepted: fresh.length, duplicates, rejected, sessionId };
   }
 
-  heartbeat(p: Principal, hb: HeartbeatRequest): { sessionId: string | null } {
+  heartbeat(p: Principal, hb: HeartbeatRequest): { sessionId: string | null; outboxPending: number } {
     if (p.kind !== 'extension' || !p.workshopId || !p.clientId) throw new HttpError(403, 'forbidden', 'Extension token required');
     const w = this.requireWorkshopForIngest(p);
     const cur = repo.currentSession(this.db, w.id);
@@ -392,7 +437,7 @@ export class Core {
     const stored: repo.StoredCaptureStatus = { ...hb, receivedAt: now, sessionId: cur?.session.id ?? null };
     repo.touchClient(this.db, p.clientId, now, stored);
     if (cur) this.changed(cur.session.id);
-    return { sessionId: cur?.session.id ?? null };
+    return { sessionId: cur?.session.id ?? null, outboxPending: outboxPending(this.db, w.id, now) };
   }
 
   /* ------------------------------------------------------------ plugins */
@@ -473,6 +518,7 @@ export class Core {
       milestone: rec.milestone,
       status: { capture, ai: this.engine.aiStatus(sessionId, workshop.settings), plugins },
       messageCount: repo.countMessages(this.db, sessionId),
+      context: contextSummary(this.db, workshop.id),
     };
   }
 

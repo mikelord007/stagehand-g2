@@ -19,7 +19,7 @@ import { statusOf } from '@stagehand/shared';
 
 interface WorkshopRow {
   id: string; owner_id: string; title: string; total_duration_sec: number; sections_json: string;
-  settings_json: string; created_at: number; updated_at: number; revision: number;
+  settings_json: string; calendar_json: string | null; created_at: number; updated_at: number; revision: number;
 }
 export function rowToWorkshop(r: WorkshopRow): Workshop {
   return {
@@ -29,6 +29,7 @@ export function rowToWorkshop(r: WorkshopRow): Workshop {
     totalDurationSec: r.total_duration_sec,
     sections: JSON.parse(r.sections_json) as AgendaSection[],
     settings: SensitivitySettings.parse({ ...DEFAULT_SETTINGS, ...JSON.parse(r.settings_json) }),
+    calendar: r.calendar_json ? (JSON.parse(r.calendar_json) as Workshop['calendar']) : null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     revision: r.revision,
@@ -43,8 +44,11 @@ export function listWorkshops(db: DB, ownerId: string): Workshop[] {
 }
 export function insertWorkshop(db: DB, w: Workshop): void {
   db.prepare(
-    'INSERT INTO workshops (id, owner_id, title, total_duration_sec, sections_json, settings_json, created_at, updated_at, revision) VALUES (?,?,?,?,?,?,?,?,?)',
-  ).run(w.id, w.ownerId, w.title, w.totalDurationSec, JSON.stringify(w.sections), JSON.stringify(w.settings), w.createdAt, w.updatedAt, w.revision);
+    'INSERT INTO workshops (id, owner_id, title, total_duration_sec, sections_json, settings_json, calendar_json, created_at, updated_at, revision) VALUES (?,?,?,?,?,?,?,?,?,?)',
+  ).run(
+    w.id, w.ownerId, w.title, w.totalDurationSec, JSON.stringify(w.sections), JSON.stringify(w.settings),
+    w.calendar ? JSON.stringify(w.calendar) : null, w.createdAt, w.updatedAt, w.revision,
+  );
 }
 export function updateWorkshop(db: DB, w: Workshop): void {
   db.prepare(
@@ -195,9 +199,14 @@ export function upsertAlert(db: DB, a: Alert, now: number): void {
      ON CONFLICT(id) DO UPDATE SET status = excluded.status, data_json = excluded.data_json, updated_at = excluded.updated_at`,
   ).run(a.id, a.sessionId, a.clusterId, a.status, JSON.stringify(a), a.raisedAt, now);
 }
+/** Alerts are stored as JSON; fields added later get their defaults here. */
+function parseAlert(json: string): Alert {
+  const a = JSON.parse(json) as Alert;
+  return { ...a, answer: a.answer ?? null };
+}
 export function getAlert(db: DB, id: string): Alert | null {
   const r = db.prepare('SELECT data_json FROM alerts WHERE id = ?').get(id) as { data_json: string } | undefined;
-  return r ? (JSON.parse(r.data_json) as Alert) : null;
+  return r ? parseAlert(r.data_json) : null;
 }
 export function listAlerts(db: DB, sessionId: string, limit = 60): Alert[] {
   const rows = db
@@ -206,7 +215,7 @@ export function listAlerts(db: DB, sessionId: string, limit = 60): Alert[] {
        ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, raised_at DESC LIMIT ?`,
     )
     .all(sessionId, limit) as { data_json: string }[];
-  return rows.map((r) => JSON.parse(r.data_json) as Alert);
+  return rows.map((r) => parseAlert(r.data_json));
 }
 
 /* --------------------------------------------------------- saved questions */

@@ -609,6 +609,7 @@ export class Engine {
     return {
       id: randomId('alr'),
       ...base,
+      answer: null,
       raisedAt: now,
       status: 'open',
       statusChangedAt: null,
