@@ -43,12 +43,13 @@ function item(sender: string | null, receiver: string | null, time: string | nul
 }
 
 describe('zoom adapter: detection & state', () => {
-  it('detects the web client on zoom.us /wc/ paths only, not the shell frame embedding it', () => {
+  it('detects the web client on any zoom.us frame, but not the shell frame embedding it', () => {
     loadFixture('zoom-chat-basic.html');
     expect(zoomAdapter.detect(ZOOM_LOC, document)).toBe(true);
     expect(zoomAdapter.detect({ ...ZOOM_LOC, hostname: 'pwa.zoom.us' }, document)).toBe(true);
     expect(zoomAdapter.detect({ ...ZOOM_LOC, hostname: 'zoom.us.evil.com' }, document)).toBe(false);
-    expect(zoomAdapter.detect({ ...ZOOM_LOC, pathname: '/profile' }, document)).toBe(false);
+    // The path is not trusted to say where the meeting is: any zoom.us frame is inspected.
+    expect(zoomAdapter.detect({ ...ZOOM_LOC, pathname: '/profile' }, document)).toBe(true);
     loadFixture('zoom-shell.html');
     expect(zoomAdapter.detect(ZOOM_LOC, document)).toBe(false);
   });

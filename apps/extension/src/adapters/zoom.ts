@@ -19,8 +19,9 @@ export const zoomAdapter: Adapter = {
 
   detect(location, doc) {
     if (!ZOOM.hostPattern.test(location.hostname)) return false;
-    if (!ZOOM.webClientPath.test(location.pathname)) return false;
-    // The app.zoom.us shell may embed the meeting in an iframe; let that inner frame do the work.
+    // Any zoom.us frame may turn out to hold the meeting (the shell embeds it in an iframe on some
+    // builds and not on others). Frames without a meeting simply report "not in a meeting"; the
+    // best frame wins. Only a frame that itself embeds the web client is left to its inner frame.
     return doc.querySelector(ZOOM.webClientHostIframe) === null;
   },
 
@@ -29,23 +30,27 @@ export const zoomAdapter: Adapter = {
     if (findText(doc, ZOOM.endedTextSelectors, ZOOM.endedTextPatterns, panel)) {
       return { state: 'meeting_ended', detail: 'Zoom shows a "meeting ended / left" notice', messages: [] };
     }
-    if (!ZOOM.webClientPath.test(location.pathname)) {
-      return { state: 'not_in_meeting', detail: 'Not on a Zoom web-client URL (/wc/...)', messages: [] };
-    }
-    if (anyMatch(doc, ZOOM.preJoinIndicators) || !anyMatch(doc, ZOOM.inCallIndicators)) {
-      return { state: 'not_in_meeting', detail: 'On the join/preview screen or still joining', messages: [] };
+    // An open chat panel is itself proof of being in the meeting.
+    const inCall = panel !== null || anyMatch(doc, ZOOM.inCallIndicators);
+    if (!inCall) {
+      const why = anyMatch(doc, ZOOM.preJoinIndicators) ? 'On the join/preview screen' : 'No meeting controls found in this frame';
+      return { state: 'not_in_meeting', detail: clip(`${why} (${describeDom(doc, location)})`, 200), messages: [] };
     }
     if (!panel) {
-      return { state: 'no_chat_panel', detail: 'Open the Zoom chat panel and keep it open', messages: [] };
+      return { state: 'no_chat_panel', detail: clip(`Open the Zoom chat panel and keep it open (${describeDom(doc, location)})`, 200), messages: [] };
     }
-    const list = queryFirst(panel, ZOOM.messageList);
-    if (!list) {
-      return { state: 'unsupported_layout', detail: 'Chat panel found but its message list was not recognised', messages: [] };
-    }
+    const list = queryFirst(panel, ZOOM.messageList) ?? panel;
     const items = itemsOf(list);
     const messages = parseItems(items);
     if (messages.length === 0 && hasTextContent(list)) {
-      return { state: 'unsupported_layout', detail: 'Chat list has content but no message structure was recognised', messages: [] };
+      // Say what the page looks like instead of guessing (class names and counts only).
+      return { state: 'unsupported_layout', detail: clip(`Chat panel found, messages not recognised (${describeDom(doc, location)})`, 200), messages: [] };
+    }
+    return { state: 'unsupported_layout', detail: clip(`Chat items found but not understood (${describeDom(doc, location)})`, 200), messages: [] };
+    }
+    if (messages.length === 0 && list === panel && hasTextContent(list)) {
+      // No list and no items recognised: say what the page looks like instead of guessing.
+      return { state: 'unsupported_layout', detail: clip(`Chat panel found, messages not recognised (${describeDom(doc, location)})`, 200), messages: [] };
     }
     return {
       state: 'capturing',
@@ -60,7 +65,32 @@ export const zoomAdapter: Adapter = {
 };
 
 function findZoomPanel(doc: Document): Element | null {
-  return findPanel(doc, ZOOM.chatPanel, ZOOM.chatPanelHeadingSelectors, ZOOM.chatPanelHeadingText, ZOOM.chatPanelHeadingContainer);
+  const byLabel = findPanel(doc, ZOOM.chatPanel, ZOOM.chatPanelHeadingSelectors, ZOOM.chatPanelHeadingText, ZOOM.chatPanelHeadingContainer);
+  if (byLabel) return byLabel;
+  // Fallback: the chat composer only exists inside the open chat panel; climb from it to the
+  // smallest ancestor that also holds the message list (or chat items).
+  const composer = queryFirst(doc, ZOOM.composerAnchors);
+  if (!composer) return null;
+  let el: Element | null = composer.parentElement;
+  for (let depth = 0; el && el !== doc.body && depth < 14; depth++, el = el.parentElement) {
+    if (queryFirst(el, ZOOM.messageList) || queryFirst(el, ZOOM.item)) return el;
+  }
+  return null;
+}
+
+/** A few facts about the frame for the status line (class names and counts only, never message text). */
+function describeDom(doc: Document, location: { pathname: string }): string {
+  const n = (sel: string) => doc.querySelectorAll(sel).length;
+  const chatClasses = new Set<string>();
+  for (const e of Array.from(doc.querySelectorAll('[class*="chat" i]')).slice(0, 400)) {
+    for (const c of Array.from(e.classList)) if (/chat/i.test(c) && chatClasses.size < 7) chatClasses.add(c);
+  }
+  const leave = Array.from(doc.querySelectorAll('button[aria-label]'))
+    .map((b) => b.getAttribute('aria-label') ?? '')
+    .filter((l) => /leave|end/i.test(l))
+    .slice(0, 2)
+    .join('|');
+  return `p:${location.pathname.slice(0, 18)} if:${n('iframe')} btn:${n('button')} lv:${leave} ta:${n('textarea')} ce:${n('[contenteditable="true"]')} c:${[...chatClasses].join(',')}`;
 }
 
 const ZOOM_POST: PostSpec = {

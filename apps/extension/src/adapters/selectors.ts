@@ -152,10 +152,16 @@ export const ZOOM = {
   /** UNVERIFIED. In-meeting UI: the meeting footer / leave button. */
   inCallIndicators: [
     '#wc-footer',
+    '#foot-bar',
     '.footer__leave-btn',
+    '[class*="footer__leave"]',
     'button[aria-label="Leave"]',
+    'button[aria-label="End"]',
     'button[aria-label*="Leave meeting" i]',
     'button[aria-label*="End meeting" i]',
+    'button[aria-label*="open the chat" i]',
+    'button[aria-label*="close the chat" i]',
+    'button[aria-label*="mute my microphone" i]',
   ],
   /** UNVERIFIED. Pre-join (name/preview) screen. */
   preJoinIndicators: ['#preview-join-button', 'button.preview-join-button', '#input-for-name'],
@@ -174,6 +180,8 @@ export const ZOOM = {
   /** UNVERIFIED. Chat panel (right-hand side panel or pop-out). */
   chatPanel: [
     '.chat-container',
+    '#wc-container-right [class*="chat-container"]',
+    '[class*="chat-container__"]:not([class*="chat-list"])',
     '[role="complementary"][aria-label*="chat" i]',
     '[role="dialog"][aria-label*="chat" i]',
     '[role="region"][aria-label*="chat" i]',
@@ -183,21 +191,34 @@ export const ZOOM = {
   chatPanelHeadingContainer: 'aside, [role="complementary"], [role="dialog"], [role="region"]',
 
   /** UNVERIFIED. The (possibly virtualised) message list. */
+  /** UNVERIFIED fallback: the composer, from which the panel is found by climbing. */
+  composerAnchors: [
+    '[class*="chat-rtf-box"]',
+    '.chat-box textarea',
+    '.tiptap[contenteditable="true"]',
+    '[contenteditable="true"][aria-label*="message" i]',
+    '[contenteditable="true"][aria-placeholder*="message" i]',
+    'textarea[placeholder*="message" i]',
+    'textarea[aria-label*="message" i]',
+  ],
+
   messageList: [
     '#chat-list-content',
     '.chat-container__chat-list',
+    '[class*="chat-container__chat-list"]',
+    '[class*="chat-list"]',
     '[role="list"][aria-label*="chat" i]',
     '[role="log"]',
     '[role="list"]',
   ],
 
   /** UNVERIFIED. One chat item. Consecutive items from one sender omit the header. */
-  item: ['.chat-item-container', '.new-chat-item__container'],
+  item: ['.chat-item-container', '.new-chat-item__container', '[class*="new-chat-message__container"]', '[class*="chat-message__container"]', '[class*="chat-item__"][class*="container"]'],
   /** Header parts inside an item (absent on grouped follow-up items). */
-  sender: '.chat-item__sender, .new-chat-message__sender',
-  receiver: '.chat-item__receiver, .new-chat-message__receiver',
+  sender: '.chat-item__sender, .new-chat-message__sender, [class*="chat-item__sender"], [class*="chat-message__sender"]',
+  receiver: '.chat-item__receiver, .new-chat-message__receiver, [class*="chat-item__receiver"], [class*="chat-receiver"], [class*="chat-message__receiver"]',
   time: '.chat-item__chat-info-time-stamp, .new-chat-message__time',
-  text: '.chat-message__text-box, .new-chat-message__text-content',
+  text: '.chat-message__text-box, .new-chat-message__text-content, [class*="chat-message__text"], [class*="chat-rtf-box__display"]',
   /** UNVERIFIED. Native message id attributes (only used when present). */
   nativeIdAttrs: ['data-msg-id', 'data-message-id'],
   /** UNVERIFIED. Some builds put an id like `chat-msg-<id>` on the item. */
