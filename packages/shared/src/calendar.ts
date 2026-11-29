@@ -31,7 +31,7 @@ export function redirectReachable(publicUrl: string): RedirectReachable {
   } catch {
     return 'unsupported';
   }
-  const host = u.hostname.toLowerCase().replace(/^[|]$/g, '');
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if ((u.protocol === 'http:' || u.protocol === 'https:') && (host === 'localhost' || host === '127.0.0.1' || host === '::1')) return 'localhost';
   if (u.protocol !== 'https:') return 'unsupported';
   if (/^[0-9.]+$/.test(host) || host.includes(':')) return 'unsupported'; // raw IP addresses are refused
