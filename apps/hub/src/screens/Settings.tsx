@@ -290,7 +290,15 @@ function WorkshopSettings({ snapshot }: { snapshot: Snapshot }) {
               <li key={r.name} className="rule">
                 <p className="rule-name">{r.name}</p>
                 <p className="sentence">
-                  Alert when {num(r.people)} {r.verb} {num(r.window)} seconds.
+                  <span className="num-field" data-caption="People">
+                    <span className="sentence-text">Alert when </span>
+                    {num(r.people)}
+                  </span>
+                  <span className="num-field" data-caption="Within (seconds)">
+                    <span className="sentence-text"> {r.verb} </span>
+                    {num(r.window)}
+                    <span className="sentence-text"> seconds.</span>
+                  </span>
                 </p>
                 {rowError(r.people, r.window)}
               </li>
@@ -298,7 +306,16 @@ function WorkshopSettings({ snapshot }: { snapshot: Snapshot }) {
             <li className="rule">
               <p className="rule-name">Quiet periods</p>
               <p className="sentence">
-                Stay quiet for {num(ACK)} seconds after Acknowledge and {num(DISMISS)} seconds after Dismiss.
+                <span className="num-field" data-caption="After Acknowledge (s)">
+                  <span className="sentence-text">Stay quiet for </span>
+                  {num(ACK)}
+                  <span className="sentence-text"> seconds after Acknowledge</span>
+                </span>
+                <span className="num-field" data-caption="After Dismiss (s)">
+                  <span className="sentence-text"> and </span>
+                  {num(DISMISS)}
+                  <span className="sentence-text"> seconds after Dismiss.</span>
+                </span>
               </p>
               {rowError(ACK, DISMISS)}
             </li>

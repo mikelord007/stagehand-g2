@@ -82,7 +82,7 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
         </Button>
       </div>
       <ErrorNote error={exportTask.error} />
-      <div className="segmented" role="tablist" aria-label="Filter questions">
+      <div className="segmented segmented-fill" role="tablist" aria-label="Filter questions">
         {FILTERS.map((f) => (
           <button
             key={f.id}

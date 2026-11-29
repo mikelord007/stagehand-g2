@@ -4,7 +4,7 @@ import { AlertsPanel, MilestoneToast } from './components/Alerts';
 import { GlassesPreview, GlassesSdkPanel } from './components/GlassesPanel';
 import { ConnectionBanner, StatusLine } from './components/StatusBar';
 import { Countdown, SessionControls } from './components/Timer';
-import { Button, Empty, ErrorNote, useTask } from './components/ui';
+import { Button, Empty, ErrorNote, Logo, useTask } from './components/ui';
 import type { GlassesRuntime } from './glasses/runtime';
 import { CalendarScreen } from './screens/Calendar';
 import { Onboarding } from './screens/Onboarding';
@@ -65,7 +65,10 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
       </a>
       <header className="topbar">
         <div className="topbar-id">
-          <p className="brand">Stagehand</p>
+          <p className="brand">
+            <Logo />
+            <span className="brand-word">Stagehand</span>
+          </p>
           {st.config.role === 'owner' ? (
             <WorkshopSwitcher current={st.snapshot?.workshop.id ?? st.config.workshopId} currentTitle={st.snapshot?.workshop.title ?? st.config.workshopTitle} />
           ) : (

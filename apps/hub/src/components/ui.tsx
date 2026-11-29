@@ -183,6 +183,21 @@ export function Switch({
   );
 }
 
+/**
+ * The Stagehand mark: three strips of spike tape (the tape a stagehand puts on the stage floor
+ * to mark positions) laid as an S. Solid shapes only. The same drawing is in `public/logo.svg`,
+ * the favicon and the extension icons.
+ */
+export function Logo({ size = 22 }: { size?: number }) {
+  return (
+    <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect className="logo-a" x="6.5" y="1.5" width="24" height="10" rx="1.5" transform="rotate(-5 18.5 6.5)" />
+      <rect className="logo-b" x="1.5" y="20.5" width="24" height="10" rx="1.5" transform="rotate(-5 13.5 25.5)" />
+      <rect className="logo-c" x="0.5" y="11" width="31" height="10" rx="1.5" transform="rotate(37 16 16)" />
+    </svg>
+  );
+}
+
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="empty">

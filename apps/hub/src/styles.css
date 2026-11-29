@@ -785,21 +785,32 @@ details[open] > summary::before {
 
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: var(--t-17);
   font-weight: 650;
   letter-spacing: -0.01em;
 }
 
-/* The cue light. */
-.brand::before {
-  content: '';
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--green);
+/* The mark: three strips of spike tape laid as an S. Solid fills, no strokes. */
+.logo {
+  flex: none;
+  display: block;
+}
+
+.logo-a {
+  fill: var(--green);
+}
+
+.logo-b {
+  fill: var(--amber);
+}
+
+.logo-c {
+  fill: var(--ink);
 }
 
 .workshop-switch {
@@ -845,6 +856,11 @@ select.workshop-name option {
   color: var(--ink);
 }
 
+/* A long workshop title gives way; the brand and the tabs never break mid-word. */
+.tabbar {
+  flex: none;
+}
+
 .nav {
   display: flex;
   gap: 4px;
@@ -862,6 +878,7 @@ select.workshop-name option {
   color: var(--muted);
   font: inherit;
   font-weight: 550;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 150ms var(--ease);
 }
@@ -2381,27 +2398,76 @@ input.num {
 
 /* ------------------------------------------------------------ phone */
 
+/*
+ * Phone rhythm: 16px gutters; vertical steps of 8, 12, 16, 24 and 32px; every control 44px or taller.
+ * Rows that sit side by side on a desktop stack here, and a row of actions fills its width.
+ */
 @media (max-width: 720px) {
   .app {
-    padding: 0 16px calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 40px);
+    padding: 0 max(16px, env(safe-area-inset-right, 0px)) calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 32px)
+      max(16px, env(safe-area-inset-left, 0px));
   }
 
+  /* Header: the mark stands in for the wordmark, so the workshop gets the whole row. */
   .topbar {
-    min-height: 56px;
+    min-height: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 0 12px;
   }
 
   .topbar-id {
-    gap: 8px;
     flex: 1;
+    gap: 12px;
+  }
+
+  .brand-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .logo {
+    width: 28px;
+    height: 28px;
   }
 
   .workshop-switch {
     flex: 1;
   }
 
+  .workshop-name {
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: var(--t-17);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+
+  /* A long title on a paired phone wraps to two lines, then ends in an ellipsis. */
+  p.workshop-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+
   select.workshop-name {
+    display: block;
     width: 100%;
     max-width: none;
+    min-height: 48px;
+    padding: 0 40px 0 14px;
+    border-color: var(--control-line);
+    background-color: var(--surface);
+    background-position:
+      calc(100% - 21px) 50%,
+      calc(100% - 16px) 50%;
+    font-size: var(--t-17);
+    text-overflow: ellipsis;
   }
 
   /* Navigation becomes a bottom tab bar. */
@@ -2411,7 +2477,7 @@ input.num {
     right: 0;
     bottom: 0;
     z-index: 30;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     background: var(--surface);
     border-top: 1px solid var(--line);
   }
@@ -2456,36 +2522,32 @@ input.num {
     bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px);
   }
 
-  .content {
-    padding-top: 24px;
+  /* Status line: chips wrap in even rows; the details toggle keeps the top right corner. */
+  .statusline > summary {
+    gap: 8px;
+    min-height: 56px;
+    padding: 12px 0;
   }
 
-  h1 {
-    font-size: 1.75rem;
+  .status-allset {
+    flex-wrap: wrap;
+    gap: 2px 8px;
   }
 
-  .status-detail {
-    grid-template-columns: minmax(0, 1fr);
+  .chips {
+    gap: 8px;
   }
 
-  .live {
-    gap: 32px;
+  .chip {
+    min-height: 32px;
+    padding: 4px 12px;
   }
 
-  .clock-section {
-    margin-top: 22px;
-  }
-
-  .cue {
-    margin-top: 12px;
-  }
-
-  .order {
-    margin-top: 20px;
-  }
-
-  .controls {
-    margin-top: 22px;
+  .statusline-more {
+    justify-content: flex-end;
+    width: 44px;
+    margin-right: -4px;
+    padding-right: 4px;
   }
 
   .statusline-more > span {
@@ -2497,8 +2559,125 @@ input.num {
     white-space: nowrap;
   }
 
-  .agenda-head {
+  .status-detail {
     grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 4px 0 24px;
+  }
+
+  .status {
+    grid-template-columns: 14px 88px minmax(0, 1fr);
+  }
+
+  .banner {
+    padding: 16px;
+  }
+
+  .banner > span {
+    flex-basis: 100%;
+  }
+
+  .banner > .btn {
+    flex: 1 1 auto;
+  }
+
+  .content {
+    padding-top: 24px;
+  }
+
+  h1 {
+    font-size: 1.75rem;
+  }
+
+  .screen-head {
+    gap: 4px 16px;
+    margin-bottom: 20px;
+  }
+
+  /* A quiet action under a title lines its text up with the gutter. */
+  .screen-head > .btn-quiet {
+    margin-left: -10px;
+  }
+
+  .form-actions {
+    margin-top: 24px;
+  }
+
+  .form-actions > .btn-primary,
+  .form-actions > .btn-plain {
+    flex: 1 1 auto;
+    min-height: 48px;
+  }
+
+  .segmented > label,
+  .segmented > .seg {
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 18px;
+  }
+
+  /* Equal segments across the full width. */
+  .segmented-fill {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+  }
+
+  .segmented-fill > label,
+  .segmented-fill > .seg {
+    gap: 8px;
+    padding: 0 6px;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+
+  .segmented-fill .count {
+    background: transparent;
+    min-width: 0;
+    padding: 0;
+    color: inherit;
+    font-size: var(--t-13);
+    font-weight: 550;
+    opacity: 0.75;
+  }
+
+  .switch {
+    gap: 14px;
+    min-height: 44px;
+    padding: 12px 0;
+  }
+
+  .switch-text {
+    gap: 4px;
+  }
+
+  .note {
+    width: auto;
+    padding: 12px 14px;
+  }
+
+  /* Live */
+  .live {
+    gap: 32px;
+  }
+
+  .clock-section {
+    margin-top: 24px;
+  }
+
+  .cue {
+    margin-top: 12px;
+  }
+
+  .order {
+    margin-top: 24px;
+  }
+
+  .controls {
+    margin-top: 24px;
   }
 
   .control-row > .btn-primary,
@@ -2506,48 +2685,376 @@ input.num {
     flex: 1 1 auto;
   }
 
-  .alert {
-    padding: 18px;
-  }
-
-  .alert-actions > .btn-primary,
-  .answer-actions > .btn-primary {
-    flex: 1 1 auto;
+  .more-menu {
+    gap: 16px;
+    max-width: none;
   }
 
   .more-label {
     flex-basis: 100%;
   }
 
+  .more-row > .btn-plain {
+    flex: 1 1 0;
+  }
+
+  .more-row-end {
+    margin: 0 -6px -6px;
+    padding-top: 10px;
+  }
+
+  /* Alerts */
+  .alerts {
+    gap: 28px;
+  }
+
+  .alert {
+    padding: 20px 16px 16px;
+  }
+
+  .alert-headline {
+    gap: 12px;
+  }
+
+  .evidence-wrap {
+    margin-top: 16px;
+  }
+
+  .evidence > li {
+    padding: 12px 0;
+  }
+
+  .evidence-text {
+    margin-top: 2px;
+  }
+
+  .answer {
+    margin-top: 8px;
+  }
+
+  .answer textarea {
+    min-height: 132px;
+    padding: 12px 14px;
+  }
+
+  /* The note reads first; the counter keeps the right edge. */
+  .answer-meta {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 16px;
+    margin-top: 8px;
+  }
+
+  .answer-meta > :first-child {
+    order: 2;
+    flex: none;
+  }
+
+  /* Actions fill the row: the main one first, the quiet ones share the line below. */
+  .alert-actions,
+  .answer-actions,
+  .question-actions,
+  .chat-q-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .alert-actions,
+  .answer-actions {
+    margin-top: 16px;
+  }
+
+  .alert-actions > .btn,
+  .answer-actions > .btn,
+  .question-actions > .btn,
+  .chat-q-actions > .btn {
+    flex: 1 1 auto;
+  }
+
+  .alert-actions > .btn-plain {
+    flex: 1 1 0;
+  }
+
+  .alert-actions > .btn-quiet,
+  .answer-actions > .btn-quiet,
+  .question-actions > .btn-quiet,
+  .chat-q-actions > .btn-quiet {
+    flex: 0 1 auto;
+    padding: 0 16px;
+    background: var(--ink-wash);
+  }
+
+  /* Two bordered actions already fill a row, so Dismiss takes the next one whole. */
+  .alert-actions:has(> .btn-plain + .btn-plain) > .btn-quiet {
+    flex: 1 1 100%;
+  }
+
+  .answer-actions > .btn-primary,
+  .answer-actions > .btn-plain {
+    flex: 1 1 100%;
+  }
+
+  .answer-actions > .btn-primary {
+    min-height: 48px;
+  }
+
+  .answer-actions > .btn-quiet {
+    flex: 1 1 0;
+  }
+
+  .alert-details {
+    margin: 8px 0 -8px;
+  }
+
+  .chat-questions ul {
+    margin-top: 12px;
+  }
+
+  .chat-q {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px 0;
+  }
+
+  /* Glasses */
+  .glasses-head {
+    margin-bottom: 12px;
+  }
+
+  .preview-pad > .btn {
+    flex: 1 1 40%;
+  }
+
+  /* Questions */
+  .questions {
+    margin-top: 24px;
+  }
+
+  .question {
+    padding: 20px 0;
+  }
+
+  .question-meta {
+    margin-top: 6px;
+  }
+
+  .question details {
+    margin-top: 4px;
+  }
+
+  .question-actions {
+    margin-top: 12px;
+  }
+
+  .screen > .empty {
+    margin-top: 32px;
+  }
+
+  /* Plan */
+  .agenda-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-section + .plan-section {
+    margin-top: 40px;
+  }
+
+  .section-row {
+    padding-bottom: 12px;
+  }
+
+  .section-tools > .btn-sm {
+    margin-left: auto;
+  }
+
+  .sections > .btn {
+    width: 100%;
+    margin-top: 16px;
+  }
+
+  .source {
+    padding: 14px 0;
+  }
+
+  .add-source {
+    margin-top: 32px;
+  }
+
+  .add-source .segmented {
+    margin-top: 12px;
+  }
+
+  /* Calendar */
+  .candidate {
+    padding: 18px 16px;
+  }
+
+  /* Settings */
   .set-section {
     grid-template-columns: minmax(0, 1fr);
-    padding: 28px 0;
+    gap: 16px;
+    padding: 32px 0;
+  }
+
+  .set-body > * + * {
+    margin-top: 16px;
+  }
+
+  .save-state {
+    top: 12px;
+  }
+
+  /*
+   * Sensitivity rows: the sentence gives way to two labelled fields per rule,
+   * on one grid for all rules. The inputs keep their full accessible names.
+   */
+  .rules {
+    margin-top: -16px;
+  }
+
+  .rule {
+    padding: 20px 0;
+  }
+
+  .sentence {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+    margin: 12px 0 0;
+    line-height: 1.4;
+  }
+
+  .sentence-text {
+    display: none;
+  }
+
+  .num-field {
+    display: grid;
+    gap: 6px;
+  }
+
+  .num-field::before {
+    content: attr(data-caption);
+    color: var(--ink);
+    font-size: var(--t-13);
+    font-weight: 600;
+  }
+
+  input.num {
+    display: block;
+    width: 100%;
+    height: 48px;
+    margin: 0;
+    padding: 0 14px;
+    text-align: left;
+  }
+
+  .rule .field-error {
+    margin-top: 8px;
   }
 
   .two-up {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .pair-card {
+    justify-items: stretch;
+    gap: 12px;
+    padding: 20px 16px 16px;
+  }
+
+  .pair-code {
+    font-size: 1.875rem;
+  }
+
+  .set-body > .list-head {
+    margin-top: 32px;
   }
 
   .danger-list > li,
   .devices > li {
     flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px 0;
+  }
+
+  .device-meta {
+    margin-top: 2px;
+  }
+
+  .devices > li > .tag {
+    align-self: flex-start;
+  }
+
+  /* A destructive action is a real button here, not a red word at the edge. */
+  .danger-list .btn-quiet.is-destructive,
+  .devices .btn-quiet.is-destructive,
+  .set-body > .btn-quiet.is-destructive {
+    align-self: flex-start;
+    padding: 0 16px;
+    border-color: color-mix(in srgb, var(--red) 55%, var(--surface));
+  }
+
+  .confirm {
+    display: flex;
+    gap: 8px;
+  }
+
+  .confirm > .btn-danger {
+    flex: 1 1 auto;
+    white-space: normal;
+    padding-block: 10px;
   }
 
   .facts > div {
     grid-template-columns: 104px minmax(0, 1fr);
   }
 
+  /* Onboarding */
   .onboarding {
-    padding: 32px 16px 64px;
+    padding: calc(env(safe-area-inset-top, 0px) + 28px) max(16px, env(safe-area-inset-right, 0px))
+      calc(env(safe-area-inset-bottom, 0px) + 64px) max(16px, env(safe-area-inset-left, 0px));
+  }
+
+  .onb-head .brand {
+    margin-bottom: 24px;
+  }
+
+  .steps-seq {
+    margin-top: 28px;
   }
 
   .step-body {
-    margin-left: 0;
+    margin: 12px 0 0;
   }
 
   .step-summary {
     display: none;
+  }
+
+  /* Long choices stack instead of wrapping into a ragged second row. */
+  .step-body .segmented {
+    display: grid;
+    width: 100%;
+  }
+
+  .step-body .segmented > label {
+    justify-content: flex-start;
+  }
+
+  .pick-list > li {
+    gap: 4px 12px;
+    padding: 8px 0;
+  }
+
+  .pick-list .btn {
+    max-width: 100%;
+    padding-block: 10px;
+    text-align: left;
+    white-space: normal;
   }
 }

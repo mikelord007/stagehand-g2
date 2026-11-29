@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClientKind, PairedClient, WorkshopSummary } from '@stagehand/shared';
 import { AgendaForm, emptyDraft, validateDraft, type AgendaDraft, type DraftErrors } from '../components/AgendaForm';
-import { Button, ErrorNote, Field, LevelText, StatusMark, useTask } from '../components/ui';
+import { Button, ErrorNote, Field, LevelText, Logo, StatusMark, useTask } from '../components/ui';
 import { normalizeServerUrl } from '../config';
 import { allStatuses, isGlassesConfirmed, bestGlasses } from '../status';
 import { useHub, useHubState, useLocalNow } from '../store/context';
@@ -113,7 +113,10 @@ export function Onboarding() {
   return (
     <main className="onboarding" id="main">
       <header className="onb-head">
-        <p className="brand">Stagehand</p>
+        <p className="brand">
+          <Logo size={26} />
+          <span>Stagehand</span>
+        </p>
         <h1>Set up your workshop</h1>
         <p className="lede">Chat problems and repeated questions, as one glanceable alert on your G2 glasses.</p>
       </header>
