@@ -2397,15 +2397,15 @@ input.num {
   gap: 6px;
 }
 
-/* The hourglass before the time (24×32 of the 576×288 canvas) and the header moved beside it. */
+/* The hourglass before the time (20×26 of the 576×288 canvas) and the header moved beside it. */
 .g2-icon {
   position: absolute;
   left: 0;
-  top: 0.35cqw;
-  width: 4.17cqw;
-  height: 5.56cqw;
+  top: 0.87cqw;
+  width: 3.47cqw;
+  height: 4.51cqw;
 }
 
 .g2-canvas pre.g2-hdr.has-icon {
-  left: 5.56cqw;
+  left: 4.86cqw;
 }

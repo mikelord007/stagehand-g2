@@ -94,7 +94,7 @@ export const TEXT_SLOTS: Record<TextSlot, { id: number; name: string; box: Box; 
 export const MENU_SLOT = { id: 4, name: 'menu' } as const;
 
 /** The hourglass before the header (an image container; its pixels are sent after the page is built). */
-export const ICON_SLOT = { id: 5, name: 'icon', box: { xPosition: 0, yPosition: 2, width: HOURGLASS.width, height: HOURGLASS.height } } as const;
+export const ICON_SLOT = { id: 5, name: 'icon', box: { xPosition: 0, yPosition: 5, width: HOURGLASS.width, height: HOURGLASS.height } } as const;
 const ICON_GAP = 8;
 
 export function hasIcon(page: GlassesPage): boolean {

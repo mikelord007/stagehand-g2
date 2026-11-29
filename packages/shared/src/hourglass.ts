@@ -3,7 +3,7 @@
  * remains. Drawn on a whole-pixel grid with 2px strokes and stepped (pixelated) sides, as the
  * Even OS icon rules ask. The same pixels feed the real display and the phone's preview.
  */
-export const HOURGLASS = { width: 24, height: 32, levels: 8 } as const;
+export const HOURGLASS = { width: 20, height: 26, levels: 8 } as const;
 
 /** Sand level 0..8 for the time left (8 = all of it, 0 = none or over time). */
 export function hourglassLevel(remainingMs: number, totalMs: number): number {
@@ -11,15 +11,16 @@ export function hourglassLevel(remainingMs: number, totalMs: number): number {
   return Math.max(1, Math.min(HOURGLASS.levels, Math.ceil((remainingMs / totalMs) * HOURGLASS.levels)));
 }
 
-const CX = HOURGLASS.width / 2; // glass is symmetric around x = 12
-const TOP = 2; // rows 0-1 and 30-31 are the caps
-const WAIST = 16; // first row of the lower bulb
-const BULB = 14; // rows per bulb
+const CX = HOURGLASS.width / 2; // the glass is symmetric around x = 10
+const TOP = 2; // rows 0-1 and 24-25 are the caps
+const BULB = 11; // rows per bulb
+const WAIST = TOP + BULB; // first row of the lower bulb
+const SAND_ROWS = 9; // rows of a bulb that sand can fill
 
-/** Half-width of the inside of the glass on row y (stepped every two rows). */
+/** Half-width of the inside of the glass on row y: 1 at the waist, 6 at the caps. */
 function inner(y: number): number {
-  const fromWaist = y < WAIST ? WAIST - 1 - y : y - WAIST; // 0 at the waist … 13 at the caps
-  return 1 + Math.floor(fromWaist / 2); // 1 … 7
+  const fromWaist = y < WAIST ? WAIST - 1 - y : y - WAIST; // 0 … 10
+  return 1 + Math.floor(fromWaist / 2);
 }
 
 /** `true` where a pixel is lit; row-major, HOURGLASS.width × HOURGLASS.height. */
@@ -37,8 +38,8 @@ export function hourglassBitmap(level: number): boolean[] {
     set(x, H - 1);
   }
   // Sand: the upper bulb holds what is left (settled against the waist), the lower bulb what has run through.
-  const upperRows = Math.round((lv / levels) * (BULB - 2));
-  const lowerRows = Math.round(((levels - lv) / levels) * (BULB - 2));
+  const upperRows = Math.round((lv / levels) * SAND_ROWS);
+  const lowerRows = Math.round(((levels - lv) / levels) * SAND_ROWS);
   for (let y = TOP; y < TOP + 2 * BULB; y++) {
     const hw = inner(y);
     // 2px walls just outside the inside width.
@@ -49,13 +50,6 @@ export function hourglassBitmap(level: number): boolean[] {
     const upper = y < WAIST;
     const filled = upper ? y >= WAIST - upperRows : y >= TOP + 2 * BULB - lowerRows;
     if (filled) for (let x = CX - hw + 1; x < CX + hw - 1; x++) set(x, y);
-  }
-  // A falling grain while there is sand above and room below.
-  if (lv > 0 && lv < levels) {
-    set(CX - 1, WAIST);
-    set(CX, WAIST);
-    set(CX - 1, WAIST + 2);
-    set(CX, WAIST + 2);
   }
   return px;
 }
