@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { encodePng, renderIcon } from './png.mjs';
+import { encodePng } from './png.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'build');
@@ -66,9 +66,68 @@ if (contentInputs.some((p) => p.includes('node_modules/zod'))) {
 copyFileSync(join(root, 'src/popup/popup.html'), join(out, 'popup.html'));
 copyFileSync(join(root, 'src/popup/popup.css'), join(out, 'popup.css'));
 
+/**
+ * The Stagehand mark, the same drawing as apps/hub/public/logo.svg: three strips of spike tape
+ * laid as an S, in a 32-unit box. Solid fills only. Each strip is [x, y, w, h, degrees, cx, cy, rgb].
+ */
+const MARK = [
+  [6.5, 1.5, 24, 10, -5, 18.5, 6.5, [0x1c, 0x7a, 0x4b]],
+  [1.5, 20.5, 24, 10, -5, 13.5, 25.5, [0xa8, 0x59, 0x0a]],
+  [0.5, 11, 31, 10, 37, 16, 16, [0x17, 0x21, 0x1c]],
+];
+const PAPER = [0xf5, 0xf7, 0xf4];
+
+function inRoundRect(x, y, x0, y0, x1, y1, r) {
+  if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+  const cx = Math.min(Math.max(x, x0 + r), x1 - r);
+  const cy = Math.min(Math.max(y, y0 + r), y1 - r);
+  return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+}
+
+/**
+ * Rasterises the mark on a paper tile (so it reads on light and dark toolbars), 5×5 supersampled.
+ * @param {number} size
+ */
+function renderMark(size) {
+  const px = new Uint8Array(size * size * 4);
+  const S = 5;
+  // The mark sits a little inside the tile.
+  const scale = 0.8;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const sum = [0, 0, 0];
+      let inside = 0;
+      for (let sy = 0; sy < S; sy++) {
+        for (let sx = 0; sx < S; sx++) {
+          const tu = ((x + (sx + 0.5) / S) / size) * 32;
+          const tv = ((y + (sy + 0.5) / S) / size) * 32;
+          if (!inRoundRect(tu, tv, 0, 0, 32, 32, 6)) continue;
+          inside++;
+          const u = (tu - 16) / scale + 16;
+          const v = (tv - 16) / scale + 16;
+          let colour = PAPER;
+          for (const [rx, ry, rw, rh, deg, cx, cy, rgb] of MARK) {
+            const a = (-deg * Math.PI) / 180;
+            const dx = u - cx;
+            const dy = v - cy;
+            const lx = cx + dx * Math.cos(a) - dy * Math.sin(a);
+            const ly = cy + dx * Math.sin(a) + dy * Math.cos(a);
+            if (inRoundRect(lx, ly, rx, ry, rx + rw, ry + rh, 1.5)) colour = rgb;
+          }
+          for (let c = 0; c < 3; c++) sum[c] += colour[c];
+        }
+      }
+      const i = (y * size + x) * 4;
+      for (let c = 0; c < 3; c++) px[i + c] = inside ? Math.round(sum[c] / inside) : 0;
+      px[i + 3] = Math.round((inside / (S * S)) * 255);
+    }
+  }
+  return px;
+}
+
 const icons = {};
 for (const size of [16, 32, 48, 128]) {
-  writeFileSync(join(out, 'icons', `icon-${size}.png`), encodePng(size, size, renderIcon(size)));
+  writeFileSync(join(out, 'icons', `icon-${size}.png`), encodePng(size, size, renderMark(size)));
   icons[size] = `icons/icon-${size}.png`;
 }
 
