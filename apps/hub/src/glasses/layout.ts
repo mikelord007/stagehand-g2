@@ -8,10 +8,10 @@ import type { GlassesPage } from '@stagehand/shared';
  *   y   0 ┌──────────────────────────────────────────┐
  *         │ hdr  (id 1) status · total remaining      │  h 36
  *   y  36 ├──────────────────────────────────────────┤
- *         │ body (id 2) section / alert / question    │  h 124 (≈4 lines)
- *   y 160 ├──────────────────────────────────────────┤
- *         │ menu (id 4) native list, isEventCapture=1 │  h 98 (2 rows visible, scrolls; no border)
- *   y 258 ├──────────────────────────────────────────┤
+ *         │ body (id 2) section / alert / question    │  h 140 (≈5 lines)
+ *   y 176 ├──────────────────────────────────────────┤
+ *         │ menu (id 4) native list, isEventCapture=1 │  h 80 (exactly 2 rows, scrolls; no border)
+ *   y 256 ├──────────────────────────────────────────┤
  *         │ foot (id 3) chat / AI status, dim         │  h 30
  *   y 288 └──────────────────────────────────────────┘
  *
@@ -75,14 +75,14 @@ export type TextSlot = 'header' | 'body' | 'footer';
 
 export const TEXT_SLOTS: Record<TextSlot, { id: number; name: string; box: Box; textColor?: number; padding: number }> = {
   header: { id: 1, name: 'hdr', box: { xPosition: 0, yPosition: 0, width: 576, height: 36 }, padding: 4 },
-  body: { id: 2, name: 'body', box: { xPosition: 0, yPosition: 36, width: 576, height: 124 }, padding: 6 },
+  body: { id: 2, name: 'body', box: { xPosition: 0, yPosition: 36, width: 576, height: 140 }, padding: 6 },
   footer: { id: 3, name: 'foot', box: { xPosition: 0, yPosition: 258, width: 576, height: 30 }, padding: 4, textColor: 2 },
 };
 
 export const MENU_SLOT = {
   id: 4,
   name: 'menu',
-  box: { xPosition: 0, yPosition: 160, width: 576, height: 98 },
+  box: { xPosition: 0, yPosition: 176, width: 576, height: 80 },
 } as const;
 
 /** Text sent on create/rebuild (≤1000 chars). Empty strings become a space so the container exists. */
