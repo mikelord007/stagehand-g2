@@ -191,8 +191,10 @@ function parseMessagesB(list: Element): Parsed | null {
         if (sib.matches(MEET.messageB) || sib.querySelector(MEET.messageB)) break; // an earlier message: same sender run
         const leaves = textLeaves(sib);
         if (leaves[0]) {
-          lastName = leaves[0];
-          lastTime = leaves[1] ?? null;
+          // Meet shows no name above your own messages, only the time: a header that is just a time is you.
+          const onlyTime = MEET.timeLabel.test(leaves[0]);
+          lastName = onlyTime ? 'You' : leaves[0];
+          lastTime = onlyTime ? leaves[0] : (leaves[1] ?? null);
           found = true;
         }
         sib = sib.previousElementSibling;

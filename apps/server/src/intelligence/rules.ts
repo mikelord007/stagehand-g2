@@ -52,7 +52,7 @@ const VIDEO_PROBLEM: RegExp[] = [
 const VIDEO_RECOVERY: RegExp[] = [/\b(?:video|camera)\s+(?:is\s+)?(?:back|fine|ok|working)\b/, /\bcan see you (?:now|again)\b/];
 
 const SCREEN_PROBLEM: RegExp[] = [
-  new RegExp(String.raw`\b${NEG}\s+see\s+(?:your|the|any)\s+(?:screen|share|slides?|code|terminal|editor|window|presentation|desktop)\b`),
+  new RegExp(String.raw`\b${NEG}\s+see\s+(?:(?:your|the|any|ur|a)\s+)?(?:screen|share|slides?|code|terminal|editor|window|presentation|desktop)\b`),
   new RegExp(String.raw`\b${NEG}\s+see\s+(?:anything|what you'?re (?:sharing|showing|typing))\b`),
   /\b(?:screen|share|screen ?share|presentation|slides?)\s+(?:is\s+|are\s+|has\s+|just\s+)?(?:black|blank|frozen|froze|stuck|not (?:showing|shared|visible|updating|loading|moving|changing)|isn'?t (?:showing|updating|moving|changing)|gone|empty)\b/,
   /\b(?:you(?:'re| are)?\s+)?not sharing\b/,

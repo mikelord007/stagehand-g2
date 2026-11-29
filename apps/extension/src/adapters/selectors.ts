@@ -105,6 +105,8 @@ export const MEET = {
 
   /** UNVERIFIED. The teacher's own messages are attributed to "You" in Meet's chat list. */
   selfNames: /^(you)$/i,
+  /** Seen live (2026-11-29): your own messages have a header holding only the time, e.g. "10:05 PM" or "22:05". */
+  timeLabel: /^\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?$/i,
 
   /* ---- posting approved answers (UNVERIFIED — never checked against live Meet) ---- */
 
