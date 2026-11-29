@@ -21,7 +21,9 @@ const NUMBER_FIELDS: { key: NumKey; label: string; hint: string; min: number; ma
 ];
 
 export const AI_DISCLOSURE =
-  'Chat text from the captured meeting is sent to your Stagehand server and, when AI is enabled, to the configured AI provider for classification. Student messages are treated as untrusted data; the AI cannot take actions.';
+  "Chat text from the captured meeting is sent to your Stagehand server and, when AI is enabled, to Anthropic's Claude (the configured AI provider) to classify and group messages. " +
+  'If you connect Google Calendar or add materials, calendar event details, the Drive files linked or attached to them and the web pages you link are also sent to Claude to detect workshops, propose an agenda and draft answers. ' +
+  'Student messages are treated as untrusted data; the AI cannot take actions, and nothing is posted to the meeting chat unless you approve it.';
 
 export function SettingsScreen({ snapshot }: { snapshot: Snapshot }) {
   const hub = useHub();
@@ -94,6 +96,22 @@ export function SettingsScreen({ snapshot }: { snapshot: Snapshot }) {
           />
           <span>Use AI to group messages (rules always run; with AI off, only deterministic rules classify chat)</span>
         </label>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={form.draftAnswers}
+            disabled={!form.aiEnabled}
+            onChange={(e) => {
+              setForm({ ...form, draftAnswers: e.target.checked });
+              setDirty(true);
+            }}
+          />
+          <span>
+            Draft answers for repeated questions and shared blockers from this workshop's materials (needs AI). You review every draft; nothing is posted to
+            the meeting chat until you press Post to chat.
+          </span>
+        </label>
+        <p className="hint">These switches are saved with “Save settings” below.</p>
       </section>
 
       <form

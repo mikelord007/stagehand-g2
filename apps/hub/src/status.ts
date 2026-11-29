@@ -4,7 +4,7 @@ import type { HubState } from './store/hub';
 export type Level = 'ok' | 'warn' | 'error' | 'unknown';
 
 export interface StatusItem {
-  key: 'capture' | 'backend' | 'ai' | 'plugin' | 'glasses';
+  key: 'capture' | 'backend' | 'ai' | 'plugin' | 'glasses' | 'materials';
   label: string;
   level: Level;
   text: string;
@@ -111,6 +111,24 @@ export function glassesStatus(s: Snapshot | null, local: GlassesStatus | null): 
   if (g.connectType && g.connectType !== 'connected') return { ...base, level: 'warn', text: `Glasses ${g.connectType}`, detail: 'The Even app reports the glasses are not connected.' };
   if (isGlassesConfirmed(g)) return { ...base, level: 'ok', text: 'Rendering', detail: `Rendered through the Even SDK${g.model ? ` on ${g.model.toUpperCase()}` : ''}.` };
   return { ...base, level: 'warn', text: 'Waiting for render', detail: 'SDK bridge present, no successful render yet.' };
+}
+
+/** Workshop materials that answer drafts are grounded in (quiet: never an error-level alarm). */
+export function materialsStatus(s: Snapshot | null): StatusItem {
+  const base = { key: 'materials' as const, label: 'Materials' };
+  if (!s) return { ...base, level: 'unknown', text: 'Unknown', detail: '' };
+  const c = s.context;
+  const n = `${c.sourceCount} ${c.sourceCount === 1 ? 'source' : 'sources'}`;
+  switch (c.status) {
+    case 'empty':
+      return { ...base, level: 'unknown', text: 'None', detail: 'No workshop materials yet, so no answers can be drafted. Add links or notes under Materials.' };
+    case 'building':
+      return { ...base, level: 'unknown', text: 'Reading…', detail: `Claude is reading ${n}.` };
+    case 'ready':
+      return { ...base, level: 'ok', text: n, detail: `Answers are drafted only from these ${n}.` };
+    case 'failed':
+      return { ...base, level: 'warn', text: 'Not ready', detail: 'Reading the materials failed. Open Materials to retry.' };
+  }
 }
 
 export function allStatuses(st: HubState, now = Date.now()): StatusItem[] {

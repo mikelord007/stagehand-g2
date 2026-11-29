@@ -1,11 +1,12 @@
 import { useHub, useHubState, useLocalNow } from '../store/context';
-import { allStatuses } from '../status';
+import { allStatuses, materialsStatus } from '../status';
 import { Button, LevelText, StatusMark, timeAgo } from './ui';
 
 export function StatusBar() {
   const st = useHubState();
   const now = useLocalNow(2000);
-  const items = allStatuses(st, now);
+  // Materials is informational only, so it is not part of the onboarding connection test.
+  const items = [...allStatuses(st, now), materialsStatus(st.snapshot)];
   return (
     <ul className="statusbar" aria-label="System status">
       {items.map((i) => (
