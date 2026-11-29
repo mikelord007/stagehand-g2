@@ -44,16 +44,20 @@ export function enqueue(
 export interface BatchSelection {
   /** Leading entries for one captureId, ≤ limit. */
   batch: QueueEntry[];
-  /** Entries for a different workshop than the current pairing — to be discarded. */
+  /** Entries captured under a different pairing than the current one — to be discarded. */
   mismatched: QueueEntry[];
   /** Queue with mismatched entries removed (batch still included). */
   queue: QueueEntry[];
 }
 
-export function selectBatch(queue: readonly QueueEntry[], workshopId: string, limit = BATCH_MAX): BatchSelection {
+/**
+ * Entries are not tied to a workshop: the server routes them to the owner's active workshop.
+ * Only entries from another pairing (`clientId`) are discarded; legacy entries (null) are kept.
+ */
+export function selectBatch(queue: readonly QueueEntry[], clientId: string, limit = BATCH_MAX): BatchSelection {
   const mismatched: QueueEntry[] = [];
   const kept: QueueEntry[] = [];
-  for (const e of queue) (e.workshopId === workshopId ? kept : mismatched).push(e);
+  for (const e of queue) (e.clientId === null || e.clientId === clientId ? kept : mismatched).push(e);
   const batch: QueueEntry[] = [];
   const first = kept[0];
   if (first) {

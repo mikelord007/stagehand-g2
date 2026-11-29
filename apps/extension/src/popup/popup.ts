@@ -1,7 +1,7 @@
 import type { CommandResponse, PublicState } from '../background/controller.js';
 import { MEETING_URL_PATTERNS, normalizeServerUrl, platformForUrl } from '../urls.js';
 import type { PopupCommand } from '../messages.js';
-import { describeOutbox, describeState, formatAgo } from './format.js';
+import { describeOutbox, describeState, describeWorkshop, formatAgo, serverHost } from './format.js';
 
 /** Popup UI. Talks only to the service worker; never sees the token. Uses textContent only. */
 
@@ -50,8 +50,10 @@ function render(): void {
   $('pair-form').hidden = paired;
   $('paired').hidden = !paired;
   if (s?.pairing) {
-    setText('workshop-title', s.pairing.workshopTitle);
-    setText('server-label', s.pairing.serverUrl);
+    setText('server-host', serverHost(s.pairing.serverUrl));
+    const workshopLine = s.capture ? describeWorkshop(s.workshop) : '';
+    setText('workshop-line', workshopLine);
+    $('workshop-line').hidden = !workshopLine;
     const inv = $('pair-invalid');
     inv.hidden = !s.pairing.invalid;
     if (s.pairing.invalid) inv.textContent = `This pairing was rejected by the server (${s.pairing.invalidReason ?? 'revoked'}). Unpair and pair again with a new code.`;
@@ -183,7 +185,7 @@ function onPairSubmit(ev: SubmitEvent): void {
     if (r.ok) {
       state = r.state;
       ($('pair-code') as HTMLInputElement).value = '';
-      toast(`Paired to “${r.state.pairing?.workshopTitle ?? 'workshop'}”.`, true);
+      toast(`Paired to ${r.state.pairing ? serverHost(r.state.pairing.serverUrl) : 'the server'}.`, true);
     } else toast(r.error);
   });
 }

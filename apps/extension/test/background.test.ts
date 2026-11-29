@@ -42,7 +42,8 @@ function fakeServer(custom?: Handler) {
       const msgs = (body as { messages: CapturedMessage[] }).messages;
       return { status: 200, body: { accepted: msgs.length, duplicates: 0, rejected: [], sessionId: 's1' } };
     }
-    if (path === '/api/ingest/heartbeat') return { status: 200, body: { ok: true, sessionId: 's1', outboxPending: 0 } };
+    if (path === '/api/ingest/heartbeat')
+      return { status: 200, body: { ok: true, sessionId: 's1', outboxPending: 0, workshopId: 'w1', workshopTitle: 'Intro to Docker' } };
     if (path === '/api/ingest/outbox') return { status: 200, body: { items: [] } };
     if (path.startsWith('/api/ingest/outbox/') && path.endsWith('/result')) return { status: 200, body: { ok: true } };
     if (path === '/api/health') return { status: 200, body: { ok: true } };
@@ -152,7 +153,7 @@ const batchMsg = (captureId: string, keys: string[]) => ({ type: 'capture_batch'
 /* ------------------------------------------------------------------ pure modules */
 
 describe('queue (pure)', () => {
-  const entry = (k: string, workshopId = 'w1', captureId = 'cap_1'): QueueEntry => ({ workshopId, captureId, enqueuedAt: 0, msg: msg(k) });
+  const entry = (k: string, clientId: string | null = 'cl_1', captureId = 'cap_1'): QueueEntry => ({ clientId, captureId, enqueuedAt: 0, msg: msg(k) });
 
   it('is bounded: when full, oldest entries are dropped and counted', () => {
     const incoming = Array.from({ length: QUEUE_MAX + 10 }, (_, i) => entry(`k${i}`));
@@ -168,12 +169,12 @@ describe('queue (pure)', () => {
     expect(r.duplicates).toBe(3);
   });
 
-  it('selectBatch: ≤ limit, single captureId, drops other-workshop entries', () => {
-    const q = [entry('x', 'w0'), ...Array.from({ length: 120 }, (_, i) => entry(`k${i}`)), entry('z', 'w1', 'cap_2')];
-    const s = selectBatch(q, 'w1', 100);
+  it('selectBatch: ≤ limit, single captureId, drops other-pairing entries, keeps legacy (null) entries', () => {
+    const q = [entry('x', 'cl_0'), ...Array.from({ length: 120 }, (_, i) => entry(`k${i}`)), entry('z', 'cl_1', 'cap_2')];
+    const s = selectBatch(q, 'cl_1', 100);
     expect(s.batch).toHaveLength(100);
     expect(s.mismatched.map((e) => e.msg.sourceKey)).toEqual(['x']);
-    const s2 = selectBatch(q.slice(101), 'w1', 100);
+    const s2 = selectBatch(q.slice(101), 'cl_1', 100);
     expect(s2.batch.map((e) => e.msg.sourceKey)).toEqual(['k100', 'k101', 'k102', 'k103', 'k104', 'k105', 'k106', 'k107', 'k108', 'k109', 'k110', 'k111', 'k112', 'k113', 'k114', 'k115', 'k116', 'k117', 'k118', 'k119']);
   });
 });
@@ -188,7 +189,7 @@ describe('backoff (pure)', () => {
 });
 
 describe('validation (pure)', () => {
-  const capture = { captureId: 'cap_test_1', tabId: 7, platform: 'meet' as const, startedAt: 0, includeExisting: false, workshopId: 'w1' };
+  const capture = { captureId: 'cap_test_1', tabId: 7, platform: 'meet' as const, startedAt: 0, includeExisting: false };
   const ctx = { extensionId: EXT, capture };
 
   it('rejects foreign extensions and web pages', () => {
@@ -244,7 +245,7 @@ describe('background: pairing', () => {
     expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/invalid|expired/) });
   });
 
-  it('re-pairing to a different workshop stops capture and clears the queue', async () => {
+  it('pairing again (new client record) stops capture and clears the queue', async () => {
     const server = fakeServer();
     const { bg, kv, tabs } = await setup({ server });
     const cap = await startOn(bg);
@@ -262,8 +263,148 @@ describe('background: pairing', () => {
     expect(s.queue).toEqual([]);
     expect(s.sentKeys).toEqual([]);
     expect(s.capture).toBeNull();
-    expect(s.pairing?.workshopId).toBe('w2');
+    expect(s.pairing?.clientId).toBe('cl_2');
+    expect((await load(kv, ['workshop'])).workshop).toMatchObject({ id: 'w2', title: 'Other' });
     expect(tabs.stops).toContainEqual({ tabId: 7, captureId: cap });
+  });
+});
+
+describe('background: paired to the account, follows the active workshop', () => {
+  const heartbeatWith = (workshopId: string | null, workshopTitle: string | null): Handler => (p) =>
+    p === '/api/ingest/heartbeat' ? { status: 200, body: { ok: true, sessionId: workshopId ? 's1' : null, outboxPending: 0, workshopId, workshopTitle } } : undefined!;
+
+  it('stores only server + token in the pairing; the current workshop comes from the pair response', async () => {
+    const { kv, bg } = await setup();
+    const raw = (await kv.get(['stagehand.pairing']))['stagehand.pairing'] as Record<string, unknown>;
+    expect(raw).not.toHaveProperty('workshopId');
+    expect(raw).not.toHaveProperty('workshopTitle');
+    expect(raw).toMatchObject({ serverUrl: 'https://stagehand.example.com', token: 'tok_secret_1', clientId: 'cl_1' });
+    const st = await bg.getPublicState();
+    expect(st.workshop).toMatchObject({ id: 'w1', title: 'Intro to Docker' });
+    expect(st.workshop.updatedAt).not.toBeNull();
+  });
+
+  it('pairing works when the owner has no workshop yet (null workshop); capture can start and buffers', async () => {
+    const server = fakeServer((p, b, a) =>
+      p === '/api/pair'
+        ? { status: 200, body: { token: 'tok_secret_1', clientId: 'cl_1', kind: 'extension', workshopId: null, workshopTitle: null, expiresAt: 0 } }
+        : p === '/api/ingest/batch'
+          ? { status: 409, body: { error: 'no_active_session', message: 'none' } }
+          : heartbeatWith(null, null)(p, b, a),
+    );
+    const { bg, kv } = await setup({ server });
+    expect((await bg.getPublicState()).workshop).toMatchObject({ id: null, title: null });
+    const cap = await startOn(bg);
+    await bg.handleMessage(batchMsg(cap, ['a']), tabSender(7));
+    await settle(bg);
+    const s = await load(kv, ['queue', 'delivery', 'capture', 'workshop']);
+    expect(s.queue).toHaveLength(1);
+    expect(s.delivery.serverSession).toBe('no_active_session');
+    expect(s.capture).not.toBeNull();
+    expect(s.workshop).toMatchObject({ id: null, title: null });
+  });
+
+  it('every heartbeat updates the current workshop; switching workshops keeps the capture and the queue', async () => {
+    const server = fakeServer();
+    const { bg, kv, clock } = await setup({ server });
+    const cap = await startOn(bg);
+    await settle(bg);
+    expect((await bg.getPublicState()).workshop.title).toBe('Intro to Docker');
+
+    server.setHandler((p, b, a) => (p === '/api/ingest/batch' ? 'network' : heartbeatWith('w2', 'Kubernetes basics')(p, b, a)));
+    await bg.handleMessage(batchMsg(cap, ['a']), tabSender(7));
+    clock.now += HEARTBEAT_MIN_MS;
+    await bg.heartbeat();
+    await settle(bg);
+    let s = await load(kv, ['workshop', 'capture', 'queue', 'pairing']);
+    expect(s.workshop).toEqual({ id: 'w2', title: 'Kubernetes basics', updatedAt: clock.now });
+    expect(s.capture?.captureId).toBe(cap);
+    expect(s.queue).toHaveLength(1);
+    expect(s.pairing?.invalid).toBe(false);
+
+    server.setHandler((p, b, a) => (p === '/api/ingest/batch' ? 'network' : heartbeatWith(null, null)(p, b, a)));
+    clock.now += HEARTBEAT_MIN_MS;
+    await bg.heartbeat();
+    s = await load(kv, ['workshop', 'capture', 'queue', 'pairing']);
+    expect(s.workshop).toMatchObject({ id: null, title: null, updatedAt: clock.now });
+    expect(s.capture?.captureId).toBe(cap);
+
+    // The queue goes to whatever workshop is active once there is one.
+    server.setHandler(null);
+    clock.now += 120_000;
+    await bg.heartbeat();
+    await settle(bg);
+    await bg.flush();
+    expect(server.delivered).toEqual(['a']);
+    expect((await load(kv, ['workshop'])).workshop).toMatchObject({ id: 'w1', title: 'Intro to Docker' });
+  });
+
+  it('a heartbeat response without workshop fields (older server) keeps the last known workshop', async () => {
+    const server = fakeServer();
+    const { bg, kv, clock } = await setup({ server });
+    await startOn(bg);
+    await settle(bg);
+    const before = (await load(kv, ['workshop'])).workshop;
+    server.setHandler((p) => (p === '/api/ingest/heartbeat' ? { status: 200, body: { ok: true, sessionId: 's1', outboxPending: 0 } } : undefined!));
+    clock.now += HEARTBEAT_MIN_MS;
+    expect(await bg.heartbeat()).toBe(true);
+    expect((await load(kv, ['workshop'])).workshop).toEqual(before);
+  });
+
+  it('state stored by the previous version (workshop-bound pairing) loads without pairing again', async () => {
+    const kv = new MemoryKV();
+    const server = fakeServer();
+    const tabs = fakeTabs();
+    const now = 1_700_000_000_000;
+    await kv.set({
+      'stagehand.pairing': {
+        serverUrl: 'https://stagehand.example.com',
+        token: 'tok_secret_1',
+        clientId: 'cl_1',
+        workshopId: 'w_old',
+        workshopTitle: 'Old workshop',
+        expiresAt: null,
+        pairedAt: now - 1000,
+        invalid: false,
+        invalidReason: null,
+      },
+      'stagehand.capture': { captureId: 'cap_old_1', tabId: 7, platform: 'meet', startedAt: now - 500, includeExisting: false, workshopId: 'w_old' },
+      'stagehand.queue': [{ workshopId: 'w_old', captureId: 'cap_old_1', enqueuedAt: now - 400, msg: msg('pending') }],
+    });
+    const bg = new Background({ kv, fetch: server.fetch, tabs: tabs.port, extensionId: EXT, now: () => now, random: () => 0.5 });
+
+    const st = await bg.getPublicState();
+    expect(st.pairing).toMatchObject({ serverUrl: 'https://stagehand.example.com', clientId: 'cl_1', invalid: false });
+    expect(st.workshop).toEqual({ id: 'w_old', title: 'Old workshop', updatedAt: now - 1000 });
+    expect(st.capture?.captureId).toBe('cap_old_1');
+    expect(st.buffered).toBe(1);
+
+    // The old capture keeps working: content messages are accepted, the queue is delivered.
+    expect(await bg.handleMessage(batchMsg('cap_old_1', ['new']), tabSender(7))).toMatchObject({ ok: true });
+    await settle(bg);
+    await bg.flush();
+    expect(server.delivered).toEqual(['pending', 'new']);
+    expect(server.calls.find((c) => c.path === '/api/ingest/batch')!.auth).toBe('Bearer tok_secret_1');
+
+    // The first heartbeat replaces the legacy title with the server's current workshop.
+    expect(await bg.heartbeat(true)).toBe(true);
+    expect((await bg.getPublicState()).workshop).toMatchObject({ id: 'w1', title: 'Intro to Docker', updatedAt: now });
+  });
+
+  it('pairing again to the same client record keeps capture and queue; unpair forgets the workshop', async () => {
+    const server = fakeServer();
+    const { bg, kv } = await setup({ server });
+    const cap = await startOn(bg);
+    server.setHandler((p) => (p === '/api/ingest/batch' ? 'network' : undefined!));
+    await bg.handleMessage(batchMsg(cap, ['a']), tabSender(7));
+    await settle(bg);
+    await bg.handleMessage({ type: 'pair', serverUrl: 'https://stagehand.example.com', code: 'AGAIN-123' }, POPUP);
+    const s = await load(kv, ['queue', 'capture']);
+    expect(s.queue).toHaveLength(1);
+    expect(s.capture?.captureId).toBe(cap);
+    await bg.handleMessage({ type: 'unpair' }, POPUP);
+    expect(await kv.get(['stagehand.workshop'])).toEqual({});
+    expect((await bg.getPublicState()).workshop).toMatchObject({ id: null, title: null, updatedAt: null });
   });
 });
 
@@ -481,17 +622,30 @@ describe('background: delivery', () => {
     expect((await load(kv, ['delivery'])).delivery.serverSession).toBe('active');
   });
 
-  it('entries for another workshop are dropped at flush time', async () => {
+  it('entries from another pairing are dropped at flush time; entries are not tied to a workshop', async () => {
     const { bg, kv, server } = await setup();
     await kv.set({
       'stagehand.queue': [
-        { workshopId: 'w_old', captureId: 'cap_old_1', enqueuedAt: 0, msg: msg('stale') },
-        { workshopId: 'w1', captureId: 'cap_cur_1', enqueuedAt: 0, msg: msg('fresh') },
+        { clientId: 'cl_old', captureId: 'cap_old_1', enqueuedAt: 0, msg: msg('stale') },
+        { clientId: 'cl_1', captureId: 'cap_cur_1', enqueuedAt: 0, msg: msg('fresh') },
       ],
     });
     await bg.flush();
     expect(server.delivered).toEqual(['fresh']);
     expect((await load(kv, ['stats'])).stats.droppedCount).toBe(1);
+  });
+
+  it('queue entries stored by older versions (workshopId, no clientId) are still delivered', async () => {
+    const { bg, kv, server } = await setup();
+    await kv.set({
+      'stagehand.queue': [
+        { workshopId: 'w_any', captureId: 'cap_old_1', enqueuedAt: 0, msg: msg('legacy1') },
+        { workshopId: 'w_any', captureId: 'cap_old_1', enqueuedAt: 0, msg: msg('legacy2') },
+      ],
+    });
+    await bg.flush();
+    expect(server.delivered).toEqual(['legacy1', 'legacy2']);
+    expect((await load(kv, ['stats'])).stats.droppedCount).toBe(0);
   });
 
   it('queue bound: overflow drops oldest and increments droppedCount', async () => {

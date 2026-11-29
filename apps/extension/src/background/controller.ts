@@ -1,4 +1,5 @@
 import {
+  HeartbeatResponse,
   IngestBatchResponse,
   OutboxItem,
   PairResponse,
@@ -34,6 +35,7 @@ import {
   save,
   type ActiveCapture,
   type Backend,
+  type CurrentWorkshop,
   type Delivery,
   type FrameHealth,
   type OutboxState,
@@ -97,6 +99,8 @@ export type OutboxOutcome = 'idle' | 'not_paired' | 'not_capturing' | 'backoff' 
 
 export interface PublicState {
   pairing: Omit<Pairing, 'token'> | null;
+  /** Where chat goes right now (the owner's active workshop), as last reported by the server. */
+  workshop: CurrentWorkshop;
   capture: ActiveCapture | null;
   stats: Omit<Stats, 'frames'>;
   buffered: number;
@@ -195,11 +199,12 @@ export class Background {
 
   async onContentBatch(captureId: string, messages: QueueEntry['msg'][]): Promise<{ ok: boolean; stop?: boolean }> {
     const res = await this.withLock(async () => {
-      const s = await load(this.d.kv, ['capture', 'queue', 'sentKeys', 'stats']);
+      const s = await load(this.d.kv, ['capture', 'pairing', 'queue', 'sentKeys', 'stats']);
       const cap = s.capture;
-      if (!cap || cap.captureId !== captureId) return { ok: false, stop: true };
+      if (!cap || cap.captureId !== captureId || !s.pairing) return { ok: false, stop: true };
       const now = this.now();
-      const entries: QueueEntry[] = messages.map((msg) => ({ workshopId: cap.workshopId, captureId, enqueuedAt: now, msg }));
+      const clientId = s.pairing.clientId;
+      const entries: QueueEntry[] = messages.map((msg) => ({ clientId, captureId, enqueuedAt: now, msg }));
       const r = enqueue(s.queue, s.sentKeys, entries, QUEUE_MAX);
       const stats = s.stats;
       stats.droppedCount += r.dropped;
@@ -256,7 +261,6 @@ export class Background {
         platform,
         startedAt: this.now(),
         includeExisting,
-        workshopId: s.pairing.workshopId,
       };
       const stats: Stats = { ...freshStats(), captureId: capture.captureId, platform, state: 'not_in_meeting', detail: 'Starting capture…' };
       const { delivery } = await load(this.d.kv, ['delivery']);
@@ -296,8 +300,8 @@ export class Background {
   }
 
   /**
-   * Stop the active capture. Keeps pairing, queue and sentKeys (pending messages for this
-   * workshop are still delivered); clears the capture record and per-frame health.
+   * Stop the active capture. Keeps pairing, queue and sentKeys (pending messages are still
+   * delivered); clears the capture record and per-frame health.
    */
   private async stopCaptureLocked(
     reason: string,
@@ -400,24 +404,25 @@ export class Background {
     const p = parsed.data;
     await this.withLock(async () => {
       const s = await load(this.d.kv, ['pairing']);
-      const sameWorkshop = s.pairing?.workshopId === p.workshopId && s.pairing?.serverUrl === norm.baseUrl;
-      if (!sameWorkshop) {
-        await this.stopCaptureLocked('Paired to a different workshop', { notifyTab: true });
+      // The pairing belongs to an account, not a workshop. A new pairing (other server or other
+      // client record — possibly another account) must not inherit buffered chat or posted ids.
+      const samePairing = s.pairing?.clientId === p.clientId && s.pairing?.serverUrl === norm.baseUrl;
+      if (!samePairing) {
+        await this.stopCaptureLocked('Paired again', { notifyTab: true });
         await save(this.d.kv, { queue: [], sentKeys: [], delivery: { attempt: 0, nextAttemptAt: 0, batchLimit: BATCH_MAX, lastResult: null, serverSession: 'unknown', sessionId: null }, outbox: { attempt: 0, nextAttemptAt: 0, posted: 0, failed: 0, lastError: null, lastResultAt: null }, postedIds: [] });
       }
       const pairing: Pairing = {
         serverUrl: norm.baseUrl,
         token: p.token,
         clientId: p.clientId,
-        workshopId: p.workshopId,
-        workshopTitle: p.workshopTitle,
         expiresAt: p.expiresAt,
         pairedAt: this.now(),
         invalid: false,
         invalidReason: null,
       };
       const backend: Backend = { reachable: true, checkedAt: this.now(), error: null, lastHeartbeatAt: 0 };
-      await save(this.d.kv, { pairing, backend });
+      const workshop: CurrentWorkshop = { id: p.workshopId, title: p.workshopTitle, updatedAt: this.now() };
+      await save(this.d.kv, { pairing, backend, workshop });
     });
     void this.flush();
     return { ok: true, state: await this.getPublicState() };
@@ -426,7 +431,7 @@ export class Background {
   async unpair(): Promise<void> {
     await this.withLock(async () => {
       await this.stopCaptureLocked('Unpaired', { notifyTab: true });
-      await this.d.kv.remove(['pairing', 'queue', 'sentKeys', 'delivery', 'backend', 'outbox', 'postedIds'].map((k) => STORAGE_PREFIX + k));
+      await this.d.kv.remove(['pairing', 'workshop', 'queue', 'sentKeys', 'delivery', 'backend', 'outbox', 'postedIds'].map((k) => STORAGE_PREFIX + k));
     });
   }
 
@@ -452,7 +457,7 @@ export class Background {
           if (!s.pairing || s.pairing.invalid) return { done: 'not_paired' };
           const now = this.now();
           if (s.delivery.nextAttemptAt > now) return { done: 'backoff' };
-          const sel = selectBatch(s.queue, s.pairing.workshopId, s.delivery.batchLimit);
+          const sel = selectBatch(s.queue, s.pairing.clientId, s.delivery.batchLimit);
           if (sel.mismatched.length) {
             s.stats.droppedCount += sel.mismatched.length;
             await save(this.d.kv, { queue: sel.queue, stats: s.stats });
@@ -553,7 +558,7 @@ export class Background {
     if (res.kind === 'http' && res.status === 409 && res.code === 'no_active_session') {
       delivery.serverSession = 'no_active_session';
       delivery.nextAttemptAt = now + Math.min(NO_SESSION_MAX_MS, backoffDelay(delivery.attempt, this.random));
-      result(false, 409, 'No active session in the workshop — buffering until the teacher starts one');
+      result(false, 409, 'No workshop or live session yet — buffering until the teacher starts one');
       await save(this.d.kv, { delivery, backend });
       return 'no_session';
     }
@@ -830,6 +835,14 @@ export class Background {
           s.delivery.serverSession = 'no_active_session';
         }
         await save(this.d.kv, { delivery: s.delivery });
+        // The workshop chat is routed into right now (it follows the owner's active workshop).
+        // Older servers omit these fields: keep what we know.
+        const ws = HeartbeatResponse.pick({ workshopId: true, workshopTitle: true }).safeParse(res.body);
+        const { pairing } = await load(this.d.kv, ['pairing']);
+        if (ws.success && pairing?.clientId === plan.pairing.clientId) {
+          const workshop: CurrentWorkshop = { id: ws.data.workshopId, title: ws.data.workshopTitle, updatedAt: now };
+          await save(this.d.kv, { workshop });
+        }
       }
     });
     if (res.kind === 'ok') void this.flush();
@@ -855,7 +868,7 @@ export class Background {
   }
 
   async getPublicState(): Promise<PublicState> {
-    const s = await load(this.d.kv, ['pairing', 'capture', 'stats', 'queue', 'delivery', 'backend', 'outbox']);
+    const s = await load(this.d.kv, ['pairing', 'workshop', 'capture', 'stats', 'queue', 'delivery', 'backend', 'outbox']);
     let pairing: PublicState['pairing'] = null;
     if (s.pairing) {
       const { token: _token, ...rest } = s.pairing;
@@ -869,6 +882,7 @@ export class Background {
     const { lastHeartbeatAt, ...backend } = s.backend;
     return {
       pairing,
+      workshop: s.workshop,
       capture: s.capture,
       stats,
       buffered: s.queue.length,

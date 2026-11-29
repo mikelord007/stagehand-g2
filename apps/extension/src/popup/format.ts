@@ -17,6 +17,25 @@ export function describeState(s: CaptureState): { label: string; help: string } 
   }
 }
 
+/** Host of the paired server for the "Paired to …" line (falls back to the raw URL). */
+export function serverHost(serverUrl: string): string {
+  try {
+    return new URL(serverUrl).host || serverUrl;
+  } catch {
+    return serverUrl;
+  }
+}
+
+/**
+ * Where captured chat goes right now. The server follows the owner's active workshop, so this can
+ * change between heartbeats. Empty while the server has not told us yet.
+ */
+export function describeWorkshop(w: { id: string | null; title: string | null; updatedAt: number | null } | undefined): string {
+  if (!w || w.updatedAt === null) return '';
+  if (w.id === null) return 'No workshop yet — create one in the dashboard';
+  return `Sending chat to: ${w.title?.trim() || 'Untitled workshop'}`;
+}
+
 export function formatAgo(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 5) return 'just now';

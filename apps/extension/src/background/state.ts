@@ -5,12 +5,15 @@ import type { KV } from './storage.js';
 
 /** Persisted worker state. Each key is parsed defensively; corrupt values fall back to defaults. */
 
+/**
+ * The device is paired once to the owner's account (server URL + token); the server routes chat
+ * to whichever workshop is active. Older versions stored `workshopId`/`workshopTitle` here; they
+ * are ignored (stripped) on load and only used to seed {@link CurrentWorkshop}.
+ */
 export const Pairing = z.object({
   serverUrl: z.string(),
   token: z.string(),
   clientId: z.string(),
-  workshopId: z.string(),
-  workshopTitle: z.string(),
   expiresAt: z.number().nullable().default(null),
   pairedAt: z.number(),
   invalid: z.boolean().default(false),
@@ -24,7 +27,6 @@ export const ActiveCapture = z.object({
   platform: CapturePlatform,
   startedAt: z.number(),
   includeExisting: z.boolean().default(false),
-  workshopId: z.string(),
 });
 export type ActiveCapture = z.infer<typeof ActiveCapture>;
 
@@ -54,8 +56,13 @@ export const Stats = z.object({
 });
 export type Stats = z.infer<typeof Stats>;
 
+/**
+ * `clientId` = the pairing the entry was captured under (entries from an older pairing are dropped).
+ * Null for entries stored by older versions (they carried a `workshopId` instead) — those belong to
+ * the current pairing, because re-pairing always cleared the queue.
+ */
 export const QueueEntry = z.object({
-  workshopId: z.string(),
+  clientId: z.string().nullable().default(null),
   captureId: z.string(),
   enqueuedAt: z.number(),
   msg: IngestMessage,
@@ -115,8 +122,21 @@ export const PostedRecord = z.object({
 });
 export type PostedRecord = z.infer<typeof PostedRecord>;
 
+/**
+ * The workshop chat is going into right now, as last reported by the server (pair response, then
+ * every heartbeat). `updatedAt: null` = not known yet. `id: null` with a timestamp = the owner has
+ * no workshop yet.
+ */
+export const CurrentWorkshop = z.object({
+  id: z.string().nullable().default(null),
+  title: z.string().nullable().default(null),
+  updatedAt: z.number().nullable().default(null),
+});
+export type CurrentWorkshop = z.infer<typeof CurrentWorkshop>;
+
 export const SCHEMAS = {
   pairing: Pairing.nullable(),
+  workshop: CurrentWorkshop,
   capture: ActiveCapture.nullable(),
   stats: Stats,
   queue: z.array(QueueEntry),
@@ -132,6 +152,7 @@ export type StateShape = { [K in StateKey]: z.infer<(typeof SCHEMAS)[K]> };
 
 const DEFAULTS: { [K in StateKey]: () => StateShape[K] } = {
   pairing: () => null,
+  workshop: () => CurrentWorkshop.parse({}),
   capture: () => null,
   stats: () => Stats.parse({}),
   queue: () => [],
@@ -144,11 +165,22 @@ const DEFAULTS: { [K in StateKey]: () => StateShape[K] } = {
 
 export const STORAGE_PREFIX = 'stagehand.';
 
+/** Seed the current workshop from a pairing stored by an older version (workshop-bound pairing). */
+function legacyWorkshop(rawPairing: unknown): CurrentWorkshop | undefined {
+  const p = rawPairing as { workshopId?: unknown; workshopTitle?: unknown; pairedAt?: unknown } | null | undefined;
+  if (!p || typeof p.workshopId !== 'string' || typeof p.workshopTitle !== 'string') return undefined;
+  return { id: p.workshopId, title: p.workshopTitle, updatedAt: typeof p.pairedAt === 'number' ? p.pairedAt : 0 };
+}
+
 export async function load<K extends StateKey>(kv: KV, keys: readonly K[]): Promise<Pick<StateShape, K>> {
-  const raw = await kv.get(keys.map((k) => STORAGE_PREFIX + k));
+  const wantsWorkshop = (keys as readonly StateKey[]).includes('workshop');
+  const storageKeys = keys.map((k) => STORAGE_PREFIX + k);
+  if (wantsWorkshop && !keys.includes('pairing' as K)) storageKeys.push(STORAGE_PREFIX + 'pairing');
+  const raw = await kv.get(storageKeys);
   const out = {} as Pick<StateShape, K>;
   for (const k of keys) {
-    const v = raw[STORAGE_PREFIX + k];
+    let v = raw[STORAGE_PREFIX + k];
+    if (k === 'workshop' && v === undefined) v = legacyWorkshop(raw[STORAGE_PREFIX + 'pairing']);
     const parsed = v === undefined ? null : SCHEMAS[k].safeParse(v);
     out[k] = (parsed?.success ? parsed.data : DEFAULTS[k]()) as StateShape[K];
   }
