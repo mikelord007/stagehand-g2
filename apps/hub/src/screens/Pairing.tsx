@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ClientKind, PairedClient } from '@stagehand/shared';
-import { Button, ConfirmButton, Empty, ErrorNote, timeAgo, useTask } from '../components/ui';
+import { Button, ConfirmButton, ErrorNote, timeAgo, useTask } from '../components/ui';
 import { useHub, useHubState, useLocalNow } from '../store/context';
 
 export const KIND_NAME: Record<ClientKind, string> = { extension: 'Chat-capture extension', plugin: 'Even Hub phone plugin' };
@@ -40,27 +40,28 @@ export function PairingCodeCard({ kind, autoCreate = false }: { kind: ClientKind
   }, [autoCreate, run]);
   const left = code ? Math.max(0, code.expiresAt - now) : 0;
   const expired = code !== null && left <= 0;
+  const live = code !== null && !expired;
   return (
     <div className="pair-card" data-testid={`pair-card-${kind}`}>
-      <h3 className="subhead">{KIND_NAME[kind]}</h3>
-      {code && !expired ? (
-        <>
+      <h3 className="pair-kind">{KIND_NAME[kind]}</h3>
+      {live ? (
+        <div className="pair-live">
           <p className="pair-code" aria-label={`Pairing code ${code.code.split('').join(' ')}`}>
             {code.code}
           </p>
           <p className="pair-expiry" role="timer">
-            Single use · expires in {Math.floor(left / 60000)}:{String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}
+            Single use, expires in {Math.floor(left / 60000)}:{String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}
           </p>
-        </>
+          <ol className="steps-list">
+            {INSTRUCTIONS[kind].map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </div>
       ) : (
-        <p className="muted">{expired ? 'That code expired. Generate a new one.' : 'Generate a one-time code, valid for 10 minutes.'}</p>
+        <p className="muted">{expired ? 'That code expired.' : 'One-time code, valid for 10 minutes.'}</p>
       )}
-      <ol className="steps-list">
-        {INSTRUCTIONS[kind].map((s) => (
-          <li key={s}>{s}</li>
-        ))}
-      </ol>
-      <Button tone={code && !expired ? 'quiet' : 'primary'} onClick={() => void task.run()} busy={task.pending}>
+      <Button tone={live ? 'quiet' : 'plain'} onClick={() => void task.run()} busy={task.pending}>
         {code ? 'Generate a new code' : 'Generate pairing code'}
       </Button>
       <ErrorNote error={task.error} />
@@ -68,33 +69,34 @@ export function PairingCodeCard({ kind, autoCreate = false }: { kind: ClientKind
   );
 }
 
-/** Owner: one quiet line saying which workshop the paired devices follow right now. */
-export function FollowLine({ className = '' }: { className?: string }) {
+/**
+ * Owner: one quiet line saying which workshop the paired devices follow right now.
+ * With `onlyWhenElsewhere` it stays silent while they follow the workshop open here.
+ */
+export function FollowLine({ onlyWhenElsewhere = false }: { onlyWhenElsewhere?: boolean }) {
   const st = useHubState();
   const a = st.activeWorkshop;
   if (st.config.role !== 'owner' || !a) return null;
-  const cls = `follow-line ${className}`.trim();
   if (!a.workshopId) {
+    if (onlyWhenElsewhere) return null;
     return (
-      <p className={cls} data-testid="follow-line">
+      <p className="follow-line" data-testid="follow-line">
         No workshop for your extension and phone to follow yet.
       </p>
     );
   }
   const other = a.workshopId !== st.config.workshopId;
+  if (onlyWhenElsewhere && !other) return null;
   return (
-    <p className={cls} data-testid="follow-line">
+    <p className={`follow-line ${other ? 'is-elsewhere' : ''}`} data-testid="follow-line">
       Your extension and phone follow: <strong>{a.workshopTitle ?? 'Untitled workshop'}</strong>
-      {other
-        ? a.otherIsLive
-          ? ' — it is running live, so they stay with it until that run ends or you start this one.'
-          : ' — not the workshop open here.'
-        : null}
+      {other ? (a.otherIsLive ? '. It is running live, so they stay with it until that run ends or you start this one.' : ', not the workshop open here.') : null}
     </p>
   );
 }
 
-export function PairingScreen() {
+/** Owner: pair the extension and the phone once, see and revoke paired devices. A section of Settings. */
+export function DevicesSection() {
   const hub = useHub();
   const [clients, setClients] = useState<PairedClient[] | null>(null);
   const load = useTask(async () => setClients(await hub.api.listClients()));
@@ -109,65 +111,54 @@ export function PairingScreen() {
     await reload();
   });
   return (
-    <section className="screen" aria-labelledby="pr-title">
-      <div className="screen-head">
-        <h1 id="pr-title">Pairing</h1>
-        <Button tone="quiet" onClick={refresh} busy={load.pending}>
-          Refresh list
-        </Button>
+    <section className="set-section" aria-labelledby="dv-title">
+      <div className="set-intro">
+        <h2 id="dv-title">Devices</h2>
+        <p className="hint">Pair once. Devices follow whichever workshop you start.</p>
       </div>
-      <p className="lede">Pair once — devices follow whichever workshop you start.</p>
-      <FollowLine />
-      <div className="two-up">
-        <PairingCodeCard kind="extension" />
-        <PairingCodeCard kind="plugin" />
-      </div>
-      <section className="panel" aria-labelledby="pc-title">
-        <h2 className="panel-title" id="pc-title">
-          Paired devices
-        </h2>
+      <div className="set-body">
+        <FollowLine />
+        <div className="two-up">
+          <PairingCodeCard kind="extension" />
+          <PairingCodeCard kind="plugin" />
+        </div>
+        <div className="list-head">
+          <h3 className="subhead" id="pc-title">
+            Paired devices
+          </h3>
+          <Button tone="quiet" className="btn-sm" onClick={refresh} busy={load.pending}>
+            Refresh
+          </Button>
+        </div>
         <ErrorNote error={load.error ?? revoke.error} />
         {clients === null ? (
           <p className="muted">Loading…</p>
         ) : clients.length === 0 ? (
-          <Empty title="Nothing paired yet">
-            <p>Generate a code above for the chat-capture extension and the phone plugin. You only need to do this once.</p>
-          </Empty>
+          <p className="muted">Nothing paired yet. Generate a code above for the extension and for the phone.</p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Device</th>
-                <th scope="col">Kind</th>
-                <th scope="col">Last seen</th>
-                <th scope="col">Expires</th>
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {clients.map((c) => (
-                <tr key={c.id} className={c.revokedAt ? 'is-revoked' : undefined}>
-                  <td>{c.label}</td>
-                  <td>{KIND_NAME[c.kind]}</td>
-                  <td>{timeAgo(c.lastSeenAt)}</td>
-                  <td>{new Date(c.expiresAt).toLocaleDateString()}</td>
-                  <td>
-                    {c.revokedAt ? (
-                      <span className="badge">Revoked {timeAgo(c.revokedAt)}</span>
-                    ) : (
-                      <ConfirmButton confirmLabel={`Revoke ${c.label}`} onConfirm={() => void revoke.run(c.id)}>
-                        Revoke
-                      </ConfirmButton>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="devices" aria-labelledby="pc-title">
+            {clients.map((c) => (
+              <li key={c.id} className={c.revokedAt ? 'is-revoked' : undefined} data-testid="device">
+                <div className="device-main">
+                  <p className="device-name">{c.label}</p>
+                  <p className="device-meta">
+                    <span>{KIND_NAME[c.kind]}</span>
+                    <span>Last seen {timeAgo(c.lastSeenAt)}</span>
+                    <span>Expires {new Date(c.expiresAt).toLocaleDateString()}</span>
+                  </p>
+                </div>
+                {c.revokedAt ? (
+                  <span className="tag">Revoked {timeAgo(c.revokedAt)}</span>
+                ) : (
+                  <ConfirmButton confirmLabel={`Revoke ${c.label}`} onConfirm={() => void revoke.run(c.id)}>
+                    Revoke
+                  </ConfirmButton>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
-      </section>
+      </div>
     </section>
   );
 }

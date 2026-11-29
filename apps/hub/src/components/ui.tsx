@@ -42,7 +42,7 @@ export function ConfirmButton({
   }, [armed]);
   if (!armed) {
     return (
-      <Button tone={tone === 'danger' ? 'quiet' : tone} onClick={() => setArmed(true)} busy={busy} disabled={disabled}>
+      <Button tone={tone === 'danger' ? 'quiet' : tone} className={tone === 'danger' ? 'is-destructive' : ''} onClick={() => setArmed(true)} busy={busy} disabled={disabled}>
         {children}
       </Button>
     );
@@ -151,6 +151,36 @@ export function useTask<A extends unknown[], R>(fn: (...args: A) => Promise<R>) 
     if (msg === null) setErrorObj(null);
   }, []);
   return { run, pending, error, errorObj, setError: reset };
+}
+
+/** A labelled on/off switch (a checkbox with the switch role). */
+export function Switch({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint?: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className={`switch ${disabled ? 'is-disabled' : ''}`}>
+      <input id={id} type="checkbox" role="switch" checked={checked} disabled={disabled} aria-describedby={hint ? `${id}-hint` : undefined} onChange={(e) => onChange(e.target.checked)} />
+      <div className="switch-text">
+        <label htmlFor={id}>{label}</label>
+        {hint ? (
+          <p className="hint" id={`${id}-hint`}>
+            {hint}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {

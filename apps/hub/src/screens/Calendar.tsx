@@ -76,11 +76,11 @@ export function CalendarScreen({ onOpenWorkshop }: { onOpenWorkshop: () => void 
 
 function NotConfigured({ status }: { status: GoogleStatus }) {
   return (
-    <section className="panel" aria-labelledby="cal-setup">
-      <h2 className="panel-title" id="cal-setup">
+    <section className="block" aria-labelledby="cal-setup">
+      <h2 className="block-title" id="cal-setup">
         Set up Google Calendar on the server
       </h2>
-      <p>The Stagehand server has no Google OAuth client yet. One-time setup:</p>
+      <p className="muted">The server has no Google OAuth client yet. Set it up once:</p>
       <ol className="steps">
         <li>In the Google Cloud console, create an OAuth client of type “Web application”.</li>
         <li>Enable the Google Calendar API and the Google Drive API for that project.</li>
@@ -146,11 +146,11 @@ function Connect({ status, onConnected, recheck }: { status: GoogleStatus; onCon
   }, [waiting, runPoll]);
 
   return (
-    <section className="panel" aria-labelledby="cal-connect">
-      <h2 className="panel-title" id="cal-connect">
+    <section className="block" aria-labelledby="cal-connect">
+      <h2 className="block-title" id="cal-connect">
         Connect Google Calendar
       </h2>
-      <p>Find the workshops you teach in your calendar and create them here with a proposed agenda and their materials.</p>
+      <p>Find the workshops you teach and create them here with a proposed agenda and their materials.</p>
       <div className="disclosure" data-testid="google-disclosure">
         {CONNECT_DISCLOSURE.map((p) => (
           <p key={p}>{p}</p>
@@ -164,7 +164,7 @@ function Connect({ status, onConnected, recheck }: { status: GoogleStatus; onCon
         </Button>
         {waiting ? (
           <Button tone="quiet" onClick={() => void recheck()}>
-            I've finished — check again
+            Check again
           </Button>
         ) : null}
       </div>
@@ -235,8 +235,8 @@ function Connected({
 
   return (
     <>
-      <section className="panel" aria-labelledby="cal-acct">
-        <h2 className="panel-title" id="cal-acct">
+      <section className="block cal-account" aria-labelledby="cal-acct">
+        <h2 className="sr-only" id="cal-acct">
           Google account
         </h2>
         <dl className="facts">
@@ -245,12 +245,12 @@ function Connected({
             <dd>{status.email ?? 'Unknown account'}</dd>
           </div>
           <div>
-            <dt>Last calendar scan</dt>
+            <dt>Last scan</dt>
             <dd>{timeAgo(status.lastSyncAt, now)}</dd>
           </div>
           <div>
             <dt>Access</dt>
-            <dd>Read-only (calendar events, linked Drive files)</dd>
+            <dd>Read-only: events and linked Drive files</dd>
           </div>
         </dl>
         {status.lastError ? <p className="note note-error">Last error: {status.lastError}</p> : null}
@@ -358,7 +358,7 @@ function CandidateCard({
       </h3>
       <p className="candidate-meta">
         <span>{whenText(c.startsAt, c.endsAt)}</span>
-        {c.platform ? <span className="badge">{c.platform === 'meet' ? 'Google Meet' : 'Zoom'}</span> : null}
+        {c.platform ? <span>{c.platform === 'meet' ? 'Google Meet' : 'Zoom'}</span> : null}
         <span>
           {c.attendeeCount} {c.attendeeCount === 1 ? 'attendee' : 'attendees'}
         </span>
@@ -367,8 +367,8 @@ function CandidateCard({
             {c.materialCount} {c.materialCount === 1 ? 'material' : 'materials'}
           </span>
         ) : null}
-        {c.status === 'imported' ? <span className="badge badge-ok">Created</span> : null}
-        {OTHER_LABEL[c.status] ? <span className="badge">{OTHER_LABEL[c.status]}</span> : null}
+        {c.status === 'imported' ? <span className="tag tag-ok">Created</span> : null}
+        {OTHER_LABEL[c.status] ? <span className="tag">{OTHER_LABEL[c.status]}</span> : null}
         {c.htmlLink && /^https:\/\//i.test(c.htmlLink) ? (
           <a href={c.htmlLink} target="_blank" rel="noopener noreferrer">
             Open in Google Calendar
@@ -377,7 +377,7 @@ function CandidateCard({
       </p>
       {c.detection ? (
         <p className="candidate-reason">
-          <strong>{Math.round(c.detection.confidence * 100)}% likely a workshop</strong> — {c.detection.reason}
+          <strong>{Math.round(c.detection.confidence * 100)}% likely a workshop.</strong> {c.detection.reason}
         </p>
       ) : null}
 
@@ -386,16 +386,13 @@ function CandidateCard({
           <AgendaForm draft={draft} errors={errors} onChange={setDraft} />
         ) : (
           <div>
-            <p className="subhead">
-              Proposed agenda · {Math.round(c.proposal.totalDurationSec / 60)} min
-            </p>
+            <p className="proposal-head">Proposed agenda, {Math.round(c.proposal.totalDurationSec / 60)} min</p>
             <ol className="proposal">
               {c.proposal.sections.map((s) => (
                 <li key={s.id}>
-                  {s.title}
-                  <span className="muted">
-                    {Math.round((s.plannedSec / 60) * 10) / 10} min{s.cue ? ` · ${s.cue}` : ''}
-                  </span>
+                  <span className="proposal-min">{Math.round((s.plannedSec / 60) * 10) / 10} min</span>
+                  <span className="proposal-title">{s.title}</span>
+                  {s.cue ? <span className="proposal-cue">{s.cue}</span> : null}
                 </li>
               ))}
             </ol>

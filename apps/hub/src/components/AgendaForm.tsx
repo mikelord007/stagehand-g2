@@ -66,6 +66,14 @@ export function validateDraft(d: AgendaDraft): { errors: DraftErrors; input: Wor
   return { errors, input: ok ? { title, totalDurationSec: Math.round(total * 60), sections } : null };
 }
 
+function Chevron({ up = false }: { up?: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={up ? 'M3.5 10 8 5.5 12.5 10' : 'M3.5 6 8 10.5 12.5 6'} />
+    </svg>
+  );
+}
+
 export function AgendaForm({
   draft,
   onChange,
@@ -90,6 +98,7 @@ export function AgendaForm({
   const total = Number(draft.totalMinutes) || 0;
   return (
     <div className="agenda-form">
+      <div className="agenda-head">
       <Field label="Workshop title" error={errors?.title}>
         {(id, d) => (
           <input id={id} aria-describedby={d} value={draft.title} maxLength={LIMITS.workshopTitleMax} onChange={(e) => onChange({ ...draft, title: e.target.value })} />
@@ -100,6 +109,7 @@ export function AgendaForm({
           <input id={id} aria-describedby={d} inputMode="decimal" value={draft.totalMinutes} onChange={(e) => onChange({ ...draft, totalMinutes: e.target.value })} />
         )}
       </Field>
+      </div>
       <fieldset className="sections">
         <legend>Agenda sections, in order</legend>
         <ol className="section-list">
@@ -117,18 +127,18 @@ export function AgendaForm({
                   <Field label="Minutes" error={e?.minutes}>
                     {(id, d) => <input id={id} aria-describedby={d} className="narrow" inputMode="decimal" value={s.minutes} onChange={(ev) => setSection(s.id, { minutes: ev.target.value })} />}
                   </Field>
-                  <Field label="Teaching cue (optional)" error={e?.cue} hint={`${s.cue.length}/${LIMITS.cueMax} — shown on the glasses during this section.`}>
+                  <Field label="Teaching cue (optional)" error={e?.cue} hint={`${s.cue.length}/${LIMITS.cueMax}, shown on the glasses`}>
                     {(id, d) => <input id={id} aria-describedby={d} value={s.cue} onChange={(ev) => setSection(s.id, { cue: ev.target.value })} />}
                   </Field>
                 </div>
                 <div className="section-tools">
-                  <Button tone="quiet" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move section ${i + 1} up`}>
-                    ↑
+                  <Button tone="quiet" className="btn-icon" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move section ${i + 1} up`}>
+                    <Chevron up />
                   </Button>
-                  <Button tone="quiet" onClick={() => move(i, 1)} disabled={i === draft.sections.length - 1} aria-label={`Move section ${i + 1} down`}>
-                    ↓
+                  <Button tone="quiet" className="btn-icon" onClick={() => move(i, 1)} disabled={i === draft.sections.length - 1} aria-label={`Move section ${i + 1} down`}>
+                    <Chevron />
                   </Button>
-                  <Button tone="quiet" onClick={() => onChange({ ...draft, sections: draft.sections.filter((x) => x.id !== s.id) })} aria-label={`Remove section ${i + 1}`}>
+                  <Button tone="quiet" className="btn-sm" onClick={() => onChange({ ...draft, sections: draft.sections.filter((x) => x.id !== s.id) })} aria-label={`Remove section ${i + 1}`}>
                     Remove
                   </Button>
                 </div>

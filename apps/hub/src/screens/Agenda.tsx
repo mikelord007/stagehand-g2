@@ -5,7 +5,8 @@ import { AgendaForm, draftFromWorkshop, validateDraft, type AgendaDraft, type Dr
 import { Button, ErrorNote, useTask } from '../components/ui';
 import { useHub } from '../store/context';
 
-export function AgendaScreen({ snapshot }: { snapshot: Snapshot }) {
+/** The agenda editor: the first section of Plan. */
+export function AgendaSection({ snapshot }: { snapshot: Snapshot }) {
   const hub = useHub();
   const w = snapshot.workshop;
   const [draft, setDraft] = useState<AgendaDraft>(() => draftFromWorkshop(w));
@@ -33,11 +34,9 @@ export function AgendaScreen({ snapshot }: { snapshot: Snapshot }) {
   const conflict = save.errorObj instanceof ApiRequestError && save.errorObj.status === 409;
   const running = snapshot.session.status === 'running' || snapshot.session.status === 'paused';
   return (
-    <section className="screen" aria-labelledby="ag-title">
-      <div className="screen-head">
-        <h1 id="ag-title">Agenda</h1>
-      </div>
-      {running ? <p className="note">The workshop is running. Changes apply immediately; the current section keeps its elapsed time.</p> : null}
+    <section className="plan-section" aria-labelledby="ag-title">
+      <h2 id="ag-title">Agenda</h2>
+      {running ? <p className="note">The workshop is running. Changes apply at once; the current section keeps its elapsed time.</p> : null}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -58,7 +57,7 @@ export function AgendaScreen({ snapshot }: { snapshot: Snapshot }) {
         />
         {conflict ? (
           <div className="note note-error" role="alert">
-            <p>Someone else changed this agenda (for example from the phone) since you opened it. Your edits were not saved.</p>
+            <p>Someone else changed this agenda since you opened it, so your edits were not saved.</p>
             <Button
               onClick={() => {
                 setDraft(draftFromWorkshop(w));

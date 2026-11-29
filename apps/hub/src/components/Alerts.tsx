@@ -21,8 +21,29 @@ export function peopleText(a: Alert): string {
   return `${a.distinctAuthorCount} ${a.distinctAuthorCount === 1 ? 'person' : 'people'}`;
 }
 
-export function EvidenceList({ evidence }: { evidence: EvidenceMessage[] }) {
+export function sourcesText(sources: string[]): string {
+  return `From: ${sources.join(', ')}`;
+}
+
+/** Chat messages behind an alert. With `latest`, only the newest few show until "Show all N" is pressed. */
+export function EvidenceList({ evidence, latest }: { evidence: EvidenceMessage[]; latest?: number }) {
+  const [all, setAll] = useState(false);
   if (evidence.length === 0) return <p className="muted">No messages attached.</p>;
+  const collapsible = latest !== undefined && evidence.length > latest;
+  const shown = collapsible && !all ? evidence.slice(-latest) : evidence;
+  return (
+    <div className="evidence-wrap">
+      <EvidenceItems evidence={shown} />
+      {collapsible ? (
+        <Button tone="quiet" className="btn-sm" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${evidence.length}`}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function EvidenceItems({ evidence }: { evidence: EvidenceMessage[] }) {
   return (
     <ol className="evidence">
       {evidence.map((e) => (
@@ -30,7 +51,7 @@ export function EvidenceList({ evidence }: { evidence: EvidenceMessage[] }) {
           <p className="evidence-meta">
             <span className="evidence-author">{e.authorName || 'Unknown'}</span>
             <time dateTime={new Date(e.observedAt).toISOString()}>{clockTime(e.observedAt)}</time>
-            {e.isRecovery ? <span className="badge badge-recovery">Says it works now</span> : null}
+            {e.isRecovery ? <span className="tag tag-ok">Says it works now</span> : null}
           </p>
           {/* Chat text is untrusted: rendered as plain text only. */}
           <p className="evidence-text">{e.text}</p>
@@ -52,7 +73,21 @@ export function canRequestAnswer(alert: Alert, snapshot: Snapshot | null): boole
  * Suggested answer for an alert. Nothing is posted without an explicit "Post to chat";
  * approving queues the text for the extension, which reports back when it is in the chat.
  */
-export function AnswerPanel({ alert, compact = false }: { alert: Alert; compact?: boolean }) {
+export function AnswerPanel({
+  alert,
+  compact = false,
+  showSources = true,
+  moreActions = null,
+  endActions = null,
+}: {
+  alert: Alert;
+  compact?: boolean;
+  showSources?: boolean;
+  /** The alert's other actions, placed in the same row as Post to chat while a draft waits. */
+  moreActions?: ReactNode;
+  /** Quiet actions after Skip answer. */
+  endActions?: ReactNode;
+}) {
   const hub = useHub();
   const { snapshot } = useHubState();
   const task = useTask((f: () => Promise<unknown>) => f());
@@ -68,7 +103,7 @@ export function AnswerPanel({ alert, compact = false }: { alert: Alert; compact?
       </div>
     );
   }
-  const sources = a.sources.length ? <p className="answer-sources">From: {a.sources.join(' · ')}</p> : null;
+  const sources = showSources && a.sources.length ? <p className="answer-sources">{sourcesText(a.sources)}</p> : null;
   const approve = (text?: string) => void task.run(() => hub.act(text === undefined ? { type: 'approve_answer', alertId: alert.id } : { type: 'approve_answer', alertId: alert.id, text }));
   const skip = () => void task.run(() => hub.act({ type: 'skip_answer', alertId: alert.id }));
   switch (a.status) {
@@ -80,12 +115,12 @@ export function AnswerPanel({ alert, compact = false }: { alert: Alert; compact?
       );
     case 'ready':
       // Re-mount the editor when the server sends a new draft.
-      return <AnswerEditor key={`${alert.id}:${a.updatedAt}`} alert={alert} compact={compact} sources={sources} task={task} onApprove={approve} onSkip={skip} />;
+      return <AnswerEditor key={`${alert.id}:${a.updatedAt}`} alert={alert} compact={compact} sources={sources} task={task} onApprove={approve} onSkip={skip} moreActions={moreActions} endActions={endActions} />;
     case 'posting':
       return (
         <div className="answer" data-testid="answer">
           <p className="answer-label" role="status">
-            Approved — waiting for the browser extension to post it in the meeting chat…
+            Approved, waiting for the browser extension to post it in the meeting chat…
           </p>
           {a.text ? <p className="answer-text">{a.text}</p> : null}
         </div>
@@ -105,11 +140,11 @@ export function AnswerPanel({ alert, compact = false }: { alert: Alert; compact?
           <p className="answer-label">Could not post the answer{a.reason ? `: ${a.reason}` : '.'}</p>
           {a.text ? <p className="answer-text">{a.text}</p> : null}
           <div className="answer-actions">
-            <Button onClick={() => approve()} busy={task.pending}>
+            <Button tone="primary" onClick={() => approve()} busy={task.pending}>
               Try again
             </Button>
             <Button tone="quiet" onClick={skip} disabled={task.pending}>
-              Skip
+              Skip answer
             </Button>
           </div>
           <ErrorNote error={task.error} />
@@ -143,9 +178,13 @@ function AnswerEditor({
   task,
   onApprove,
   onSkip,
+  moreActions,
+  endActions,
 }: {
   alert: Alert;
   compact: boolean;
+  moreActions: ReactNode;
+  endActions: ReactNode;
   sources: ReactNode;
   task: { pending: boolean; error: string | null };
   onApprove: (text?: string) => void;
@@ -158,7 +197,7 @@ function AnswerEditor({
   return (
     <div className="answer" data-testid="answer">
       <label className="answer-label" htmlFor={id}>
-        Suggested answer for the meeting chat
+        Suggested answer
       </label>
       <textarea
         id={id}
@@ -175,7 +214,7 @@ function AnswerEditor({
         <span>
           {text.length}/{LIMITS.answerTextMax}
         </span>
-        <span>Drafted from your materials — check it before posting. Nothing is posted until you press Post to chat.</span>
+        <span>Nothing is posted until you press Post to chat.</span>
       </p>
       {sources}
       <div className="answer-actions">
@@ -185,7 +224,7 @@ function AnswerEditor({
           onClick={() => {
             const t = text.trim();
             if (!t) {
-              setErr('Write an answer or press Skip.');
+              setErr('Write an answer or press Skip answer.');
               return;
             }
             // Send text only when the teacher changed it; otherwise the server posts its own draft.
@@ -194,9 +233,11 @@ function AnswerEditor({
         >
           Post to chat
         </Button>
+        {moreActions}
         <Button tone="quiet" onClick={onSkip} disabled={task.pending}>
-          Skip
+          Skip answer
         </Button>
+        {endActions}
       </div>
       <ErrorNote error={err ?? task.error} />
     </div>
@@ -218,54 +259,97 @@ export function AlertCard({ alert, focused }: { alert: Alert; focused: boolean }
       .then((r) => {
         if (r) setDone(kind === 'ack' ? 'Acknowledged' : kind === 'save' ? 'Saved to questions' : 'Dismissed');
       });
+  // One primary action at a time: while a draft waits for a decision, that decision comes first.
+  const draftReady = alert.answer?.status === 'ready';
+  const save =
+    alert.category !== 'session_problem' ? (
+      <Button onClick={() => act('save')} disabled={task.pending}>
+        Save question
+      </Button>
+    ) : null;
+  const dismiss = (
+    <Button tone="quiet" onClick={() => act('dismiss')} disabled={task.pending}>
+      Dismiss
+    </Button>
+  );
   return (
     <article className={`alert alert-${alert.category} ${focused ? 'is-focus' : ''}`} aria-labelledby={`al-${alert.id}`} data-testid="alert-card">
       <header className="alert-head">
         <p className="alert-kind">
           <span className="alert-category">{CATEGORY_NAME[alert.category]}</span>
+          {alert.recurrence > 0 ? <span className="tag">Came back ×{alert.recurrence}</span> : null}
+          {alert.classifiedBy === 'fallback' ? (
+            <span className="tag" data-testid="fallback-tag" title="The AI was unavailable, so deterministic rules grouped these messages.">
+              {classifiedByLabel(alert.classifiedBy)}
+            </span>
+          ) : null}
+        </p>
+        <div className="alert-headline">
+          <h3 id={`al-${alert.id}`} className="alert-title">
+            {alert.title}
+          </h3>
           <span className="alert-count">{peopleText(alert)}</span>
-          {alert.recurrence > 0 ? <span className="badge">Came back ×{alert.recurrence}</span> : null}
-        </p>
-        <h3 id={`al-${alert.id}`} className="alert-title">
-          {alert.title}
-        </h3>
+        </div>
         {alert.body ? <p className="alert-body">{alert.body}</p> : null}
-        <p className="alert-meta">
-          Grouped by <strong>{classifiedByLabel(alert.classifiedBy)}</strong> · first seen {timeAgo(alert.firstObservedAt, now)}
-          {alert.recoveredAuthorCount > 0 ? ` · ${alert.recoveredAuthorCount} now say it works` : ''}
-          {alert.identityNote ? ` · ${alert.identityNote}` : ''}
-        </p>
       </header>
-      <details open={focused}>
-        <summary>Messages ({alert.evidence.length})</summary>
-        <EvidenceList evidence={alert.evidence} />
-      </details>
-      <AnswerPanel alert={alert} />
-      {alert.status === 'open' ? (
+      <EvidenceList evidence={alert.evidence} latest={focused ? 2 : 1} />
+      <AnswerPanel alert={alert} showSources={false} moreActions={draftReady && alert.status === 'open' ? save : null} endActions={draftReady && alert.status === 'open' ? dismiss : null} />
+      {alert.status !== 'open' ? (
+        <p className="muted">{done ?? `Status: ${alert.status}`}</p>
+      ) : draftReady ? null : (
         <div className="alert-actions">
-          <Button tone="primary" onClick={() => act('ack')} disabled={task.pending}>
+          <Button tone={focused ? 'primary' : 'plain'} onClick={() => act('ack')} disabled={task.pending}>
             Acknowledge
           </Button>
-          {alert.category !== 'session_problem' ? (
-            <Button onClick={() => act('save')} disabled={task.pending}>
-              Save question
-            </Button>
-          ) : null}
-          <Button tone="quiet" onClick={() => act('dismiss')} disabled={task.pending}>
-            Dismiss
-          </Button>
+          {save}
+          {dismiss}
         </div>
-      ) : (
-        <p className="muted">{done ?? `Status: ${alert.status}`}</p>
       )}
       <ErrorNote error={task.error} />
+      <details className="alert-details" data-testid="alert-details">
+        <summary>Details</summary>
+        <ul>
+          <li>{`Grouped by ${classifiedByLabel(alert.classifiedBy)}`}</li>
+          <li>{`First seen ${timeAgo(alert.firstObservedAt, now)}`}</li>
+          {alert.recoveredAuthorCount > 0 ? <li>{`${alert.recoveredAuthorCount} now say it works`}</li> : null}
+          {alert.identityNote ? <li>{alert.identityNote}</li> : null}
+          {alert.answer?.sources.length ? <li>{sourcesText(alert.answer.sources)}</li> : null}
+        </ul>
+      </details>
     </article>
   );
+}
+
+function motionAllowed(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+const LEAVE_MS = 180;
+
+/** Keeps the alert that just left focus around for one short fade, so it does not vanish abruptly. */
+function useLeavingAlert(focus: Alert | null): Alert | null {
+  const [ghost, setGhost] = useState<Alert | null>(null);
+  const prev = useRef<Alert | null>(null);
+  const focusId = focus?.id ?? null;
+  useEffect(() => {
+    const before = prev.current;
+    if (before && before.id !== focusId && motionAllowed()) setGhost(before);
+  }, [focusId]);
+  useEffect(() => {
+    prev.current = focus;
+  }, [focus]);
+  useEffect(() => {
+    if (!ghost) return;
+    const t = setTimeout(() => setGhost(null), LEAVE_MS);
+    return () => clearTimeout(t);
+  }, [ghost]);
+  return ghost;
 }
 
 export function AlertsPanel({ snapshot }: { snapshot: Snapshot }) {
   const open = snapshot.alerts.filter((a) => a.status === 'open');
   const focus = focusedAlert(snapshot);
+  const leaving = useLeavingAlert(focus);
   const others = open.filter((a) => a.id !== focus?.id && a.category !== 'question');
   // Ordinary single questions are phone/desktop-only (unless opted in for glasses).
   const chatQuestions = open.filter((a) => a.id !== focus?.id && a.category === 'question');
@@ -284,7 +368,17 @@ export function AlertsPanel({ snapshot }: { snapshot: Snapshot }) {
       <div className="sr-only" aria-live="assertive" role="status">
         {announce}
       </div>
-      {focus ? <AlertCard alert={focus} focused /> : <QuietState snapshot={snapshot} />}
+      <div className="alerts-focus">
+        {leaving ? (
+          <div className="alert alert-ghost" aria-hidden="true">
+            <p className="alert-kind">
+              <span className="alert-category">{CATEGORY_NAME[leaving.category]}</span>
+            </p>
+            <p className="alert-title">{leaving.title}</p>
+          </div>
+        ) : null}
+        {focus ? <AlertCard key={focus.id} alert={focus} focused /> : <QuietState snapshot={snapshot} />}
+      </div>
       {others.length ? (
         <div className="other-alerts">
           <h3 className="subhead">Also open ({others.length})</h3>
@@ -306,14 +400,14 @@ function ChatQuestionItem({ alert }: { alert: Alert }) {
     <li className="chat-q" data-testid="chat-question">
       <div>
         <p className="chat-q-text">{q?.text ?? alert.title}</p>
-        <p className="muted">
-          {q?.authorName ?? 'Unknown'}
-          {q ? ` · ${clockTime(q.observedAt)}` : ''}
+        <p className="evidence-meta">
+          <span className="evidence-author">{q?.authorName ?? 'Unknown'}</span>
+          {q ? <time dateTime={new Date(q.observedAt).toISOString()}>{clockTime(q.observedAt)}</time> : null}
         </p>
       </div>
       <div className="chat-q-actions">
         <Button onClick={() => void task.run(() => hub.act({ type: 'save_question', alertId: alert.id, text: null }))} disabled={task.pending}>
-          Save
+          Save question
         </Button>
         <Button tone="quiet" onClick={() => void task.run(() => hub.act({ type: 'dismiss_alert', alertId: alert.id }))} disabled={task.pending}>
           Dismiss
@@ -333,7 +427,7 @@ function ChatQuestions({ alerts }: { alerts: Alert[] }) {
       <h3 className="subhead" id="cq-title">
         Questions from chat ({alerts.length})
       </h3>
-      <p className="hint">Single questions stay here, off the glasses. Save the ones to answer later.</p>
+      <p className="hint">Single questions stay off the glasses.</p>
       <ul>
         {alerts.map((a) => (
           <ChatQuestionItem key={a.id} alert={a} />
@@ -350,20 +444,20 @@ function QuietState({ snapshot }: { snapshot: Snapshot }) {
   if (live !== 'open') {
     return (
       <Empty title="No live updates">
-        <p>The connection to the server is down, so new alerts cannot arrive. This is not the same as a quiet chat.</p>
+        <p>The server connection is down, so new alerts cannot arrive. That is not the same as a quiet chat.</p>
       </Empty>
     );
   }
   if (capture.level !== 'ok') {
     return (
-      <Empty title={`No alerts — chat capture: ${capture.text.toLowerCase()}`}>
+      <Empty title={`No alerts. Chat capture: ${capture.text.toLowerCase()}`}>
         <p>{capture.detail}</p>
       </Empty>
     );
   }
   return (
     <Empty title="Chat is quiet">
-      <p>No complaints, blockers or repeated questions right now. New alerts appear here and on the glasses.</p>
+      <p>New alerts appear here and on the glasses.</p>
     </Empty>
   );
 }

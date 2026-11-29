@@ -2,31 +2,26 @@ import { useEffect, useState } from 'react';
 import type { Snapshot, WorkshopSummary } from '@stagehand/shared';
 import { AlertsPanel, MilestoneToast } from './components/Alerts';
 import { GlassesPreview, GlassesSdkPanel } from './components/GlassesPanel';
-import { ConnectionBanner, StatusBar } from './components/StatusBar';
+import { ConnectionBanner, StatusLine } from './components/StatusBar';
 import { Countdown, SessionControls } from './components/Timer';
 import { Button, Empty, ErrorNote, useTask } from './components/ui';
 import type { GlassesRuntime } from './glasses/runtime';
-import { AgendaScreen } from './screens/Agenda';
 import { CalendarScreen } from './screens/Calendar';
-import { DataScreen } from './screens/Data';
-import { MaterialsScreen } from './screens/Materials';
 import { Onboarding } from './screens/Onboarding';
-import { FollowLine, PairingScreen } from './screens/Pairing';
+import { FollowLine } from './screens/Pairing';
+import { PlanScreen } from './screens/Plan';
 import { QuestionsScreen } from './screens/Questions';
 import { SettingsScreen } from './screens/Settings';
 import { useHub, useHubState, useServerNow } from './store/context';
 
-type Tab = 'live' | 'questions' | 'agenda' | 'materials' | 'calendar' | 'settings' | 'pairing' | 'data';
+type Tab = 'live' | 'questions' | 'plan' | 'calendar' | 'settings';
 
 const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
   { id: 'live', label: 'Live' },
   { id: 'questions', label: 'Questions' },
-  { id: 'agenda', label: 'Agenda' },
-  { id: 'materials', label: 'Materials' },
+  { id: 'plan', label: 'Plan' },
   { id: 'calendar', label: 'Calendar', ownerOnly: true },
   { id: 'settings', label: 'Settings' },
-  { id: 'pairing', label: 'Pairing', ownerOnly: true },
-  { id: 'data', label: 'Data' },
 ];
 
 export function App({ runtime }: { runtime: GlassesRuntime | null }) {
@@ -60,6 +55,7 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
   const st = useHubState();
   const [tab, setTab] = useState<Tab>('live');
   const tabs = TABS.filter((t) => !t.ownerOnly || st.config.role === 'owner');
+  const current = tabs.some((t) => t.id === tab) ? tab : 'live';
   const openAlerts = st.snapshot?.alerts.filter((a) => a.status === 'open').length ?? 0;
   const openQs = st.snapshot?.savedQuestions.filter((q) => q.status === 'open').length ?? 0;
   return (
@@ -76,11 +72,12 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
             <p className="workshop-name">{st.snapshot?.workshop.title ?? st.config.workshopTitle ?? (st.noWorkshop ? 'No workshop yet' : 'Workshop')}</p>
           )}
         </div>
-        <nav aria-label="Sections">
+        {/* One nav: a top row on desktop, a bottom tab bar on the phone (CSS). */}
+        <nav className="tabbar" aria-label="Sections">
           <ul className="nav">
             {tabs.map((t) => (
               <li key={t.id}>
-                <button type="button" className={`nav-btn ${tab === t.id ? 'is-active' : ''}`} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+                <button type="button" className={`nav-btn ${current === t.id ? 'is-active' : ''}`} aria-current={current === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
                   {t.label}
                   {t.id === 'live' && openAlerts ? <span className="count count-alert">{openAlerts}<span className="sr-only"> open alerts</span></span> : null}
                   {t.id === 'questions' && openQs ? <span className="count">{openQs}<span className="sr-only"> open questions</span></span> : null}
@@ -90,63 +87,63 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
           </ul>
         </nav>
       </header>
-      <StatusBar />
+      <StatusLine />
       <ConnectionBanner />
       <main id="main" className="content">
-        <TabBody tab={tabs.some((t) => t.id === tab) ? tab : 'live'} runtime={runtime} onOpenWorkshop={() => setTab('live')} />
+        <div className="tab-body" key={current}>
+          <TabBody tab={current} runtime={runtime} onOpenWorkshop={() => setTab('live')} />
+        </div>
       </main>
     </div>
   );
 }
 
 function TabBody({ tab, runtime, onOpenWorkshop }: { tab: Tab; runtime: GlassesRuntime | null; onOpenWorkshop: () => void }) {
-  const hub = useHub();
   const st = useHubState();
   const snap = st.snapshot;
-  const newRun = useTask(() => hub.newSession());
   // Calendar import does not depend on the current workshop's run.
   if (tab === 'calendar') return <CalendarScreen onOpenWorkshop={onOpenWorkshop} />;
-  // Devices are paired to the account, not to one workshop.
-  if (tab === 'pairing') return <PairingScreen />;
-  if (!snap) {
-    if (st.noWorkshop) {
-      return (
-        <Empty title="Waiting for a workshop">
-          <p>Create or import one on your computer. This phone switches to it automatically — no need to pair again.</p>
-        </Empty>
-      );
-    }
-    if (st.noSession) {
-      return (
-        <Empty title="No active run for this workshop">
-          <p>The previous run ended. Start a new run to use the timer and receive alerts.</p>
-          <Button tone="primary" onClick={() => void newRun.run()} busy={newRun.pending}>
-            Start a new run
-          </Button>
-          <ErrorNote error={newRun.error} />
-        </Empty>
-      );
-    }
-    return (
-      <div className="loading" role="status" aria-live="polite">
-        {st.loadError ? 'Waiting for the server…' : 'Loading workshop…'}
-      </div>
-    );
-  }
+  // Devices are paired to the account, so Settings works without a run; its workshop sections wait for one.
+  if (tab === 'settings') return <SettingsScreen snapshot={snap} waiting={<NoSnapshot />} />;
+  if (!snap) return <NoSnapshot />;
   switch (tab) {
     case 'live':
       return <LiveScreen snapshot={snap} runtime={runtime} />;
     case 'questions':
       return <QuestionsScreen snapshot={snap} />;
-    case 'agenda':
-      return <AgendaScreen snapshot={snap} />;
-    case 'materials':
-      return <MaterialsScreen snapshot={snap} />;
-    case 'settings':
-      return <SettingsScreen snapshot={snap} />;
-    case 'data':
-      return <DataScreen snapshot={snap} />;
+    case 'plan':
+      return <PlanScreen snapshot={snap} />;
   }
+}
+
+/** Why there is nothing to show yet, and the one thing to do about it. */
+function NoSnapshot() {
+  const hub = useHub();
+  const st = useHubState();
+  const newRun = useTask(() => hub.newSession());
+  if (st.noWorkshop) {
+    return (
+      <Empty title="Waiting for a workshop">
+        <p>Create or import one on your computer. This phone switches to it by itself.</p>
+      </Empty>
+    );
+  }
+  if (st.noSession) {
+    return (
+      <Empty title="No active run for this workshop">
+        <p>The previous run ended. Start a new run to use the timer and receive alerts.</p>
+        <Button tone="primary" onClick={() => void newRun.run()} busy={newRun.pending}>
+          Start a new run
+        </Button>
+        <ErrorNote error={newRun.error} />
+      </Empty>
+    );
+  }
+  return (
+    <div className="loading" role="status" aria-live="polite">
+      {st.loadError ? 'Waiting for the server…' : 'Loading workshop…'}
+    </div>
+  );
 }
 
 function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: GlassesRuntime | null }) {
@@ -157,7 +154,8 @@ function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: Glasse
         <Countdown snapshot={snapshot} />
         <MilestoneToast snapshot={snapshot} serverNow={now} />
         <SessionControls snapshot={snapshot} />
-        <FollowLine />
+        {/* Only worth a line here when the devices are somewhere else; the full line lives in Settings. */}
+        <FollowLine onlyWhenElsewhere />
       </div>
       <div className="live-alerts">
         <AlertsPanel snapshot={snapshot} />
@@ -170,7 +168,7 @@ function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: Glasse
             <GlassesPreview controller={runtime.controller} />
           )
         ) : (
-          <p className="muted">Looking for the Even app bridge…</p>
+          <p className="muted">Looking for the Even app…</p>
         )}
       </div>
     </div>
@@ -211,7 +209,7 @@ function WorkshopSwitcher({ current, currentTitle }: { current: string | null; c
             {o.workshop.title}
           </option>
         ))}
-        <option value={NEW_WORKSHOP}>+ New or import from calendar…</option>
+        <option value={NEW_WORKSHOP}>New workshop or calendar import</option>
       </select>
     </label>
   );

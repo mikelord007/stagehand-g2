@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import { computeTimer, formatDuration, type Snapshot } from '@stagehand/shared';
 import { useHub, useServerNow } from '../store/context';
 import type { ActionInput } from '../store/hub';
@@ -10,26 +11,19 @@ export function Countdown({ snapshot }: { snapshot: Snapshot }) {
   const t = computeTimer(snapshot.session.timer, snapshot.workshop.sections, snapshot.workshop.totalDurationSec, now);
   const total = t.status === 'ready' ? t.deadlineMs : t.totalRemainingMs;
   const sec = t.section;
+  const extMin = Math.round(snapshot.session.timer.workshopExtensionSec / 60);
   return (
     <section className="clock" aria-label="Workshop timer" data-status={t.status}>
-      <div className="clock-main">
-        <p className="clock-caption">
-          <span className={`pill pill-${t.status}`}>{STATUS_WORD[t.status]}</span>
-        </p>
-        <p className={`clock-digits ${t.workshopOvertime ? 'is-over' : ''}`} aria-live="off">
-          {t.workshopOvertime ? formatDuration(total) : formatDuration(Math.max(0, total))}
-        </p>
-        <p className="clock-sub">
-          {t.status === 'ready'
-            ? 'planned workshop length'
-            : t.workshopOvertime
-              ? 'over the workshop end time'
-              : 'left in the workshop'}
-          {snapshot.session.timer.workshopExtensionSec > 0
-            ? ` · includes +${Math.round(snapshot.session.timer.workshopExtensionSec / 60)} min extension`
-            : ''}
-        </p>
-      </div>
+      <p className="clock-state">
+        <span className={`state state-${t.status}`}>{STATUS_WORD[t.status]}</span>
+      </p>
+      <p className={`clock-digits ${t.workshopOvertime ? 'is-over' : ''}`} aria-live="off">
+        {t.workshopOvertime ? formatDuration(total) : formatDuration(Math.max(0, total))}
+      </p>
+      <p className="clock-sub">
+        {t.status === 'ready' ? 'planned workshop length' : t.workshopOvertime ? 'over the workshop end time' : 'left in the workshop'}
+        {extMin > 0 ? `, includes +${extMin} min extension` : ''}
+      </p>
       {sec ? (
         <div className="clock-section">
           <p className="section-index">
@@ -40,12 +34,17 @@ export function Countdown({ snapshot }: { snapshot: Snapshot }) {
             {sec.overtime ? `Over by ${formatDuration(-sec.remainingMs).replace('+', '')}` : `${formatDuration(sec.remainingMs)} left`}
             {sec.extensionSec > 0 ? <span className="muted"> (extended +{Math.round(sec.extensionSec / 60)} min)</span> : null}
           </p>
-          {sec.cue ? <p className="cue">{sec.cue}</p> : null}
-          {t.nextSectionTitle ? <p className="next">Next: {t.nextSectionTitle}</p> : <p className="next">Last section</p>}
+          {sec.cue ? (
+            <p className="cue">
+              <span className="cue-label">Cue</span>
+              {sec.cue}
+            </p>
+          ) : null}
+          <p className="next">{t.nextSectionTitle ? `Next: ${t.nextSectionTitle}` : 'Last section'}</p>
         </div>
       ) : (
         <div className="clock-section">
-          <p className="muted">This workshop has no agenda sections. Add some in Agenda.</p>
+          <p className="muted">No agenda sections yet. Add some in Plan.</p>
         </div>
       )}
       <RunningOrder snapshot={snapshot} now={now} />
@@ -69,11 +68,9 @@ export function RunningOrder({ snapshot, now }: { snapshot: Snapshot; now: numbe
           const w = ((s.plannedSec + (timer.sectionExtensionsSec[s.id] ?? 0)) / span) * 100;
           const state = i < t.section!.index ? 'done' : i === t.section!.index ? 'current' : 'todo';
           return (
-            <li key={s.id} className={`order-seg seg-${state}`} style={{ width: `${w}%` }} aria-current={state === 'current' ? 'step' : undefined}>
-              <span className="order-label">{s.title}</span>
+            <li key={s.id} className={`order-seg seg-${state}`} title={s.title} style={{ width: `${w}%` }} aria-current={state === 'current' ? 'step' : undefined}>
               <span className="sr-only">
-                {' '}
-                {Math.round(s.plannedSec / 60)} min{state === 'current' ? ', current' : state === 'done' ? ', done' : ''}
+                {s.title}, {Math.round(s.plannedSec / 60)} min{state === 'current' ? ', current' : state === 'done' ? ', done' : ''}
               </span>
             </li>
           );
@@ -90,46 +87,56 @@ export function SessionControls({ snapshot }: { snapshot: Snapshot }) {
   const t = computeTimer(snapshot.session.timer, snapshot.workshop.sections, snapshot.workshop.totalDurationSec, now);
   const task = useTask((f: () => Promise<unknown>) => f());
   const act = (a: ActionInput) => void task.run(() => hub.act(a));
+  const [more, setMore] = useState(false);
+  const menuId = useId();
   const ended = t.status === 'ended';
   const idx = t.section?.index ?? 0;
   return (
     <section className="controls" aria-label="Session controls">
       <div className="control-row">
         {t.status === 'ready' ? (
-          <Button tone="primary" onClick={() => act({ type: 'start' })} busy={task.pending}>
+          <Button tone="primary" className="btn-lg" onClick={() => act({ type: 'start' })} busy={task.pending}>
             Start workshop
           </Button>
         ) : null}
-        {t.status === 'running' ? <Button onClick={() => act({ type: 'pause' })}>Pause</Button> : null}
+        {t.status === 'running' ? (
+          <Button className="btn-lg" onClick={() => act({ type: 'pause' })}>
+            Pause
+          </Button>
+        ) : null}
         {t.status === 'paused' ? (
-          <Button tone="primary" onClick={() => act({ type: 'resume' })}>
+          <Button tone="primary" className="btn-lg" onClick={() => act({ type: 'resume' })}>
             Resume
           </Button>
         ) : null}
-        {t.status === 'running' || t.status === 'paused' ? (
-          <ConfirmButton confirmLabel="End workshop now" onConfirm={() => act({ type: 'end' })}>
-            End…
-          </ConfirmButton>
-        ) : null}
         {ended ? (
-          <Button tone="primary" onClick={() => void task.run(() => hub.newSession())}>
+          <Button tone="primary" className="btn-lg" onClick={() => void task.run(() => hub.newSession())}>
             Start a new run
           </Button>
         ) : null}
+        {!ended ? (
+          <>
+            <Button className="btn-lg" onClick={() => act({ type: 'next_section' })} disabled={idx >= t.sectionCount - 1}>
+              Next section
+            </Button>
+            <Button tone="quiet" className="btn-lg more-toggle" aria-expanded={more} aria-controls={menuId} onClick={() => setMore(!more)}>
+              More
+            </Button>
+          </>
+        ) : null}
       </div>
-      {!ended ? (
-        <>
-          <div className="control-group" role="group" aria-label="Section">
-            <span className="group-label">Section</span>
-            <Button onClick={() => act({ type: 'prev_section' })} disabled={idx <= 0}>
-              Previous
-            </Button>
-            <Button onClick={() => act({ type: 'next_section' })} disabled={idx >= t.sectionCount - 1}>
-              Next
-            </Button>
-          </div>
-          <div className="control-group" role="group" aria-label="Extend this section only">
-            <span className="group-label">Extend section</span>
+      {more && !ended ? (
+        <div
+          className="more-menu"
+          id={menuId}
+          role="group"
+          aria-label="More session controls"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setMore(false);
+          }}
+        >
+          <div className="more-row" role="group" aria-label="Add time to this section">
+            <span className="more-label">This section</span>
             <Button onClick={() => act({ type: 'extend_section', seconds: 60 })} disabled={!t.section}>
               +1 min
             </Button>
@@ -137,13 +144,30 @@ export function SessionControls({ snapshot }: { snapshot: Snapshot }) {
               +5 min
             </Button>
           </div>
-          <div className="control-group" role="group" aria-label="Extend the whole workshop">
-            <span className="group-label">Extend workshop</span>
+          <div className="more-row" role="group" aria-label="Add time to the workshop">
+            <span className="more-label">Whole workshop</span>
             <Button onClick={() => act({ type: 'extend_workshop', seconds: 300 })}>+5 min</Button>
             <Button onClick={() => act({ type: 'extend_workshop', seconds: 600 })}>+10 min</Button>
           </div>
-          <p className="hint">Extending a section moves its own deadline only; the workshop end time changes only with “Extend workshop”.</p>
-        </>
+          <p className="hint">Adding time to a section does not move the workshop end.</p>
+          <div className="more-row more-row-end">
+            <Button
+              tone="quiet"
+              onClick={() => {
+                act({ type: 'prev_section' });
+                setMore(false);
+              }}
+              disabled={idx <= 0}
+            >
+              Previous section
+            </Button>
+            {t.status === 'running' || t.status === 'paused' ? (
+              <ConfirmButton confirmLabel="End workshop now" onConfirm={() => act({ type: 'end' })}>
+                End workshop
+              </ConfirmButton>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       <ErrorNote error={task.error} />
     </section>

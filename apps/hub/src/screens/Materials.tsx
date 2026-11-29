@@ -29,7 +29,7 @@ function statusLine(ctx: WorkshopContext, now: number): string {
     case 'building':
       return `Claude is reading ${count}…`;
     case 'ready':
-      return `Ready · ${count} · updated ${timeAgo(ctx.updatedAt, now)}`;
+      return `Ready, ${count}, updated ${timeAgo(ctx.updatedAt, now)}`;
     case 'failed':
       return `Could not read the materials${ctx.error ? `: ${ctx.error}` : '.'}`;
   }
@@ -39,7 +39,7 @@ function statusLine(ctx: WorkshopContext, now: number): string {
  * Workshop context: the calendar event, its slides/docs and any links or notes the teacher adds.
  * Answer drafts are grounded only in these. The owner edits; a paired phone can view.
  */
-export function MaterialsScreen({ snapshot }: { snapshot: Snapshot }) {
+export function MaterialsSection({ snapshot }: { snapshot: Snapshot }) {
   const hub = useHub();
   const { config } = useHubState();
   const now = useLocalNow(10_000);
@@ -57,19 +57,16 @@ export function MaterialsScreen({ snapshot }: { snapshot: Snapshot }) {
   const remove = (id: string) => void mutate.run(() => hub.api.removeContextSource(wid, id));
 
   return (
-    <section className="screen" aria-labelledby="mt-title">
-      <div className="screen-head">
-        <h1 id="mt-title">Materials</h1>
+    <section className="plan-section" aria-labelledby="mt-title">
+      <div className="list-head">
+        <h2 id="mt-title">Materials</h2>
         {isOwner ? (
-          <Button onClick={() => void mutate.run(() => hub.api.rebuildContext(wid))} busy={mutate.pending} disabled={!ctx || ctx.sources.length === 0 || ctx.status === 'building'}>
+          <Button tone="quiet" className="btn-sm" onClick={() => void mutate.run(() => hub.api.rebuildContext(wid))} busy={mutate.pending} disabled={!ctx || ctx.sources.length === 0 || ctx.status === 'building'}>
             Rebuild
           </Button>
         ) : null}
       </div>
-      <p className="hint">
-        Suggested answers are drafted only from these materials. If the answer is not in them, Stagehand says so instead of guessing. Materials and linked
-        pages are sent to Anthropic's Claude to build a short brief.
-      </p>
+      <p className="hint">Answers are drafted only from these materials, which are sent to Anthropic's Claude to build a short brief.</p>
       <ErrorNote error={load.error && !ctx ? load.error : null} />
       {ctx ? (
         <>
@@ -79,11 +76,7 @@ export function MaterialsScreen({ snapshot }: { snapshot: Snapshot }) {
           <ErrorNote error={mutate.error} />
           {ctx.sources.length === 0 ? (
             <Empty title="No materials yet">
-              <p>
-                {isOwner
-                  ? 'Add links to slides, docs or web pages, or paste a note. Workshops created from Google Calendar bring their event description and attachments.'
-                  : 'The owner can add materials on the dashboard.'}
-              </p>
+              <p>{isOwner ? 'Add a link to slides, a doc or a web page, or paste a note.' : 'Add materials on the owner dashboard.'}</p>
             </Empty>
           ) : (
             <ul className="sources" aria-label="Sources">
@@ -93,12 +86,12 @@ export function MaterialsScreen({ snapshot }: { snapshot: Snapshot }) {
             </ul>
           )}
           {ctx.brief ? (
-            <details className="panel">
+            <details className="brief-more">
               <summary>Claude's brief of these materials</summary>
               <p className="brief">{ctx.brief}</p>
             </details>
           ) : null}
-          {isOwner ? <AddSource workshopId={wid} onAdded={setCtx} /> : <p className="note">Adding or removing materials requires the owner dashboard.</p>}
+          {isOwner ? <AddSource workshopId={wid} onAdded={setCtx} /> : <p className="muted">Adding or removing materials needs the owner dashboard.</p>}
         </>
       ) : load.pending ? (
         <p className="loading" role="status">
@@ -124,14 +117,12 @@ function SourceItem({ src, canEdit, onRemove, busy }: { src: ContextSource; canE
           )}
         </p>
         <p className="source-meta">
-          {SOURCE_KIND_NAME[src.kind]} · {src.manual ? 'added by you' : 'from the calendar event'}
-          {src.status === 'ok' && src.chars > 0 ? ` · ${src.chars.toLocaleString()} characters` : ''}
+          <span>
+            {SOURCE_KIND_NAME[src.kind]}, {src.manual ? 'added by you' : 'from the calendar event'}
+          </span>
+          {src.status === 'ok' && src.chars > 0 ? <span>{src.chars.toLocaleString()} characters</span> : null}
+          {state ? <span className={`tag ${src.status === 'failed' ? 'tag-warn' : ''}`}>{state}</span> : null}
         </p>
-        {state ? (
-          <p className="source-meta">
-            <span className={`badge ${src.status === 'failed' ? 'badge-warn' : ''}`}>{state}</span>
-          </p>
-        ) : null}
       </div>
       {canEdit ? (
         <Button tone="quiet" onClick={() => onRemove(src.id)} disabled={busy} aria-label={`Remove ${src.title || 'source'}`}>
@@ -157,7 +148,7 @@ function AddSource({ workshopId, onAdded }: { workshopId: string; onAdded: (c: W
   });
   return (
     <form
-      className="panel"
+      className="add-source"
       aria-labelledby="add-src-title"
       noValidate
       onSubmit={(e) => {
@@ -172,9 +163,9 @@ function AddSource({ workshopId, onAdded }: { workshopId: string; onAdded: (c: W
         void add.run(parsed.data);
       }}
     >
-      <h2 className="panel-title" id="add-src-title">
+      <h3 className="subhead" id="add-src-title">
         Add material
-      </h2>
+      </h3>
       <div className="segmented" role="radiogroup" aria-label="Kind of material">
         <label className={mode === 'link' ? 'is-on' : undefined}>
           <input type="radio" name="src-kind" checked={mode === 'link'} onChange={() => setMode('link')} />
@@ -186,7 +177,7 @@ function AddSource({ workshopId, onAdded }: { workshopId: string; onAdded: (c: W
         </label>
       </div>
       {mode === 'link' ? (
-        <Field label="Link address" hint="Slides, a doc, a README or any public web page. Google Drive links need the connected account to have access." error={fieldErr}>
+        <Field label="Link address" hint="Slides, a doc or any public page. Drive links need the connected Google account to have access." error={fieldErr}>
           {(id, d) => <input id={id} aria-describedby={d} type="url" inputMode="url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />}
         </Field>
       ) : (
@@ -194,14 +185,14 @@ function AddSource({ workshopId, onAdded }: { workshopId: string; onAdded: (c: W
           <Field label="Note title" error={fieldErr}>
             {(id, d) => <input id={id} aria-describedby={d} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />}
           </Field>
-          <Field label="Note text" hint={`${text.length.toLocaleString()}/${NOTE_TEXT_MAX.toLocaleString()} — e.g. setup steps, common errors and their fixes.`}>
+          <Field label="Note text" hint={`${text.length.toLocaleString()}/${NOTE_TEXT_MAX.toLocaleString()}. For example setup steps, common errors and their fixes.`}>
             {(id, d) => <textarea id={id} aria-describedby={d} rows={6} maxLength={NOTE_TEXT_MAX} value={text} onChange={(e) => setText(e.target.value)} />}
           </Field>
         </>
       )}
       <ErrorNote error={add.error} />
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={add.pending}>
+        <button type="submit" className="btn btn-plain" disabled={add.pending}>
           {add.pending ? 'Adding…' : mode === 'link' ? 'Add link' : 'Add note'}
         </button>
       </div>

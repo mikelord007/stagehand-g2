@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ClientKind, PairedClient, WorkshopSummary } from '@stagehand/shared';
-import type { HealthResponse } from '../api/client';
 import { AgendaForm, emptyDraft, validateDraft, type AgendaDraft, type DraftErrors } from '../components/AgendaForm';
 import { Button, ErrorNote, Field, LevelText, StatusMark, useTask } from '../components/ui';
 import { normalizeServerUrl } from '../config';
@@ -10,20 +9,24 @@ import { AI_DISCLOSURE } from './Settings';
 import { PairingCodeCard, isUsableClient } from './Pairing';
 import { CalendarScreen } from './Calendar';
 
-type StepId = 'connect' | 'auth' | 'workshop' | 'extension' | 'plugin' | 'test' | 'start';
+type StepId = 'connect' | 'auth' | 'workshop' | 'extension' | 'plugin' | 'ready';
 
 const STEP_NAME: Record<StepId, string> = {
   connect: 'Connect to server',
   auth: 'Sign in or pair',
-  workshop: 'Create workshop',
+  workshop: 'Choose a workshop',
   extension: 'Pair the extension',
-  plugin: 'Connect the phone plugin',
-  test: 'Connection test',
-  start: 'Start',
+  plugin: 'Connect the phone',
+  ready: 'Check and start',
 };
 
 function stepsFor(role: 'owner' | 'plugin'): StepId[] {
-  return role === 'owner' ? ['connect', 'auth', 'workshop', 'extension', 'plugin', 'test', 'start'] : ['connect', 'auth', 'test', 'start'];
+  return role === 'owner' ? ['connect', 'auth', 'workshop', 'extension', 'plugin', 'ready'] : ['connect', 'auth', 'ready'];
+}
+
+/** True when this page is served by the Stagehand server it would connect to. */
+function servedByServer(serverUrl: string): boolean {
+  return typeof location !== 'undefined' && Boolean(serverUrl) && normalizeServerUrl(serverUrl) === location.origin;
 }
 
 export function Onboarding() {
@@ -32,12 +35,35 @@ export function Onboarding() {
   const inPlugin = st.bridgeMode === 'sdk';
   const [role, setRole] = useState<'owner' | 'plugin'>(st.config.role ?? (inPlugin ? 'plugin' : 'owner'));
   const initial: StepId =
-    st.config.token && (st.config.workshopId || st.config.role === 'plugin') ? 'test' : st.config.token && st.config.role === 'owner' ? 'workshop' : 'connect';
+    st.config.token && (st.config.workshopId || st.config.role === 'plugin') ? 'ready' : st.config.token && st.config.role === 'owner' ? 'workshop' : 'connect';
   const [step, setStep] = useState<StepId>(initial);
   const steps = stepsFor(role);
   const idx = steps.indexOf(step);
   const next = () => setStep(steps[Math.min(idx + 1, steps.length - 1)]!);
   const back = () => setStep(steps[Math.max(idx - 1, 0)]!);
+
+  // Served by the Stagehand server itself: if it answers, there is nothing to ask about the server.
+  const firstServerUrl = useRef(st.config.serverUrl);
+  const [probing, setProbing] = useState(initial === 'connect' && servedByServer(st.config.serverUrl));
+  useEffect(() => {
+    if (!probing) return;
+    let cancelled = false;
+    hub
+      .apiFor(firstServerUrl.current)
+      .health()
+      .then(
+        () => {
+          if (!cancelled) setStep((s) => (s === 'connect' ? 'auth' : s));
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        if (!cancelled) setProbing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hub, probing]);
 
   // Devices are paired once to the account: a second workshop's setup must not ask again.
   const [devices, setDevices] = useState<PairedClient[] | null>(null);
@@ -62,46 +88,59 @@ export function Onboarding() {
   const pairedOf = (kind: ClientKind): PairedClient[] => (devices ?? []).filter((c) => c.kind === kind && isUsableClient(c));
   const alreadyPaired = (s: StepId) => (s === 'extension' || s === 'plugin') && pairedOf(s).length > 0;
 
+  const body = (s: StepId) => {
+    switch (s) {
+      case 'connect':
+        return probing ? (
+          <p className="muted" role="status">
+            Checking this server…
+          </p>
+        ) : (
+          <ConnectStep onDone={next} />
+        );
+      case 'auth':
+        return <AuthStep role={role} setRole={setRole} inPlugin={inPlugin} onDone={(r) => setStep(r === 'owner' ? 'workshop' : 'ready')} />;
+      case 'workshop':
+        return <WorkshopStep onDone={next} />;
+      case 'extension':
+      case 'plugin':
+        return <DeviceStep key={s} kind={s} devices={devices === null ? null : pairedOf(s)} onBack={back} onNext={next} />;
+      case 'ready':
+        return <ReadyStep onBack={role === 'owner' ? back : undefined} />;
+    }
+  };
+
   return (
     <main className="onboarding" id="main">
       <header className="onb-head">
         <p className="brand">Stagehand</p>
         <h1>Set up your workshop</h1>
-        <p className="lede">Chat complaints and repeated questions, condensed to one glanceable alert on your G2 glasses.</p>
+        <p className="lede">Chat problems and repeated questions, as one glanceable alert on your G2 glasses.</p>
       </header>
-      <ol className="stepper" aria-label="Setup steps">
-        {steps.map((s, i) => (
-          <li
-            key={s}
-            className={i === idx ? 'is-current' : i < idx || alreadyPaired(s) ? 'is-done' : undefined}
-            aria-current={i === idx ? 'step' : undefined}
-          >
-            <span className="step-num">{alreadyPaired(s) ? <>✓<span className="sr-only"> already done</span></> : i + 1}</span>
-            <span className="step-name">{STEP_NAME[s]}</span>
-          </li>
-        ))}
+      <ol className="steps-seq" aria-label="Setup steps">
+        {steps.map((s, i) => {
+          // A pairing step only earns its tick when a device really is paired, not by being passed.
+          const done = s === 'extension' || s === 'plugin' ? alreadyPaired(s) : i < idx;
+          return (
+            <li key={s} className={i === idx ? 'is-current' : done ? 'is-done' : undefined} aria-current={i === idx ? 'step' : undefined}>
+              <div className="step-head">
+                <span className="step-num">{done ? <>✓<span className="sr-only"> already done</span></> : i + 1}</span>
+                <h2 className="step-name">{STEP_NAME[s]}</h2>
+                {s === 'connect' && i < idx ? <span className="step-summary">{st.config.serverUrl}</span> : null}
+                {s === 'connect' && i < idx && !st.config.token ? (
+                  <Button tone="quiet" className="btn-sm" onClick={() => setStep('connect')}>
+                    Change server
+                  </Button>
+                ) : null}
+              </div>
+              {i === idx ? <div className="step-body">{body(s)}</div> : null}
+            </li>
+          );
+        })}
       </ol>
-      <section className="onb-body panel" aria-labelledby="step-title">
-        <h2 id="step-title" className="panel-title">
-          {idx + 1}. {STEP_NAME[step]}
-        </h2>
-        {step === 'connect' ? <ConnectStep onDone={next} /> : null}
-        {step === 'auth' ? <AuthStep role={role} setRole={setRole} inPlugin={inPlugin} onDone={(r) => setStep(r === 'owner' ? 'workshop' : 'test')} /> : null}
-        {step === 'workshop' ? <WorkshopStep onDone={next} /> : null}
-        {step === 'extension' || step === 'plugin' ? (
-          <DeviceStep key={step} kind={step} devices={devices === null ? null : pairedOf(step)} onBack={back} onNext={next} />
-        ) : null}
-        {step === 'test' ? (
-          <>
-            <ConnectionTest />
-            <StepNav onBack={role === 'owner' ? back : undefined} onNext={next} nextLabel="Continue" />
-          </>
-        ) : null}
-        {step === 'start' ? <StartStep /> : null}
-      </section>
-      {step !== 'connect' && step !== 'auth' ? (
+      {step !== 'connect' && step !== 'auth' && step !== 'ready' && hub.isReady() ? (
         <p className="onb-foot">
-          <Button tone="quiet" onClick={() => hub.updateConfig({ onboarded: true })} disabled={!hub.isReady()}>
+          <Button tone="quiet" onClick={() => hub.updateConfig({ onboarded: true })}>
             Skip to live view
           </Button>
         </p>
@@ -118,7 +157,7 @@ function DeviceStep({ kind, devices, onBack, onNext }: { kind: ClientKind; devic
         <p className="muted" role="status">
           Checking your paired devices…
         </p>
-        <StepNav onBack={onBack} onNext={onNext} nextLabel="Continue" />
+        <StepNav onBack={onBack} onNext={onNext} />
       </>
     );
   }
@@ -126,38 +165,36 @@ function DeviceStep({ kind, devices, onBack, onNext }: { kind: ClientKind; devic
     return (
       <>
         <p className="note note-ok" data-testid={`already-paired-${kind}`}>
-          <span aria-hidden="true">✓ </span>
-          Already paired: {devices.map((d) => d.label).join(', ')}. It follows whichever workshop you start, so there is nothing to do here.
+          Already paired: {devices.map((d) => d.label).join(', ')}. It follows whichever workshop you start.
         </p>
         <details className="pair-another">
           <summary>Pair another {kind === 'extension' ? 'browser' : 'phone'}</summary>
           <PairingCodeCard kind={kind} />
         </details>
-        <StepNav onBack={onBack} onNext={onNext} nextLabel="Continue" />
+        <StepNav onBack={onBack} onNext={onNext} />
       </>
     );
   }
   return (
     <>
-      <p className="muted">Pair once — the extension and phone follow whichever workshop you start.</p>
+      <p className="muted">Pair once. It follows whichever workshop you start, and you can also do this later in Settings.</p>
       <PairingCodeCard kind={kind} autoCreate />
-      <StepNav onBack={onBack} onNext={onNext} nextLabel="Continue" skip />
+      <StepNav onBack={onBack} onNext={onNext} />
     </>
   );
 }
 
-function StepNav({ onBack, onNext, nextLabel, skip }: { onBack?: () => void; onNext: () => void; nextLabel: string; skip?: boolean }) {
+function StepNav({ onBack, onNext }: { onBack?: () => void; onNext: () => void }) {
   return (
     <div className="form-actions">
+      <Button tone="primary" onClick={onNext}>
+        Continue
+      </Button>
       {onBack ? (
         <Button tone="quiet" onClick={onBack}>
           Back
         </Button>
       ) : null}
-      <Button tone="primary" onClick={onNext}>
-        {nextLabel}
-      </Button>
-      {skip ? <span className="muted">You can do this later under Pairing.</span> : null}
     </div>
   );
 }
@@ -167,19 +204,16 @@ export function ConnectStep({ onDone }: { onDone: () => void }) {
   const { config } = useHubState();
   const [url, setUrl] = useState(config.serverUrl);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [health, setHealth] = useState<HealthResponse | null>(null);
   const check = useTask(async (base: string) => {
-    const h = await hub.apiFor(base).health();
-    setHealth(h);
+    await hub.apiFor(base).health();
     hub.updateConfig({ serverUrl: base });
-    return h;
+    onDone();
   });
   return (
     <form
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        setHealth(null);
         const base = normalizeServerUrl(url);
         if (!base) {
           setFieldError('Enter a server address like http://192.168.1.20:8787 or https://stagehand.example.com');
@@ -189,31 +223,16 @@ export function ConnectStep({ onDone }: { onDone: () => void }) {
         void check.run(base);
       }}
     >
-      <Field
-        label="Stagehand server address"
-        error={fieldError}
-        hint="On a phone, “localhost” is the phone itself: use your computer's LAN address (e.g. http://192.168.1.20:8787) or an HTTPS tunnel."
-      >
+      <Field label="Stagehand server address" error={fieldError} hint="On a phone, “localhost” is the phone itself. Use your computer's LAN address or an HTTPS tunnel.">
         {(id, d) => (
           <input id={id} aria-describedby={d} type="url" inputMode="url" autoComplete="url" placeholder="http://192.168.1.20:8787" value={url} onChange={(e) => setUrl(e.target.value)} />
         )}
       </Field>
       <ErrorNote error={check.error} />
-      {health ? (
-        <p className="note note-ok" role="status">
-          Connected to Stagehand {health.version}. AI: {health.ai?.mode ?? 'unknown'}
-          {health.ai?.model ? ` (${health.ai.model})` : ''}.
-        </p>
-      ) : null}
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" disabled={check.pending}>
-          {check.pending ? 'Checking…' : 'Check connection'}
+          {check.pending ? 'Connecting…' : 'Connect'}
         </button>
-        {health ? (
-          <Button tone="primary" onClick={onDone}>
-            Continue
-          </Button>
-        ) : null}
       </div>
     </form>
   );
@@ -275,12 +294,12 @@ export function AuthStep({
         </Field>
       ) : (
         <>
-          <Field label="Plugin pairing code" error={fieldError} hint="Generate it on the owner dashboard under Pairing → Even Hub phone plugin.">
+          <Field label="Plugin pairing code" error={fieldError} hint="Generate it on the owner dashboard under Settings, Devices.">
             {(id, d) => (
               <input id={id} aria-describedby={d} autoComplete="one-time-code" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} />
             )}
           </Field>
-          <Field label="Name for this device" hint="Shown in the owner's paired-devices list.">
+          <Field label="Name for this device" hint="Shown in the owner's device list.">
             {(id, d) => <input id={id} aria-describedby={d} value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} />}
           </Field>
         </>
@@ -318,11 +337,7 @@ function WorkshopStep({ onDone }: { onDone: () => void }) {
     onDone();
   };
   return (
-    <div>
-      <details className="panel onboarding-calendar" open={list !== null && list.length === 0}>
-        <summary className="subhead">Import from Google Calendar</summary>
-        <CalendarScreen onOpenWorkshop={onDone} />
-      </details>
+    <div className="workshop-step">
       {list && list.length ? (
         <div className="existing">
           <h3 className="subhead">Use an existing workshop</h3>
@@ -331,21 +346,25 @@ function WorkshopStep({ onDone }: { onDone: () => void }) {
               <li key={s.workshop.id}>
                 <Button onClick={() => choose(s)}>{s.workshop.title}</Button>
                 <span className="muted">
-                  {Math.round(s.workshop.totalDurationSec / 60)} min · {s.workshop.sections.length} sections
+                  {Math.round(s.workshop.totalDurationSec / 60)} min, {s.workshop.sections.length} sections
                 </span>
               </li>
             ))}
           </ul>
-          <h3 className="subhead">Or create a new one</h3>
         </div>
       ) : null}
       <ErrorNote error={load.error} />
+      <details className="onboarding-calendar" open={list !== null && list.length === 0}>
+        <summary>Import from Google Calendar</summary>
+        <CalendarScreen onOpenWorkshop={onDone} />
+      </details>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void create.run();
         }}
       >
+        <h3 className="subhead">{list && list.length ? 'Or create a new one' : 'Create a workshop'}</h3>
         <AgendaForm draft={draft} onChange={setDraft} errors={errors} />
         <ErrorNote error={create.error} />
         <div className="form-actions">
@@ -383,36 +402,42 @@ export function ConnectionTest() {
       </ul>
       <p className={`note ${confirmed ? 'note-ok' : ''}`} data-testid="glasses-confirmation">
         {confirmed
-          ? 'Glasses rendering confirmed: the phone plugin reported a successful render through the Even SDK.'
-          : 'Glasses rendering not confirmed yet. A backend connection alone is not proof that the glasses show anything — open Stagehand in the Even app with the glasses connected.'}
+          ? 'Glasses rendering confirmed: the phone reported a successful render through the Even SDK.'
+          : 'Glasses rendering not confirmed yet. A server connection alone does not prove the glasses show anything: open Stagehand in the Even app with the glasses connected.'}
       </p>
       <p className="disclosure">{AI_DISCLOSURE}</p>
     </div>
   );
 }
 
-function StartStep() {
+/** Last step: the connection checks, then one way forward. */
+function ReadyStep({ onBack }: { onBack?: () => void }) {
   const hub = useHub();
   const st = useHubState();
   const start = useTask(async () => {
     await hub.act({ type: 'start' });
     hub.updateConfig({ onboarded: true });
   });
-  const ready = st.snapshot?.session.status === 'ready';
+  const canStart = st.snapshot?.session.status === 'ready';
   return (
-    <div>
-      <p>You are set. The glasses show the countdown, the current section and its cue, and one alert at a time.</p>
+    <>
+      <ConnectionTest />
       <ErrorNote error={start.error} />
       <div className="form-actions">
-        {ready ? (
+        {canStart ? (
           <Button tone="primary" onClick={() => void start.run()} busy={start.pending}>
-            Start workshop now
+            Start workshop
           </Button>
         ) : null}
-        <Button tone={ready ? 'plain' : 'primary'} onClick={() => hub.updateConfig({ onboarded: true })}>
+        <Button tone={canStart ? 'plain' : 'primary'} onClick={() => hub.updateConfig({ onboarded: true })}>
           Open live view
         </Button>
+        {onBack ? (
+          <Button tone="quiet" onClick={onBack}>
+            Back
+          </Button>
+        ) : null}
       </div>
-    </div>
+    </>
   );
 }

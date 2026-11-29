@@ -1,214 +1,321 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, SensitivitySettings, type Snapshot } from '@stagehand/shared';
-import { ApiRequestError } from '../api/client';
+import { ApiRequestError, describeError } from '../api/client';
 import { aiStatus } from '../status';
-import { Button, ConfirmButton, ErrorNote, Field, StatusMark, useTask } from '../components/ui';
+import { Button, ConfirmButton, ErrorNote, StatusMark, Switch } from '../components/ui';
 import { useHub, useHubState } from '../store/context';
+import { DataSection } from './Data';
+import { DevicesSection } from './Pairing';
 
 type NumKey = {
   [K in keyof SensitivitySettings]: SensitivitySettings[K] extends number ? K : never;
 }[keyof SensitivitySettings];
 
-const NUMBER_FIELDS: { key: NumKey; label: string; hint: string; min: number; max: number; group: string }[] = [
-  { group: 'Session problems (audio, video, screen share)', key: 'sessionProblemMinAuthors', label: 'Distinct people needed', hint: 'How many different people must report the same problem before you are alerted.', min: 1, max: 20 },
-  { group: 'Session problems (audio, video, screen share)', key: 'sessionProblemWindowSec', label: '…within this many seconds', hint: 'Reports older than this window are not counted together.', min: 10, max: 600 },
-  { group: 'Shared blockers (same error or step failing)', key: 'blockerMinAuthors', label: 'Distinct people needed', hint: 'How many people must be stuck on the same thing.', min: 2, max: 50 },
-  { group: 'Shared blockers (same error or step failing)', key: 'blockerWindowSec', label: '…within this many seconds', hint: 'Time window for grouping blocker messages.', min: 10, max: 1800 },
-  { group: 'Repeated questions', key: 'repeatedQuestionMinAuthors', label: 'Distinct people needed', hint: 'How many people must ask essentially the same question.', min: 2, max: 50 },
-  { group: 'Repeated questions', key: 'repeatedQuestionWindowSec', label: '…within this many seconds', hint: 'Time window for matching repeated questions.', min: 30, max: 3600 },
-  { group: 'Quiet periods', key: 'ackCooldownSec', label: 'After Acknowledge, stay quiet for (seconds)', hint: 'The same issue only alerts again after this long and only with new messages.', min: 0, max: 3600 },
-  { group: 'Quiet periods', key: 'dismissCooldownSec', label: 'After Dismiss, stay quiet for (seconds)', hint: 'Dismissed issues need this long plus new evidence before they come back.', min: 0, max: 7200 },
+interface NumField {
+  key: NumKey;
+  /** Accessible name of the input (the visible sentence around it is the label for sighted users). */
+  label: string;
+  min: number;
+  max: number;
+}
+
+/** One sentence per rule: "<name>: alert when [people] <verb> within [seconds] seconds". */
+const RULES: { name: string; verb: string; people: NumField; window: NumField }[] = [
+  {
+    name: 'Audio, video or screen problems',
+    verb: 'people report it within',
+    people: { key: 'sessionProblemMinAuthors', label: 'Audio, video or screen problems: people', min: 1, max: 20 },
+    window: { key: 'sessionProblemWindowSec', label: 'Audio, video or screen problems: seconds', min: 10, max: 600 },
+  },
+  {
+    name: 'Shared blockers',
+    verb: 'people are stuck on the same thing within',
+    people: { key: 'blockerMinAuthors', label: 'Shared blockers: people', min: 2, max: 50 },
+    window: { key: 'blockerWindowSec', label: 'Shared blockers: seconds', min: 10, max: 1800 },
+  },
+  {
+    name: 'Repeated questions',
+    verb: 'people ask the same thing within',
+    people: { key: 'repeatedQuestionMinAuthors', label: 'Repeated questions: people', min: 2, max: 50 },
+    window: { key: 'repeatedQuestionWindowSec', label: 'Repeated questions: seconds', min: 30, max: 3600 },
+  },
 ];
+const ACK: NumField = { key: 'ackCooldownSec', label: 'Quiet after Acknowledge: seconds', min: 0, max: 3600 };
+const DISMISS: NumField = { key: 'dismissCooldownSec', label: 'Quiet after Dismiss: seconds', min: 0, max: 7200 };
+const NUMBER_FIELDS: NumField[] = [...RULES.flatMap((r) => [r.people, r.window]), ACK, DISMISS];
+
+/** Wait this long after the last change before saving. */
+export const SETTINGS_SAVE_DELAY_MS = 600;
 
 export const AI_DISCLOSURE =
   "Chat text from the captured meeting is sent to your Stagehand server and, when AI is enabled, to Anthropic's Claude (the configured AI provider) to classify and group messages. " +
   'If you connect Google Calendar or add materials, calendar event details, the Drive files linked or attached to them and the web pages you link are also sent to Claude to detect workshops, propose an agenda and draft answers. ' +
   'Student messages are treated as untrusted data; the AI cannot take actions, and nothing is posted to the meeting chat unless you approve it.';
 
-export function SettingsScreen({ snapshot }: { snapshot: Snapshot }) {
+function fromWorkshop(s: SensitivitySettings): SensitivitySettings {
+  return { ...DEFAULT_SETTINGS, ...s };
+}
+
+function validate(form: SensitivitySettings, raw: Record<string, string>): { errors: Record<string, string>; settings: SensitivitySettings | null } {
+  const errors: Record<string, string> = {};
+  const next = { ...form };
+  for (const f of NUMBER_FIELDS) {
+    const n = Number(raw[f.key] ?? String(form[f.key]));
+    if (!Number.isInteger(n) || n < f.min || n > f.max) errors[f.key] = `Whole number from ${f.min} to ${f.max}.`;
+    else next[f.key] = n;
+  }
+  if (Object.keys(errors).length) return { errors, settings: null };
+  const parsed = SensitivitySettings.safeParse(next);
+  return parsed.success ? { errors, settings: parsed.data } : { errors: { form: 'Some values are out of range.' }, settings: null };
+}
+
+/**
+ * Settings, plus the account's devices and the stored data. Workshop settings save by themselves;
+ * the sections that need a run show `waiting` until there is one.
+ */
+export function SettingsScreen({ snapshot, waiting }: { snapshot: Snapshot | null; waiting?: ReactNode }) {
   const hub = useHub();
   const { config } = useHubState();
-  const w = snapshot.workshop;
-  const [form, setForm] = useState<SensitivitySettings>({ ...DEFAULT_SETTINGS, ...w.settings });
-  const [raw, setRaw] = useState<Record<string, string>>({});
-  const [dirty, setDirty] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!dirty) {
-      setForm({ ...DEFAULT_SETTINGS, ...w.settings });
-      setRaw({});
-    }
-  }, [w.settings, dirty]);
-  const save = useTask(async (settings: SensitivitySettings) => {
-    await hub.api.patchWorkshop(w.id, { settings, expectedRevision: w.revision });
-    setDirty(false);
-    setSaved(true);
-    await hub.refresh();
-  });
-  const conflict = save.errorObj instanceof ApiRequestError && save.errorObj.status === 409;
-  const ai = aiStatus(snapshot);
-  let lastGroup = '';
-
-  const submit = () => {
-    setSaved(false);
-    const errs: Record<string, string> = {};
-    const next = { ...form };
-    for (const f of NUMBER_FIELDS) {
-      const v = raw[f.key] ?? String(form[f.key]);
-      const n = Number(v);
-      if (!Number.isInteger(n) || n < f.min || n > f.max) errs[f.key] = `Whole number from ${f.min} to ${f.max}.`;
-      else next[f.key] = n;
-    }
-    setFieldErr(errs);
-    if (Object.keys(errs).length) return;
-    const parsed = SensitivitySettings.safeParse(next);
-    if (!parsed.success) {
-      save.setError('Some values are out of range.');
-      return;
-    }
-    void save.run(parsed.data);
-  };
-
+  const isOwner = config.role === 'owner';
   return (
-    <section className="screen" aria-labelledby="st-title">
+    <section className="screen settings" aria-labelledby="st-title">
       <div className="screen-head">
         <h1 id="st-title">Settings</h1>
       </div>
-
-      <section className="panel" aria-labelledby="ai-title">
-        <h2 className="panel-title" id="ai-title">
-          AI classification
-        </h2>
-        <p className="disclosure">{AI_DISCLOSURE}</p>
-        <p className="ai-state">
-          <StatusMark level={ai.level} /> Current mode: <strong>{ai.text}</strong>
-          {ai.detail ? ` — ${ai.detail}` : ''}
-        </p>
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={form.aiEnabled}
-            onChange={(e) => {
-              setForm({ ...form, aiEnabled: e.target.checked });
-              setDirty(true);
-            }}
-          />
-          <span>Use AI to group messages (rules always run; with AI off, only deterministic rules classify chat)</span>
-        </label>
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={form.draftAnswers}
-            disabled={!form.aiEnabled}
-            onChange={(e) => {
-              setForm({ ...form, draftAnswers: e.target.checked });
-              setDirty(true);
-            }}
-          />
-          <span>
-            Draft answers for repeated questions and shared blockers from this workshop's materials (needs AI). You review every draft; nothing is posted to
-            the meeting chat until you press Post to chat.
-          </span>
-        </label>
-        <p className="hint">These switches are saved with “Save settings” below.</p>
-      </section>
-
-      <form
-        className="panel"
-        aria-labelledby="sens-title"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <h2 className="panel-title" id="sens-title">
-          Alert sensitivity
-        </h2>
-        <p className="hint">Fewer people or longer windows mean more alerts. Counts use distinct display names, which are not verified identities.</p>
-        {NUMBER_FIELDS.map((f) => {
-          const header = f.group !== lastGroup ? <h3 className="subhead">{f.group}</h3> : null;
-          lastGroup = f.group;
-          return (
-            <div key={f.key}>
-              {header}
-              <Field label={f.label} hint={f.hint} error={fieldErr[f.key]}>
-                {(id, d) => (
-                  <input
-                    id={id}
-                    aria-describedby={d}
-                    className="narrow"
-                    inputMode="numeric"
-                    value={raw[f.key] ?? String(form[f.key])}
-                    onChange={(e) => {
-                      setRaw({ ...raw, [f.key]: e.target.value });
-                      setDirty(true);
-                    }}
-                  />
-                )}
-              </Field>
-            </div>
-          );
-        })}
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={form.ordinaryQuestionsOnGlasses}
-            onChange={(e) => {
-              setForm({ ...form, ordinaryQuestionsOnGlasses: e.target.checked });
-              setDirty(true);
-            }}
-          />
-          <span>Show single ordinary questions on the glasses (otherwise they appear here only)</span>
-        </label>
-        {conflict ? (
-          <ErrorNote error="Settings were changed elsewhere since this page loaded. Reload to see the latest values.">
-            {' '}
-            <Button
-              tone="quiet"
-              onClick={() => {
-                setDirty(false);
-                save.setError(null);
-              }}
-            >
-              Reload settings
-            </Button>
-          </ErrorNote>
-        ) : (
-          <ErrorNote error={save.error} />
-        )}
-        <div className="form-actions">
-          <button type="submit" className="btn btn-primary" disabled={!dirty || save.pending}>
-            {save.pending ? 'Saving…' : 'Save settings'}
-          </button>
-          {saved ? <span role="status">Settings saved.</span> : null}
+      {snapshot ? <WorkshopSettings key={snapshot.workshop.id} snapshot={snapshot} /> : <div className="set-waiting">{waiting}</div>}
+      {/* Pairing codes and the device list are owner-only endpoints. */}
+      {isOwner ? <DevicesSection /> : null}
+      {snapshot ? <DataSection snapshot={snapshot} /> : null}
+      <section className="set-section" aria-labelledby="dev-title">
+        <div className="set-intro">
+          <h2 id="dev-title">This device</h2>
         </div>
-      </form>
-
-      <section className="panel" aria-labelledby="dev-title">
-        <h2 className="panel-title" id="dev-title">
-          This device
-        </h2>
-        <dl className="facts">
-          <div>
-            <dt>Server</dt>
-            <dd>{config.serverUrl}</dd>
-          </div>
-          <div>
-            <dt>Signed in as</dt>
-            <dd>{config.role === 'owner' ? 'Owner (full access)' : 'Paired plugin (follows your active workshop)'}</dd>
-          </div>
-        </dl>
-        <ConfirmButton
-          confirmLabel={config.role === 'owner' ? 'Sign out now' : 'Forget pairing'}
-          onConfirm={() => {
-            if (config.role === 'owner') void hub.api.logout().catch(() => undefined);
-            hub.forgetDevice();
-          }}
-        >
-          {config.role === 'owner' ? 'Sign out' : 'Unpair this phone'}
-        </ConfirmButton>
+        <div className="set-body">
+          <dl className="facts">
+            <div>
+              <dt>Server</dt>
+              <dd>{config.serverUrl}</dd>
+            </div>
+            <div>
+              <dt>Signed in as</dt>
+              <dd>{isOwner ? 'Owner (full access)' : 'Paired phone (follows the active workshop)'}</dd>
+            </div>
+          </dl>
+          <ConfirmButton
+            confirmLabel={isOwner ? 'Sign out now' : 'Forget pairing'}
+            onConfirm={() => {
+              if (isOwner) void hub.api.logout().catch(() => undefined);
+              hub.forgetDevice();
+            }}
+          >
+            {isOwner ? 'Sign out' : 'Unpair this phone'}
+          </ConfirmButton>
+        </div>
       </section>
     </section>
+  );
+}
+
+/** AI switches and alert sensitivity for one workshop. Every change is saved after a short pause. */
+function WorkshopSettings({ snapshot }: { snapshot: Snapshot }) {
+  const hub = useHub();
+  const w = snapshot.workshop;
+  const [form, setForm] = useState<SensitivitySettings>(() => fromWorkshop(w.settings));
+  const [raw, setRaw] = useState<Record<string, string>>({});
+  // `edit` counts user changes; everything up to `savedEdit` is on the server.
+  const [edit, setEdit] = useState(0);
+  const [savedEdit, setSavedEdit] = useState(0);
+  const [failedEdit, setFailedEdit] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<{ text: string; conflict: boolean } | null>(null);
+  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const dirty = edit !== savedEdit;
+
+  /** The workshop revision this form reflects. */
+  const known = useRef(w.revision);
+  const latest = useRef(w);
+  latest.current = w;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  /** The change waiting for the debounce, so it can still be sent if the screen closes first. */
+  const queued = useRef<SensitivitySettings | null>(null);
+
+  // Follow remote changes while there are no unsaved edits here.
+  useEffect(() => {
+    if (w.revision <= known.current || dirtyRef.current) return;
+    known.current = w.revision;
+    setForm(fromWorkshop(w.settings));
+    setRaw({});
+  }, [w.revision, w.settings]);
+
+  const send = (settings: SensitivitySettings) =>
+    hub.api.patchWorkshop(w.id, { settings, expectedRevision: Math.max(known.current, latest.current.revision) });
+
+  useEffect(() => {
+    if (!dirty || saving || failedEdit === edit) return;
+    const v = validate(form, raw);
+    setFieldErr(v.errors);
+    queued.current = v.settings;
+    if (!v.settings) return;
+    const settings = v.settings;
+    const at = edit;
+    const t = setTimeout(() => {
+      queued.current = null;
+      setSaving(true);
+      setError(null);
+      send(settings)
+        .then((r) => {
+          known.current = r.workshop.revision;
+          setSavedEdit((s) => Math.max(s, at));
+          void hub.refresh();
+        })
+        .catch((e: unknown) => {
+          setFailedEdit(at);
+          setError({ text: describeError(e), conflict: e instanceof ApiRequestError && e.status === 409 });
+        })
+        .finally(() => setSaving(false));
+    }, SETTINGS_SAVE_DELAY_MS);
+    return () => clearTimeout(t);
+    // `form` and `raw` only change together with `edit`.
+  }, [edit, savedEdit, saving, failedEdit]);
+
+  // Leaving the screen inside the pause must not lose the change.
+  useEffect(
+    () => () => {
+      const settings = queued.current;
+      if (!settings) return;
+      send(settings).then(
+        () => void hub.refresh(),
+        (e: unknown) => hub.notify('error', `Settings were not saved: ${describeError(e)}`),
+      );
+    },
+    [],
+  );
+
+  const change = (patch: Partial<SensitivitySettings>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setEdit((e) => e + 1);
+  };
+  const reload = () => {
+    known.current = latest.current.revision;
+    setForm(fromWorkshop(latest.current.settings));
+    setRaw({});
+    setFieldErr({});
+    setError(null);
+    setFailedEdit(null);
+    setSavedEdit(edit);
+  };
+  const num = (f: NumField) => (
+    <input
+      className="num"
+      inputMode="numeric"
+      aria-label={f.label}
+      aria-invalid={fieldErr[f.key] ? true : undefined}
+      value={raw[f.key] ?? String(form[f.key])}
+      onChange={(e) => {
+        setRaw((r) => ({ ...r, [f.key]: e.target.value }));
+        setEdit((n) => n + 1);
+      }}
+    />
+  );
+  const rowError = (...fields: NumField[]) => {
+    const bad = fields.find((f) => fieldErr[f.key]);
+    return bad ? (
+      <p className="field-error" role="alert">
+        {bad.label}. {fieldErr[bad.key]}
+      </p>
+    ) : null;
+  };
+  const ai = aiStatus(snapshot);
+  const invalid = Object.keys(fieldErr).length > 0;
+  const state = saving ? 'Saving…' : error ? 'Not saved' : dirty ? (invalid ? 'Not saved yet' : '') : savedEdit > 0 ? 'Saved' : '';
+
+  return (
+    <>
+      <p className={`save-state ${error ? 'is-error' : ''}`} role="status" data-testid="save-state">
+        {state}
+      </p>
+      {error ? (
+        <ErrorNote error={error.conflict ? 'Settings were changed elsewhere, so this change was not saved.' : `Could not save: ${error.text}`}>
+          {' '}
+          {error.conflict ? (
+            <Button tone="quiet" className="btn-sm" onClick={reload}>
+              Reload settings
+            </Button>
+          ) : (
+            <Button tone="quiet" className="btn-sm" onClick={() => setFailedEdit(null)}>
+              Try again
+            </Button>
+          )}
+        </ErrorNote>
+      ) : null}
+
+      <section className="set-section" aria-labelledby="ai-title">
+        <div className="set-intro">
+          <h2 id="ai-title">AI</h2>
+          <p className="ai-state">
+            <StatusMark level={ai.level} /> Now: <strong>{ai.text}</strong>
+          </p>
+        </div>
+        <div className="set-body">
+          <Switch
+            label="Use AI to group messages"
+            hint="Rules always run. With AI off, only the rules sort the chat."
+            checked={form.aiEnabled}
+            onChange={(v) => change({ aiEnabled: v })}
+          />
+          <Switch
+            label="Draft answers from your materials"
+            hint="Needs AI. Nothing is posted until you press Post to chat."
+            checked={form.draftAnswers}
+            disabled={!form.aiEnabled}
+            onChange={(v) => change({ draftAnswers: v })}
+          />
+          {ai.detail ? <p className="hint">{ai.detail}</p> : null}
+          <details className="disclosure-more">
+            <summary>What is sent to the AI?</summary>
+            <p className="disclosure">{AI_DISCLOSURE}</p>
+          </details>
+        </div>
+      </section>
+
+      <section className="set-section" aria-labelledby="sens-title">
+        <div className="set-intro">
+          <h2 id="sens-title">Alerts</h2>
+          <p className="hint">Fewer people or a longer time means more alerts. People are counted by display name, which is not a verified identity.</p>
+        </div>
+        <div className="set-body">
+          <ul className="rules">
+            {RULES.map((r) => (
+              <li key={r.name} className="rule">
+                <p className="rule-name">{r.name}</p>
+                <p className="sentence">
+                  Alert when {num(r.people)} {r.verb} {num(r.window)} seconds.
+                </p>
+                {rowError(r.people, r.window)}
+              </li>
+            ))}
+            <li className="rule">
+              <p className="rule-name">Quiet periods</p>
+              <p className="sentence">
+                Stay quiet for {num(ACK)} seconds after Acknowledge and {num(DISMISS)} seconds after Dismiss.
+              </p>
+              {rowError(ACK, DISMISS)}
+            </li>
+          </ul>
+          {fieldErr.form ? (
+            <p className="field-error" role="alert">
+              {fieldErr.form}
+            </p>
+          ) : null}
+          <Switch
+            label="Show single questions on the glasses"
+            hint="Otherwise they stay in this app."
+            checked={form.ordinaryQuestionsOnGlasses}
+            onChange={(v) => change({ ordinaryQuestionsOnGlasses: v })}
+          />
+        </div>
+      </section>
+    </>
   );
 }

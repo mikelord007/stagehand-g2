@@ -30,7 +30,8 @@ function QuestionItem({ q }: { q: SavedQuestion }) {
     <li className="question" data-testid="question">
       <p className="question-text">{q.text}</p>
       <p className="question-meta">
-        {askers ? `Asked by ${askers} ${askers === 1 ? 'person' : 'people'} · ` : ''}saved {timeAgo(q.createdAt)}
+        {askers ? <span>{`Asked by ${askers} ${askers === 1 ? 'person' : 'people'}`}</span> : null}
+        <span>Saved {timeAgo(q.createdAt)}</span>
       </p>
       {q.evidence.length ? (
         <details>
@@ -45,7 +46,7 @@ function QuestionItem({ q }: { q: SavedQuestion }) {
           </Button>
         ) : null}
         {q.status === 'open' ? (
-          <Button onClick={() => void task.run('deferred')} disabled={task.pending}>
+          <Button tone="quiet" onClick={() => void task.run('deferred')} disabled={task.pending}>
             Defer
           </Button>
         ) : null}
@@ -76,20 +77,19 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
     <section className="screen" aria-labelledby="q-title">
       <div className="screen-head">
         <h1 id="q-title">Saved questions</h1>
-        <Button onClick={() => void exportTask.run()} busy={exportTask.pending}>
+        <Button tone="quiet" onClick={() => void exportTask.run()} busy={exportTask.pending} title="Download open and deferred questions as Markdown">
           Export unresolved
         </Button>
       </div>
-      <p className="hint">Questions are never marked answered automatically. Export downloads open and deferred questions as Markdown.</p>
       <ErrorNote error={exportTask.error} />
-      <div className="tabs" role="tablist" aria-label="Filter questions">
+      <div className="segmented" role="tablist" aria-label="Filter questions">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             type="button"
             role="tab"
             aria-selected={filter === f.id}
-            className={`tab ${filter === f.id ? 'is-active' : ''}`}
+            className={`seg ${filter === f.id ? 'is-on' : ''}`}
             onClick={() => setFilter(f.id)}
           >
             {f.label} <span className="count">{counts[f.id]}</span>
@@ -98,7 +98,7 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
       </div>
       {list.length === 0 ? (
         <Empty title={filter === 'open' ? 'No open questions' : `No ${filter} questions`}>
-          {filter === 'open' ? <p>Use “Save question” on an alert, here or on the glasses, to keep it for later.</p> : null}
+          {filter === 'open' ? <p>Press Save question on an alert to keep it for later.</p> : null}
         </Empty>
       ) : (
         <ul className="questions">

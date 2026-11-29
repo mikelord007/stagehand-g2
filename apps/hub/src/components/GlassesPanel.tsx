@@ -31,14 +31,19 @@ export function GlassesScreen({ controller }: { controller: GlassesController })
   );
 }
 
+/** Desktop only: the same page text in a browser box. Always labelled as a preview, never as the real display. */
 export function GlassesPreview({ controller }: { controller: GlassesController }) {
   const send = (i: GlassesInput) => void controller.handleInput(i);
   return (
-    <section className="panel glasses-preview" aria-label="Glasses preview">
-      <h2 className="panel-title">Glasses preview</h2>
-      <p className="preview-label" data-testid="preview-label">
-        Browser preview — not the Even SDK / not real glasses rendering
-      </p>
+    <section className="glasses-preview" aria-labelledby="g2-title">
+      <div className="glasses-head">
+        <h2 className="subhead" id="g2-title">
+          On the glasses
+        </h2>
+        <p className="preview-label" data-testid="preview-label">
+          Browser preview, not real glasses
+        </p>
+      </div>
       <div
         className="g2-wrap"
         tabIndex={0}
@@ -54,15 +59,16 @@ export function GlassesPreview({ controller }: { controller: GlassesController }
       >
         <GlassesScreen controller={controller} />
       </div>
-      <div className="preview-pad" role="group" aria-label="Emulated glasses gestures">
-        <Button onClick={() => send({ type: 'up' })}>Scroll up</Button>
-        <Button onClick={() => send({ type: 'down' })}>Scroll down</Button>
-        <Button tone="primary" onClick={() => send({ type: 'click' })}>
-          Tap
-        </Button>
-        <Button onClick={() => send({ type: 'double' })}>Double-tap</Button>
-      </div>
-      <p className="hint">Same state machine as the real renderer: scroll moves the selection, tap runs it, double-tap goes back (or exits on the home page).</p>
+      <details className="try-controls">
+        <summary>Try the controls</summary>
+        <div className="preview-pad" role="group" aria-label="Emulated glasses gestures">
+          <Button onClick={() => send({ type: 'up' })}>Scroll up</Button>
+          <Button onClick={() => send({ type: 'down' })}>Scroll down</Button>
+          <Button onClick={() => send({ type: 'click' })}>Tap</Button>
+          <Button onClick={() => send({ type: 'double' })}>Double-tap</Button>
+        </div>
+        <p className="hint">Scroll moves the selection, tap runs it, double-tap goes back. These act on the real workshop.</p>
+      </details>
     </section>
   );
 }
@@ -73,22 +79,30 @@ export function GlassesSdkPanel({ controller }: { controller: GlassesController 
   const g = st.glasses;
   const ok = isGlassesConfirmed(g);
   return (
-    <section className="panel" aria-label="Glasses">
-      <h2 className="panel-title">Glasses</h2>
+    <section className="glasses-sdk" aria-labelledby="g2-title">
+      <h2 className="subhead" id="g2-title">
+        Glasses
+      </h2>
       <dl className="facts">
         <div>
           <dt>Rendering</dt>
           <dd data-testid="sdk-render-state">
-            {g?.lastRenderOk === false ? 'Failed — the Even SDK rejected the last page' : ok ? 'Confirmed through the Even SDK' : 'Waiting for first render'}
+            {g?.lastRenderOk === false ? 'Failed: the Even SDK rejected the last page' : ok ? 'Confirmed through the Even SDK' : 'Waiting for first render'}
           </dd>
         </div>
         <div>
           <dt>Glasses link</dt>
-          <dd>{g?.connectType ?? 'unknown'}{g?.model ? ` · ${g.model.toUpperCase()}` : ''}</dd>
+          <dd>
+            {g?.connectType ?? 'unknown'}
+            {g?.model ? `, ${g.model.toUpperCase()}` : ''}
+          </dd>
         </div>
         <div>
           <dt>Battery</dt>
-          <dd>{g?.batteryLevel != null ? `${g.batteryLevel}%` : 'unknown'}{g?.isWearing === false ? ' · not worn' : ''}</dd>
+          <dd>
+            {g?.batteryLevel != null ? `${g.batteryLevel}%` : 'unknown'}
+            {g?.isWearing === false ? ', not worn' : ''}
+          </dd>
         </div>
         <div>
           <dt>Last render</dt>

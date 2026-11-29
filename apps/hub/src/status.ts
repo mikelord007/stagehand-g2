@@ -134,3 +134,44 @@ export function materialsStatus(s: Snapshot | null): StatusItem {
 export function allStatuses(st: HubState, now = Date.now()): StatusItem[] {
   return [captureStatus(st.snapshot), backendStatus(st, now), aiStatus(st.snapshot), pluginStatus(st.snapshot), glassesStatus(st.snapshot, st.glasses)];
 }
+
+export interface StatusSummary {
+  /** Nothing needs the teacher's attention. */
+  allSet: boolean;
+  /** Short reassurance shown next to "All set". */
+  headline: string;
+  /** The items worth a chip, most serious first. */
+  attention: StatusItem[];
+  worst: Level;
+}
+
+const SHORT_LABEL: Record<StatusItem['key'], string> = { capture: 'Chat', backend: 'Server', ai: 'AI', plugin: 'Phone', glasses: 'Glasses', materials: 'Materials' };
+const LEVEL_RANK: Record<Level, number> = { error: 0, warn: 1, unknown: 2, ok: 3 };
+
+/** Compact chip wording, e.g. "Chat: not connected", "AI: rules only", "Glasses: preview only". */
+export function chipText(i: StatusItem): string {
+  const short = SHORT_LABEL[i.key];
+  let text = i.text;
+  if (text.toLowerCase().startsWith(`${short.toLowerCase()} `)) text = text.slice(short.length + 1);
+  return `${short}: ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+}
+
+/**
+ * One quiet line instead of six cells: everything that is fine stays silent.
+ * Materials are informational (only a failed read is worth a chip), and an
+ * unconfirmed glasses render is implied while no phone is connected.
+ */
+export function summariseStatuses(items: StatusItem[]): StatusSummary {
+  const by = (k: StatusItem['key']) => items.find((i) => i.key === k);
+  const phoneOk = by('plugin')?.level === 'ok';
+  const attention = items
+    .filter((i) => {
+      if (i.level === 'ok') return false;
+      if (i.key === 'materials') return i.level === 'warn' || i.level === 'error';
+      if (i.key === 'glasses' && !phoneOk && i.level === 'unknown') return false;
+      return true;
+    })
+    .sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]);
+  const worst = attention[0]?.level ?? 'ok';
+  return { allSet: attention.length === 0, headline: 'Chat live, glasses on', attention, worst };
+}

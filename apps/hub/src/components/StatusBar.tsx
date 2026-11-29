@@ -1,25 +1,60 @@
 import { useHub, useHubState, useLocalNow } from '../store/context';
-import { allStatuses, materialsStatus } from '../status';
+import { allStatuses, chipText, materialsStatus, summariseStatuses } from '../status';
 import { Button, LevelText, StatusMark, timeAgo } from './ui';
 
-export function StatusBar() {
+/**
+ * One quiet status line. When everything works it says "All set"; otherwise only the
+ * items that need attention appear as chips. The full six-item detail opens from the line.
+ */
+export function StatusLine() {
   const st = useHubState();
   const now = useLocalNow(2000);
   // Materials is informational only, so it is not part of the onboarding connection test.
   const items = [...allStatuses(st, now), materialsStatus(st.snapshot)];
+  const sum = summariseStatuses(items);
+  const spoken = sum.allSet ? `All set. ${sum.headline}.` : `Needs attention: ${sum.attention.map(chipText).join(', ')}.`;
   return (
-    <ul className="statusbar" aria-label="System status">
-      {items.map((i) => (
-        <li key={i.key} className={`status status-${i.level}`} title={i.detail} data-testid={`status-${i.key}`}>
-          <StatusMark level={i.level} />
-          <span className="status-label">{i.label}</span>
-          <span className="status-text">
-            <LevelText level={i.level} />
-            {i.text}
+    <div className="statusline-wrap">
+      <details className="statusline">
+        <summary data-testid="status-summary">
+          {sum.allSet ? (
+            <span className="status-allset">
+              <StatusMark level="ok" />
+              <strong>All set</strong>
+              <span className="status-headline">{sum.headline}</span>
+            </span>
+          ) : (
+            <span className="chips">
+              {sum.attention.map((i) => (
+                <span key={i.key} className={`chip chip-${i.level}`} data-testid={`chip-${i.key}`}>
+                  <StatusMark level={i.level} />
+                  {chipText(i)}
+                </span>
+              ))}
+            </span>
+          )}
+          <span className="statusline-more">
+            <span>Status details</span>
           </span>
-        </li>
-      ))}
-    </ul>
+        </summary>
+        <ul className="status-detail" aria-label="System status">
+          {items.map((i) => (
+            <li key={i.key} className={`status status-${i.level}`} data-testid={`status-${i.key}`}>
+              <StatusMark level={i.level} />
+              <span className="status-label">{i.label}</span>
+              <span className="status-text">
+                <LevelText level={i.level} />
+                {i.text}
+              </span>
+              {i.detail ? <span className="status-note">{i.detail}</span> : null}
+            </li>
+          ))}
+        </ul>
+      </details>
+      <p className="sr-only" role="status" data-testid="status-spoken">
+        {spoken}
+      </p>
+    </div>
   );
 }
 
@@ -37,7 +72,7 @@ export function ConnectionBanner() {
         <strong>This device is not authorised.</strong>
         <span>
           {st.authProblem ?? 'The server rejected the saved credentials.'}{' '}
-          {st.config.role === 'plugin' ? 'Pair this phone again with a new plugin pairing code.' : 'Sign in again with a login code.'}
+          {st.config.role === 'plugin' ? 'Pair this phone again with a new pairing code.' : 'Sign in again with a login code.'}
         </span>
         <Button tone="primary" onClick={() => hub.forgetDevice()}>
           {st.config.role === 'plugin' ? 'Pair again' : 'Sign in again'}
@@ -50,14 +85,12 @@ export function ConnectionBanner() {
     const lost = st.offlineSince ? Math.round((now - st.offlineSince) / 1000) : null;
     return (
       <div className="banner banner-error" role="status" data-testid="offline-banner">
-        <strong>OFFLINE — reconnecting</strong>
+        <strong>Offline, reconnecting</strong>
         <span>
-          Not receiving live updates{lost !== null ? ` for ${lost} s` : ''}. Alerts may be missing; the workshop is not necessarily quiet.
+          No live updates{lost !== null ? ` for ${lost} s` : ''}, so alerts may be missing. The chat is not necessarily quiet.
           {secs !== null ? ` Next try in ${secs} s.` : ''} Last update {timeAgo(st.lastSnapshotAt, now)}.
         </span>
-        <Button tone="quiet" onClick={() => hub.resume()}>
-          Retry now
-        </Button>
+        <Button onClick={() => hub.resume()}>Retry now</Button>
       </div>
     );
   }
@@ -66,9 +99,7 @@ export function ConnectionBanner() {
       <div className="banner banner-error" role="alert">
         <strong>Cannot load the workshop.</strong>
         <span>{st.loadError}</span>
-        <Button tone="quiet" onClick={() => void hub.refresh()}>
-          Try again
-        </Button>
+        <Button onClick={() => void hub.refresh()}>Try again</Button>
       </div>
     );
   }
@@ -77,9 +108,7 @@ export function ConnectionBanner() {
       <div className="banner banner-warn" role="status">
         <strong>Updates stalled</strong>
         <span>Connected, but the last update was {timeAgo(st.lastSnapshotAt, now)}.</span>
-        <Button tone="quiet" onClick={() => hub.resume()}>
-          Refresh
-        </Button>
+        <Button onClick={() => hub.resume()}>Refresh</Button>
       </div>
     );
   }
