@@ -2389,3 +2389,10 @@ input.num {
 .conn-test .disclosure {
   margin-top: 12px;
 }
+
+/* Reminders: minutes and seconds side by side. */
+.reminder-time {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}

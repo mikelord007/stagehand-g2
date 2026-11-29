@@ -13,6 +13,9 @@ export const LIMITS = {
   batchMaxMessages: 100,
   ingestBodyMaxBytes: 256 * 1024,
   sectionsMax: 30,
+  remindersMax: 12,
+  /** One line on the glasses. */
+  reminderTextMax: 44,
   sectionTitleMax: 60,
   cueMax: 80,
   workshopTitleMax: 100,
@@ -72,6 +75,16 @@ export const MessageClass = z.enum([
 ]);
 export type MessageClass = z.infer<typeof MessageClass>;
 
+/** A private note to the teacher, shown on the glasses at a time counted from the start (pauses excluded). */
+export const Reminder = z.object({
+  id: z.string().min(1).max(40),
+  text: z.string().trim().min(1).max(LIMITS.reminderTextMax),
+  atSec: z.number().int().min(0).max(12 * 3600),
+});
+export type Reminder = z.infer<typeof Reminder>;
+/** How long a reminder stays on the glasses once its time comes. */
+export const REMINDER_SHOW_SEC = 20;
+
 export const SensitivitySettings = z.object({
   sessionProblemMinAuthors: z.number().int().min(1).max(20).default(2),
   sessionProblemWindowSec: z.number().int().min(10).max(600).default(45),
@@ -90,6 +103,8 @@ export const SensitivitySettings = z.object({
    * blockers. A draft is only posted into the meeting chat after the teacher approves it.
    */
   draftAnswers: z.boolean().default(true),
+  /** Private reminders for the teacher (see {@link Reminder}). */
+  reminders: z.array(Reminder).max(LIMITS.remindersMax).default([]),
 });
 export type SensitivitySettings = z.infer<typeof SensitivitySettings>;
 export const DEFAULT_SETTINGS: SensitivitySettings = SensitivitySettings.parse({});

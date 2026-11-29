@@ -1,5 +1,5 @@
 import type { Snapshot } from './api.js';
-import type { Alert, AnswerDraftStatus, SavedQuestion } from './schemas.js';
+import { REMINDER_SHOW_SEC, type Alert, type AnswerDraftStatus, type SavedQuestion } from './schemas.js';
 import { computeTimer, formatDuration, formatMinutes } from './timer.js';
 import { truncate } from './text.js';
 
@@ -113,6 +113,20 @@ export function captureProblem(s: Snapshot): string | null {
 }
 
 /**
+ * The teacher's own reminder that is due right now: shown from its time for REMINDER_SHOW_SEC
+ * seconds of running time. Nothing while the workshop is not running (a pause freezes the clock).
+ */
+export function activeReminder(s: Snapshot, serverNow: number): string | null {
+  const list = s.workshop.settings.reminders;
+  if (!list?.length) return null;
+  const t = computeTimer(s.session.timer, [], s.workshop.totalDurationSec, serverNow);
+  if (t.status !== 'running') return null;
+  const elapsedSec = t.activeElapsedMs / 1000;
+  const due = list.filter((r) => elapsedSec >= r.atSec && elapsedSec < r.atSec + REMINDER_SHOW_SEC).sort((a, b) => b.atSec - a.atSec)[0];
+  return due ? due.text : null;
+}
+
+/**
  * Open alerts eligible for the glasses. Ordinary single `question` alerts stay
  * on the phone/desktop unless the workshop opts in (ordinaryQuestionsOnGlasses).
  */
@@ -161,6 +175,7 @@ export function buildGlassesPage(
   }
   const offline = !conn.online && conn.offlineForMs > 3000;
   const offlineNote = offline ? `Offline ${formatDuration(conn.offlineForMs)}` : null;
+  const reminder = activeReminder(s, serverNow);
   const alerts = glassesEligibleAlerts(s);
   const focus = glassesFocusAlert(s);
   const questions = openQuestions(s);
@@ -186,7 +201,7 @@ export function buildGlassesPage(
       layoutKey: `alert:${focus.id}:${menu.map((m) => m.action).join(',')}`,
       header: alertHeadline(focus),
       body,
-      footer: truncate(offlineNote ?? answerNote ?? more ?? '', NOTE),
+      footer: truncate(offlineNote ?? answerNote ?? reminder ?? more ?? '', NOTE),
       menu,
     };
   }
@@ -204,7 +219,7 @@ export function buildGlassesPage(
       layoutKey: `questions:${q.id}:${menu.length}`,
       header: `Question ${i + 1}/${questions.length}`,
       body: truncate(q.text, LINE * 2),
-      footer: truncate(offlineNote ?? '', NOTE),
+      footer: truncate(offlineNote ?? reminder ?? '', NOTE),
       menu,
     };
   }
@@ -223,7 +238,8 @@ export function buildGlassesPage(
     kind: 'home',
     layoutKey: `home:${menu.map((m) => m.label).join('|')}`,
     header,
-    body: '',
+    // The one thing that may sit under the time: a reminder the teacher wrote for this moment.
+    body: reminder ? truncate(reminder, LINE) : '',
     // Only problems are worth a word: nothing is shown while the chat link and the server are fine.
     footer: truncate(offlineNote ?? (t.status === 'ended' ? null : captureProblem(s)) ?? '', NOTE),
     menu,

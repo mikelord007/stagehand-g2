@@ -3,6 +3,7 @@ import { AddContextSourceRequest, type ContextSource, type Snapshot, type Worksh
 import { Button, Empty, ErrorNote, Field, StatusMark, timeAgo, useTask } from '../components/ui';
 import type { Level } from '../status';
 import { useHub, useLocalNow } from '../store/context';
+import { RemindersSection } from './Reminders';
 import { WorkshopSection } from './Workshop';
 
 export const SOURCE_KIND_NAME: Record<ContextSource['kind'], string> = {
@@ -49,6 +50,7 @@ export function MaterialsScreen({ snapshot }: { snapshot: Snapshot }) {
       </div>
       {/* Remount per workshop so a draft never leaks into another workshop. */}
       <WorkshopSection key={snapshot.workshop.id} snapshot={snapshot} />
+      <RemindersSection key={`rem-${snapshot.workshop.id}`} snapshot={snapshot} />
       <MaterialsList snapshot={snapshot} />
     </section>
   );

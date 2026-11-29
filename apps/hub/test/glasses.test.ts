@@ -119,6 +119,18 @@ describe('layout', () => {
     expect(spec.containerTotalNum).toBe(3);
   });
 
+  it('a reminder appears under the time when it is due, for 20 seconds, and never while paused', () => {
+    const base = runningSnapshot(); // started 60 s before T0
+    const s = { ...base, workshop: { ...base.workshop, settings: { ...base.workshop.settings, reminders: [{ id: 'r1', text: 'Mention the feedback form', atSec: 70 }] } } };
+    const at = (ms: number) => buildGlassesPage(s, { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0 + ms);
+    expect(at(9_000).body).toBe(''); // 69 s in: not yet
+    expect(at(10_000).body).toBe('Mention the feedback form');
+    expect(at(29_000).body).toBe('Mention the feedback form');
+    expect(at(30_000).body).toBe(''); // 90 s in: gone
+    const paused = { ...s, session: { ...s.session, status: 'paused' as const, timer: { ...s.session.timer, pauses: [{ start: T0 + 5_000, end: null }] } } };
+    expect(buildGlassesPage(paused, { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0 + 15_000).body).toBe('');
+  });
+
   it('flags violations', () => {
     const page = buildGlassesPage(null, { page: 'home', questionIndex: 0 }, { online: false, offlineForMs: 0 }, T0);
     const spec = pageToSpec(page);
