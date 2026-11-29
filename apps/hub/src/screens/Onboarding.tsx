@@ -227,7 +227,7 @@ function ExtensionStep({ devices, onBack, onNext }: { devices: PairedClient[] | 
 function StepNav({ onBack, onNext, nextLabel = 'Continue' }: { onBack?: () => void; onNext: () => void; nextLabel?: string }) {
   return (
     <div className="form-actions">
-      <Button tone="primary" onClick={onNext}>
+      <Button tone="primary" className="cta" onClick={onNext}>
         {nextLabel}
       </Button>
       {onBack ? (
@@ -271,7 +271,7 @@ export function ConnectStep({ onDone }: { onDone: () => void }) {
       </Field>
       <ErrorNote error={check.error} />
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={check.pending}>
+        <button type="submit" className="btn btn-primary cta" disabled={check.pending}>
           {check.pending ? 'Connecting…' : 'Connect'}
         </button>
       </div>
@@ -484,7 +484,7 @@ export function SignInStep({ onDone, onChangeServer }: { onDone: (hasWorkshop: b
             <>
               <ErrorNote error={googleError} />
               <div className="form-actions">
-                <Button tone="primary" className="btn-lg" onClick={() => void startGoogle()} busy={phase === 'starting'}>
+                <Button tone="primary" className="cta" onClick={() => void startGoogle()} busy={phase === 'starting'}>
                   {googleError ? 'Try again with Google' : 'Continue with Google'}
                 </Button>
               </div>
@@ -549,7 +549,7 @@ function CodeForm({ label, hint, submit, task }: { label: string; hint: string; 
       </Field>
       <ErrorNote error={task.error} />
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={task.pending}>
+        <button type="submit" className="btn btn-primary cta" disabled={task.pending}>
           {task.pending ? 'Checking…' : submit}
         </button>
       </div>
@@ -700,11 +700,11 @@ function StartStep({ onBack }: { onBack?: () => void }) {
       <ErrorNote error={start.error} />
       <div className="form-actions">
         {canStart ? (
-          <Button tone="primary" onClick={() => void start.run()} busy={start.pending}>
+          <Button tone="primary" className="cta" onClick={() => void start.run()} busy={start.pending}>
             Start workshop
           </Button>
         ) : null}
-        <Button tone={canStart ? 'plain' : 'primary'} onClick={() => hub.updateConfig({ onboarded: true })}>
+        <Button tone={canStart ? 'plain' : 'primary'} className={canStart ? '' : 'cta'} onClick={() => hub.updateConfig({ onboarded: true })}>
           Open live view
         </Button>
         {onBack ? (

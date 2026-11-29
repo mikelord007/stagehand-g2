@@ -20,21 +20,28 @@ export function Button({
 }
 
 /**
- * Icons in the Even style: pixel art on a 24px frame, drawn from 2px square units (a 12×12 grid),
- * so corners are stepped and there are no curves. One `#` is one unit.
+ * Icons in the Even style: pixel art on a 32px artboard drawn from 2px units (a 16×16 grid, one unit
+ * of padding), shown at 24px. Thin single-unit lines, stepped corners, no curves. One `#` is one unit.
+ * The shapes follow Even's own set where it has one (chevrons, cross, add, complete, alert, info,
+ * FAQs, settings, message, calendar, quick note, network error, loading).
  */
 const ICONS = {
-  gear: ['............', '.....##.....', '..#.####.#..', '...######...', '..###..###..', '.###....###.', '.###....###.', '..###..###..', '...######...', '..#.####.#..', '.....##.....', '............'],
-  back: ['............', '.......#....', '......#.....', '.....#......', '....#.......', '...#........', '...#........', '....#.......', '.....#......', '......#.....', '.......#....', '............'],
-  'chevron-up': ['............', '............', '............', '.....##.....', '....#..#....', '...#....#...', '..#......#..', '.#........#.', '............', '............', '............', '............'],
-  'chevron-down': ['............', '............', '............', '............', '.#........#.', '..#......#..', '...#....#...', '....#..#....', '.....##.....', '............', '............', '............'],
-  alert: ['............', '.....##.....', '.....##.....', '....#..#....', '....#..#....', '...#.##.#...', '...#.##.#...', '..#..##..#..', '..#......#..', '.#...##...#.', '.#........#.', '.##########.'],
-  check: ['............', '............', '............', '.........#..', '........#...', '.......#....', '..#...#.....', '...#.#......', '....#.......', '............', '............', '............'],
-  plus: ['............', '............', '.....##.....', '.....##.....', '.....##.....', '..########..', '..########..', '.....##.....', '.....##.....', '.....##.....', '............', '............'],
-  chat: ['............', '.##########.', '.#........#.', '.#........#.', '.#.##.##..#.', '.#........#.', '.#........#.', '.###.######.', '...#.#......', '...##.......', '...#........', '............'],
-  question: ['............', '...######...', '..#......#..', '..#......#..', '.........#..', '.......##...', '.....##.....', '.....#......', '.....#......', '............', '.....#......', '............'],
-  calendar: ['............', '...#....#...', '.##########.', '.#.#....#.#.', '.##########.', '.#........#.', '.#.##.##..#.', '.#........#.', '.#.##.##..#.', '.#........#.', '.##########.', '............'],
-  doc: ['............', '..######....', '..#....##...', '..#.....##..', '..#......#..', '..#.####.#..', '..#......#..', '..#.####.#..', '..#......#..', '..#......#..', '..########..', '............'],
+  gear: ['................', '......####......', '..##..#..#..##..', '.#..###..###..#.', '.#............#.', '..#...####...#..', '.##..#....#..##.', '.#...#....#...#.', '.#...#....#...#.', '.##..#....#..##.', '..#...####...#..', '.#............#.', '.#..###..###..#.', '..##..#..#..##..', '......####......', '................'],
+  back: ['................', '................', '..........#.....', '.........#......', '........#.......', '.......#........', '......#.........', '.....#..........', '....#...........', '.....#..........', '......#.........', '.......#........', '........#.......', '.........#......', '..........#.....', '................'],
+  'chevron-right': ['................', '................', '.....#..........', '......#.........', '.......#........', '........#.......', '.........#......', '..........#.....', '...........#....', '..........#.....', '.........#......', '........#.......', '.......#........', '......#.........', '.....#..........', '................'],
+  'chevron-up': ['................', '................', '................', '................', '.......##.......', '......#..#......', '.....#....#.....', '....#......#....', '...#........#...', '..#..........#..', '.#............#.', '................', '................', '................', '................', '................'],
+  'chevron-down': ['................', '................', '................', '................', '................', '.#............#.', '..#..........#..', '...#........#...', '....#......#....', '.....#....#.....', '......#..#......', '.......##.......', '................', '................', '................', '................'],
+  close: ['................', '................', '..#..........#..', '...#........#...', '....#......#....', '.....#....#.....', '......#..#......', '.......##.......', '.......##.......', '......#..#......', '.....#....#.....', '....#......#....', '...#........#...', '..#..........#..', '................', '................'],
+  plus: ['................', '................', '.......#........', '.......#........', '.......#........', '.......#........', '.......#........', '..###########...', '.......#........', '.......#........', '.......#........', '.......#........', '.......#........', '................', '................', '................'],
+  check: ['................', '................', '................', '.............#..', '............#...', '...........#....', '..........#.....', '.........#......', '..#.....#.......', '...#...#........', '....#.#.........', '.....#..........', '................', '................', '................', '................'],
+  alert: ['................', '................', '...#########....', '..#.........#...', '..#....#....#...', '..#....#....#...', '..#....#....#...', '..#....#....#...', '..#.........#...', '..#....#....#...', '..#.........#...', '..#.........#...', '...#########....', '................', '................', '................'],
+  info: ['................', '................', '...#########....', '..#.........#...', '..#....#....#...', '..#.........#...', '..#...##....#...', '..#....#....#...', '..#....#....#...', '..#....#....#...', '..#...#.#...#...', '..#.........#...', '...#########....', '................', '................', '................'],
+  question: ['................', '................', '...#########....', '..#.........#...', '..#...###...#...', '..#..#...#..#...', '..#......#..#...', '..#.....#...#...', '..#....#....#...', '..#.........#...', '..#....#....#...', '..#.........#...', '...#########....', '................', '................', '................'],
+  chat: ['................', '................', '...##########...', '..#..........#..', '..#..........#..', '..#..######..#..', '..#..........#..', '..#..........#..', '..#..######..#..', '..#..........#..', '..#..........#..', '.....########...', '..##............', '..#.............', '................', '................'],
+  calendar: ['................', '.....#....#.....', '.....#....#.....', '...##########...', '..#..........#..', '..#..........#..', '..############..', '..#..........#..', '..#..#..#..#.#..', '..#..........#..', '..#..........#..', '..#..#..#..#.#..', '..#..........#..', '...##########...', '................', '................'],
+  doc: ['................', '....#########...', '...#.........#..', '...#.........#..', '...#..#####..#..', '...#.........#..', '...#.........#..', '...#..#####..#..', '...#.........#..', '...#.........#..', '...#..###....#..', '...#.......###..', '...#.......##...', '...#.......#....', '....#######.....', '................'],
+  offline: ['................', '................', '..#.............', '...#............', '....#######.....', '...###.....##...', '..#...#......#..', '.......#........', '......####......', '.....#...##.....', '..........#.....', '...........#....', '.......##...#...', '.............#..', '................', '................'],
+  loading: ['................', '................', '................', '................', '................', '.....##.........', '.....##.........', '.....###........', '.....###........', '.....#######....', '.....#######....', '................', '................', '................', '................', '................'],
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -42,23 +49,108 @@ export type IconName = keyof typeof ICONS;
 const ICON_PATHS = Object.fromEntries(
   Object.entries(ICONS).map(([name, rows]) => [
     name,
-    rows.flatMap((row, y) => [...row].flatMap((c, x) => (c === '#' ? [`M${x * 2} ${y * 2}h2v2h-2z`] : []))).join(''),
+    rows.flatMap((row, y) => [...row].flatMap((c, x) => (c === '#' ? [`M${x} ${y}h1v1h-1z`] : []))).join(''),
   ]),
 ) as Record<IconName, string>;
 
 export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
   return (
-    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+    <svg className="icon" width={size} height={size} viewBox="0 0 16 16" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
       <path d={ICON_PATHS[name]} />
     </svg>
   );
 }
 
-/** Two-step confirmation: the first press opens a dialog, the button in the dialog runs the action. */
+/**
+ * A sheet anchored to the bottom of the screen over a 50% black overlay: a centred title, an optional
+ * description, then the content (buttons or rows). Escape and a tap on the overlay close it.
+ */
+export function Sheet({
+  title,
+  description,
+  onClose,
+  alert = false,
+  closeButton = false,
+  children,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  onClose: () => void;
+  /** A confirmation that interrupts (role alertdialog) rather than a picker. */
+  alert?: boolean;
+  closeButton?: boolean;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  const descId = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Move the focus into the sheet (onto the sheet itself, so no button is one key press from running).
+    ref.current?.focus();
+  }, []);
+  return createPortal(
+    <div
+      className="overlay"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={ref}
+        className="sheet"
+        tabIndex={-1}
+        role={alert ? 'alertdialog' : 'dialog'}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descId : undefined}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            onClose();
+            return;
+          }
+          if (e.key !== 'Tab') return;
+          // Keep the focus inside the sheet.
+          const buttons = [...e.currentTarget.querySelectorAll('button')];
+          const first = buttons[0];
+          const last = buttons[buttons.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last?.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first?.focus();
+          }
+        }}
+      >
+        <div className="sheet-head">
+          <p className="sheet-title" id={titleId}>
+            {title}
+          </p>
+          {closeButton ? (
+            <button type="button" className="icon-btn sheet-close" aria-label="Close" onClick={onClose}>
+              <Icon name="close" />
+            </button>
+          ) : null}
+        </div>
+        {description ? (
+          <p className="sheet-desc" id={descId}>
+            {description}
+          </p>
+        ) : null}
+        <div className="sheet-body">{children}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Two-step confirmation: the first press opens a sheet, the button in the sheet runs the action. */
 export function ConfirmButton({
   onConfirm,
   children,
   confirmLabel,
+  description,
   tone = 'danger',
   busy,
   disabled,
@@ -66,13 +158,14 @@ export function ConfirmButton({
   onConfirm: () => void;
   children: ReactNode;
   confirmLabel: string;
+  /** One line under the title saying what the action does. */
+  description?: ReactNode;
   tone?: Tone;
   busy?: boolean;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
   const close = () => {
     setOpen(false);
     trigger.current?.focus();
@@ -82,62 +175,22 @@ export function ConfirmButton({
       <Button ref={trigger} tone={tone === 'danger' ? 'quiet' : tone} className={tone === 'danger' ? 'is-destructive' : ''} aria-haspopup="dialog" onClick={() => setOpen(true)} busy={busy} disabled={disabled}>
         {children}
       </Button>
-      {open
-        ? createPortal(
-            <div
-              className="overlay"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) close();
-              }}
-            >
-              <div
-                className="dialog"
-                role="alertdialog"
-                aria-modal="true"
-                aria-labelledby={titleId}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.stopPropagation();
-                    close();
-                    return;
-                  }
-                  if (e.key !== 'Tab') return;
-                  // Keep the focus inside the dialog.
-                  const buttons = [...e.currentTarget.querySelectorAll('button')];
-                  const first = buttons[0];
-                  const last = buttons[buttons.length - 1];
-                  if (e.shiftKey && document.activeElement === first) {
-                    e.preventDefault();
-                    last?.focus();
-                  } else if (!e.shiftKey && document.activeElement === last) {
-                    e.preventDefault();
-                    first?.focus();
-                  }
-                }}
-              >
-                <p className="dialog-title" id={titleId}>
-                  {children}?
-                </p>
-                <div className="dialog-actions">
-                  <Button
-                    tone={tone}
-                    autoFocus
-                    onClick={() => {
-                      setOpen(false);
-                      onConfirm();
-                    }}
-                  >
-                    {confirmLabel}
-                  </Button>
-                  <Button tone="quiet" onClick={close}>
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      {open ? (
+        <Sheet alert title={<>{children}?</>} description={description} onClose={close}>
+          <Button
+            tone={tone}
+            onClick={() => {
+              setOpen(false);
+              onConfirm();
+            }}
+          >
+            {confirmLabel}
+          </Button>
+          <Button tone="quiet" onClick={close}>
+            Cancel
+          </Button>
+        </Sheet>
+      ) : null}
     </>
   );
 }
@@ -201,18 +254,23 @@ export function BrowserLink({ url, label }: { url: string; label: string }) {
   );
 }
 
-/** Pixel shapes on a 10px frame. The shape differs per level, so state is never conveyed by colour alone. */
-const MARKS: Record<Level, string> = {
-  ok: 'M2 0h6v2h2v6h-2v2h-6v-2h-2v-6h2z',
-  warn: 'M4 0h2v2h1v2h1v2h1v2h1v2h-10v-2h1v-2h1v-2h1v-2h1z',
-  error: 'M0 0h10v10h-10z',
-  unknown: 'M2 0h6v2h2v6h-2v2h-6v-2h-2v-6h2zM2 2v6h6v-6z',
-};
-
+/**
+ * Small status marks on a 10px frame. The shape differs per level, so state is never conveyed by colour
+ * alone: a green square (like the dot beside Even's timers), Even's yellow hint dot, a red triangle,
+ * a hollow grey square.
+ */
 export function StatusMark({ level }: { level: Level }) {
   return (
-    <svg className={`mark mark-${level}`} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" fillRule="evenodd" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-      <path d={MARKS[level]} />
+    <svg className={`mark mark-${level}`} width="10" height="10" viewBox="0 0 10 10" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+      {level === 'ok' ? <path fill="currentColor" d="M2 2h6v6h-6z" /> : null}
+      {level === 'warn' ? (
+        <>
+          <path className="mark-ring" d="M3 1h4v1h1v1h1v4h-1v1h-1v1h-4v-1h-1v-1h-1v-4h1v-1h1z" />
+          <path className="mark-fill" d="M3 2h4v1h1v4h-1v1h-4v-1h-1v-4h1z" />
+        </>
+      ) : null}
+      {level === 'error' ? <path fill="currentColor" d="M4 1h2v2h1v2h1v2h1v2h-8v-2h1v-2h1v-2h1z" /> : null}
+      {level === 'unknown' ? <path fill="currentColor" fillRule="evenodd" d="M2 2h6v6h-6zM3 3v4h4v-4z" /> : null}
     </svg>
   );
 }
@@ -352,6 +410,16 @@ export function Empty({ title, icon = 'chat', children }: { title: string; icon?
       <Icon name={icon} />
       <p className="empty-title">{title}</p>
       {children ? <div className="empty-body">{children}</div> : null}
+    </div>
+  );
+}
+
+/** A loading state: Even's stepped block over one line of text. */
+export function Loading({ children }: { children: ReactNode }) {
+  return (
+    <div className="loading" role="status" aria-live="polite">
+      <Icon name="loading" />
+      <p>{children}</p>
     </div>
   );
 }

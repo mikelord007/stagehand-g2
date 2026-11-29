@@ -2,6 +2,9 @@ import { useHub, useHubState, useLocalNow } from '../store/context';
 import { allStatuses, chipText, materialsStatus, summariseStatuses } from '../status';
 import { Button, LevelText, StatusMark, timeAgo } from './ui';
 
+/** The items that are connections: a working one reads in Even's green, like "Connected" beside a device. */
+const CONNECTIONS = new Set(['capture', 'backend', 'plugin', 'glasses']);
+
 /**
  * One quiet status line. When everything works it says "All set"; otherwise only the
  * items that need attention appear as chips. The full six-item detail opens from the line.
@@ -39,7 +42,7 @@ export function StatusLine() {
         </summary>
         <ul className="status-detail" aria-label="System status">
           {items.map((i) => (
-            <li key={i.key} className={`status status-${i.level}`} data-testid={`status-${i.key}`}>
+            <li key={i.key} className={`status status-${i.level} ${CONNECTIONS.has(i.key) ? 'status-conn' : ''}`} data-testid={`status-${i.key}`}>
               <StatusMark level={i.level} />
               <span className="status-label">{i.label}</span>
               <span className="status-text">

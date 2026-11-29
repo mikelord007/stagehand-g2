@@ -4,7 +4,7 @@ import { AlertsPanel, MilestoneToast } from './components/Alerts';
 import { GlassesPreview, GlassesSdkPanel } from './components/GlassesPanel';
 import { ConnectionBanner, StatusLine } from './components/StatusBar';
 import { Countdown, SessionControls } from './components/Timer';
-import { Button, Empty, ErrorNote, Icon, Logo, useTask } from './components/ui';
+import { Button, Empty, ErrorNote, Icon, Loading, Logo, Sheet, useTask } from './components/ui';
 import type { GlassesRuntime } from './glasses/runtime';
 import { CalendarScreen } from './screens/Calendar';
 import { Onboarding } from './screens/Onboarding';
@@ -73,6 +73,7 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
         Skip to content
       </a>
       <div className="app-head">
+        {/* Nav header: the title is centred; a back arrow on the left of a sub-page, at most one icon on the right. */}
         {settings ? (
           <header className="topbar">
             <button type="button" className="icon-btn" aria-label="Back" onClick={() => setSettings(false)}>
@@ -81,11 +82,12 @@ function Main({ runtime }: { runtime: GlassesRuntime | null }) {
             <p className="topbar-title" aria-hidden="true">
               Settings
             </p>
+            <span className="topbar-side" />
           </header>
         ) : (
           <>
             <header className="topbar">
-              <p className="brand">
+              <p className="brand topbar-side">
                 <Logo size={24} />
                 <span className="brand-word">Stagehand</span>
               </p>
@@ -157,7 +159,7 @@ function NoSnapshot() {
   }
   if (st.noSession) {
     return (
-      <Empty title="No active run for this workshop">
+      <Empty title="No active run for this workshop" icon="info">
         <p>The previous run ended. Start a new run to use the timer and receive alerts.</p>
         <Button tone="primary" onClick={() => void newRun.run()} busy={newRun.pending}>
           Start a new run
@@ -167,9 +169,7 @@ function NoSnapshot() {
     );
   }
   return (
-    <div className="loading" role="status" aria-live="polite">
-      {st.loadError ? 'Waiting for the server…' : 'Loading workshop…'}
-    </div>
+    <Loading>{st.loadError ? 'Waiting for the server…' : 'Loading workshop…'}</Loading>
   );
 }
 
@@ -195,49 +195,79 @@ function LiveScreen({ snapshot, runtime }: { snapshot: Snapshot; runtime: Glasse
             <GlassesPreview controller={runtime.controller} />
           )
         ) : (
-          <p className="loading">Looking for the Even app…</p>
+          <p className="muted">Looking for the Even app…</p>
         )}
       </div>
     </div>
   );
 }
 
-const NEW_WORKSHOP = '__new__';
-
-/** Switch between workshops (every device follows, unless another run is live) or start a new one. */
+/**
+ * The workshop in the centre of the header. A tap opens the list: switch between workshops
+ * (every device follows, unless another run is live) or start a new one.
+ */
 function WorkshopSwitcher({ current, currentTitle }: { current: string | null; currentTitle: string | null }) {
   const hub = useHub();
   const [list, setList] = useState<WorkshopSummary[] | null>(null);
+  const [open, setOpen] = useState(false);
   const load = () => {
     hub.api.listWorkshops().then(setList, () => setList(null));
   };
   useEffect(load, [hub, current]);
-  const options = list ?? (current ? [{ workshop: { id: current, title: currentTitle ?? 'Workshop' } } as WorkshopSummary] : []);
+  const title = current ? (list?.find((o) => o.workshop.id === current)?.workshop.title ?? currentTitle ?? 'Workshop') : list && list.length === 0 ? 'No workshop yet' : 'Choose a workshop';
   return (
-    <label className="workshop-switch">
-      <span className="sr-only">Workshop</span>
-      <select
-        className="workshop-name"
-        value={current ?? ''}
-        onFocus={load}
-        onChange={(e) => {
-          const id = e.target.value;
-          if (id === NEW_WORKSHOP) {
-            hub.updateConfig({ workshopId: null, workshopTitle: null, onboarded: false });
-            return;
-          }
-          const w = options.find((o) => o.workshop.id === id);
-          if (w) hub.updateConfig({ workshopId: w.workshop.id, workshopTitle: w.workshop.title });
+    <>
+      <button
+        type="button"
+        className="workshop-switch"
+        aria-haspopup="dialog"
+        aria-label={`Workshop: ${title}`}
+        onClick={() => {
+          load();
+          setOpen(true);
         }}
       >
-        {current ? null : <option value="">{list && list.length === 0 ? 'No workshop yet' : 'Choose a workshop'}</option>}
-        {options.map((o) => (
-          <option key={o.workshop.id} value={o.workshop.id}>
-            {o.workshop.title}
-          </option>
-        ))}
-        <option value={NEW_WORKSHOP}>New workshop or calendar import</option>
-      </select>
-    </label>
+        <span className="workshop-name">{title}</span>
+      </button>
+      {open ? (
+        <Sheet title="Workshops" closeButton onClose={() => setOpen(false)}>
+          {list && list.length ? (
+            <ul className="pick-rows" aria-label="Workshops">
+              {list.map((o) => (
+                <li key={o.workshop.id}>
+                  <button
+                    type="button"
+                    className="pick-row"
+                    aria-current={o.workshop.id === current ? 'true' : undefined}
+                    onClick={() => {
+                      setOpen(false);
+                      if (o.workshop.id !== current) hub.updateConfig({ workshopId: o.workshop.id, workshopTitle: o.workshop.title });
+                    }}
+                  >
+                    <span className="pick-row-text">
+                      <span className="pick-row-title">{o.workshop.title}</span>
+                      <span className="pick-row-sub">
+                        {Math.round(o.workshop.totalDurationSec / 60)} min, {o.workshop.sections.length} sections
+                      </span>
+                    </span>
+                    {o.workshop.id === current ? <Icon name="check" /> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="sheet-desc">{list ? 'No workshop yet.' : 'Loading workshops…'}</p>
+          )}
+          <Button
+            onClick={() => {
+              setOpen(false);
+              hub.updateConfig({ workshopId: null, workshopTitle: null, onboarded: false });
+            }}
+          >
+            New workshop or calendar import
+          </Button>
+        </Sheet>
+      ) : null}
+    </>
   );
 }

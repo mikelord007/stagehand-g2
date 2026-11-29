@@ -181,7 +181,7 @@ export function DevicesSection() {
                 {c.revokedAt ? (
                   <span className="tag">Revoked {timeAgo(c.revokedAt)}</span>
                 ) : c.id === mine ? null : (
-                  <ConfirmButton confirmLabel={`Revoke ${c.label}`} onConfirm={() => void revoke.run(c.id)}>
+                  <ConfirmButton confirmLabel={`Revoke ${c.label}`} description="That device is signed out of your account." onConfirm={() => void revoke.run(c.id)}>
                     Revoke
                   </ConfirmButton>
                 )}

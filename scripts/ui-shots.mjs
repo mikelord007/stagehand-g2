@@ -1,5 +1,5 @@
 // Dev helper: screenshots of every tab of the app (desktop + phone) against a running server.
-//   node scripts/ui-shots.mjs <token> <workshopId> <outDir> [serverUrl] [light|dark] [phoneWidths]
+//   node scripts/ui-shots.mjs <token> <workshopId> <outDir> [serverUrl] [phoneWidths]
 // <token> is any app token of the account (a signed-in device, or the older owner-login token).
 // Saves <outDir>/desktop-<tab>.png and phone-<tab>.png (full page), plus phone-<tab>-screen.png
 // (one phone screen). Settings is not a tab: it opens from the gear in the header.

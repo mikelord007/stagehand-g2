@@ -1,22 +1,28 @@
 /*
- * Stagehand phone app, styled after Even Realities' companion-app guidelines.
- * A grey page, white cards with a 6px radius, list rows, one dark primary button per screen.
+ * Stagehand phone app, styled after Even Realities' companion-app guidelines (light mode only).
+ * A grey page, white cards with a 6px radius, grouped rows without lines, one dark button per screen.
  * Two weights only (Regular 400, Light 300): hierarchy comes from size and colour.
- * No shadows, no brand colour in text; the yellow accent marks what is active or needs attention.
+ * The yellow accent marks an ongoing action (a running workshop) and warnings, nothing else.
  * Built for a 393px phone frame (12px page margin, 16px card padding); a desktop gets the same column, centred.
+ *
+ * Type roles: Very Large Title 24 · Large Title 20 · Medium Title 17 / Medium Body 17 Light ·
+ * Normal Title 15 / Normal Body 15 Light · Normal Subtitle 13 · Normal Detail 11.
+ * Spacing: 0 between rows of one group, 6 between separate rows and between buttons side by side,
+ * 12 between cards of one subject and between stacked buttons, 24 between subjects.
  */
 
 /* ------------------------------------------------------------ tokens */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
-  /* Text */
+  /* TC: text */
   --ink: #232323;
   --ink-2: #7b7b7b;
   --red: #ff453a;
+  --green: #4bb956;
 
-  /* Backgrounds */
+  /* BC: backgrounds */
   --page: #eeeeee;
   --card: #ffffff;
   --fill-2: #f6f6f6;
@@ -24,20 +30,22 @@
   --hi: #232323;
   --on-hi: #ffffff;
   --accent: #fef991;
-  --on-accent: #232323;
-  --ok: #4bb956;
+
+  /* SC: shades */
   --shade: rgb(0 0 0 / 0.5);
-  --field-in-card: rgb(35 35 35 / 0.08);
+  --field: rgb(35 35 35 / 0.08);
+
   --divider: #eeeeee;
   --pressed: #e4e4e4;
   --hi-pressed: #3a3a3a;
 
-  /* What a normal button, a field and an inset block are filled with: white on the page, grey inside a card. */
+  /* A normal button and an inset block: white on the page, BC-2nd inside a white card. */
   --btn-bg: var(--card);
-  --field-bg: var(--card);
   --inset-bg: var(--card);
+  /* The resting fill of a chip or a segmented track: BC-4th on the page, the page grey inside a card. */
+  --chip-bg: var(--fill-4);
 
-  /* The glasses display, drawn the way Even depicts it. Same in both schemes. */
+  /* The glasses display, drawn the way Even depicts it. */
   --g2-bg: #1f1f1f;
   --g2-fg: #ffffff;
   --g2-dim: #8a8a8a;
@@ -48,28 +56,12 @@
   --r: 6px;
   --gutter: 12px;
   --pad: 16px;
+  --cta-h: 72px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  /* A pixel chevron (2px units on a 24px frame), used as a mask so it takes the text colour. */
-  --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath d='M2 8h2v2h-2zM20 8h2v2h-2zM4 10h2v2h-2zM18 10h2v2h-2zM6 12h2v2h-2zM16 12h2v2h-2zM8 14h2v2h-2zM14 14h2v2h-2zM10 16h4v2h-4z'/%3E%3C/svg%3E");
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #ffffff;
-    --ink-2: #8a8a8a;
-    --page: #111111;
-    --card: #1a1a1a;
-    --fill-2: #262626;
-    --fill-4: #333333;
-    --hi: #ffffff;
-    --on-hi: #232323;
-    --field-in-card: rgb(255 255 255 / 0.08);
-    --field-bg: rgb(255 255 255 / 0.08);
-    --divider: #2a2a2a;
-    --pressed: #3a3a3a;
-    --hi-pressed: #e4e4e4;
-  }
+  /* Even's drill-down chevron (one unit lines on the 16-unit grid), as a mask so it takes the text colour. */
+  --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M1 5h1v1h-1zM2 6h1v1h-1zM3 7h1v1h-1zM4 8h1v1h-1zM5 9h1v1h-1zM6 10h1v1h-1zM7 11h2v1h-2zM9 10h1v1h-1zM10 9h1v1h-1zM11 8h1v1h-1zM12 7h1v1h-1zM13 6h1v1h-1zM14 5h1v1h-1z'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M3 8h1v1h-1zM4 9h1v1h-1zM5 10h1v1h-1zM6 11h1v1h-1zM7 10h1v1h-1zM8 9h1v1h-1zM9 8h1v1h-1zM10 7h1v1h-1zM11 6h1v1h-1zM12 5h1v1h-1z'/%3E%3C/svg%3E");
 }
 
 /* ------------------------------------------------------------ base */
@@ -171,7 +163,7 @@ code,
 
 .code-line {
   display: block;
-  margin-top: 8px;
+  margin-top: 6px;
   padding: 8px 12px;
   border-radius: var(--r);
   user-select: all;
@@ -216,37 +208,70 @@ code,
   display: block;
 }
 
-.muted,
-.loading {
+.muted {
   color: var(--ink-2);
 }
 
-.loading {
-  padding: 24px 0;
-  text-align: center;
-}
-
+/* Normal Subtitle: descriptions, helper text, secondary lines. */
 .hint,
 .disclosure,
-.follow-line {
+.follow-line,
+.clock-sub,
+.next,
+.section-index,
+.clock-state,
+.alert-count,
+.evidence-meta,
+.answer-meta,
+.answer-sources,
+.answer-quiet,
+.status-headline,
+.status-note,
+.pair-expiry,
+.pair-server,
+.steps-list,
+.device-meta,
+.source-meta,
+.question-meta,
+.candidate-meta,
+.proposal-head,
+.proposal-cue,
+.check-detail,
+.ai-state,
+.brief,
+.preview-label,
+.more-label,
+.save-state,
+.pick-row-sub {
   color: var(--ink-2);
   font-size: 13px;
   letter-spacing: -0.13px;
+}
+
+/* Normal Body: long text reads in Light. */
+.disclosure,
+.brief,
+.lede,
+.alert-body,
+.evidence-text,
+.answer-text,
+.candidate-reason,
+.cue {
+  font-weight: 300;
 }
 
 .disclosure p + p {
   margin-top: 8px;
 }
 
-/* A section label: sits directly above the card it names. */
+/* A section header: a small dark label directly above the card it names. */
 .subhead,
 .block-title,
 .set-intro > h2,
 .plan-section > h2,
 .plan-section > .list-head > h2,
 .sections > legend {
-  min-height: 23px;
-  color: var(--ink-2);
+  color: var(--ink);
   font-size: 13px;
   letter-spacing: -0.13px;
   line-height: 1.35;
@@ -261,8 +286,7 @@ code,
 
 /* ------------------------------------------------------------ cards */
 
-/* Content lives in white cards on the grey page. Inside a card, buttons and fields turn grey. */
-.card,
+/* Content lives in white cards on the grey page. Inside a card, buttons and insets take BC-2nd. */
 .clock,
 .alert,
 .more-menu,
@@ -273,46 +297,38 @@ code,
 .set-body,
 .pair-card,
 .sources,
+.devices,
 .add-source,
 .plan-section > form,
 .glasses-sdk > .facts,
 .try-controls,
 .glasses-sdk > details,
 .steps-seq > li,
-.chat-questions > ul,
-.empty {
+.chat-questions > ul {
   border-radius: var(--r);
   background: var(--card);
   --btn-bg: var(--fill-2);
-  --field-bg: var(--field-in-card);
   --inset-bg: var(--fill-2);
+  --chip-bg: var(--page);
 }
 
-.clock,
 .alert,
 .more-menu,
 .question,
 .candidate,
 .block,
-.set-body,
 .pair-card,
 .add-source,
 .plan-section > form {
   padding: var(--pad);
 }
 
-/* A card inside a card is a grey inset, and its buttons go back to white. */
-:is(.set-body:not(.set-plain), .steps-seq > li, .candidate, .block) :is(.pair-card, .candidate, .block, .empty, .add-source) {
+/* A card inside a card is a BC-2nd inset, and its buttons go back to white. */
+:is(.set-body:not(.set-plain), .steps-seq > li, .candidate, .block) :is(.pair-card, .candidate, .block, .add-source) {
   background: var(--fill-2);
   --btn-bg: var(--card);
   --inset-bg: var(--card);
-}
-
-@media (prefers-color-scheme: dark) {
-  :is(.set-body:not(.set-plain), .steps-seq > li, .candidate, .block) :is(.pair-card, .candidate, .block, .empty, .add-source) {
-    --btn-bg: var(--fill-4);
-    --inset-bg: var(--fill-4);
-  }
+  --chip-bg: var(--fill-4);
 }
 
 /* ------------------------------------------------------------ motion */
@@ -335,14 +351,29 @@ code,
   }
 }
 
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 .tab-body,
 .alert,
 .more-menu,
 .toast,
-.dialog,
+.overlay,
 .milestone,
 .banner {
   animation: rise 150ms var(--ease) both;
+}
+
+.sheet {
+  animation: sheet-up 180ms var(--ease) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -357,7 +388,7 @@ code,
 
 /* ------------------------------------------------------------ buttons */
 
-/* Large by default (48px, full width). Normal fill unless it is the screen's one highlighted action. */
+/* Normal: 48px, full width, white on the page. Highlight: the screen's one main action. Negative: red text. */
 .btn {
   position: relative;
   display: flex;
@@ -384,9 +415,14 @@ code,
   background: var(--pressed);
 }
 
+/* Disabled keeps its fill; the label fades. */
 .btn:disabled {
-  opacity: 0.4;
+  color: color-mix(in srgb, var(--ink) 30%, transparent);
   cursor: not-allowed;
+}
+
+.btn:disabled > .icon {
+  opacity: 0.3;
 }
 
 .btn[aria-busy='true'] {
@@ -402,18 +438,28 @@ code,
   background: var(--hi-pressed);
 }
 
+.btn-primary:disabled {
+  background: color-mix(in srgb, var(--hi) 35%, var(--page));
+  color: var(--on-hi);
+}
+
 .btn-danger,
 .btn.is-destructive {
   color: var(--red);
 }
 
+.btn.is-destructive:disabled {
+  color: color-mix(in srgb, var(--red) 40%, transparent);
+}
+
+/* Small: 36px, as wide as its label. */
 .btn-sm {
   display: inline-flex;
   width: auto;
   min-height: 36px;
   padding: 4px 12px;
-  font-size: 15px;
-  letter-spacing: -0.15px;
+  font-size: 13px;
+  letter-spacing: -0.13px;
 }
 
 .btn-icon {
@@ -423,9 +469,11 @@ code,
   padding: 0;
 }
 
-/* A 36px button keeps a 44px touch target. */
+/* A 36px control keeps a 44px touch target. */
 @media (pointer: coarse) {
-  .btn-sm::after {
+  .btn-sm::after,
+  .chips-filter > .seg::after,
+  .segmented > label::after {
     content: '';
     position: absolute;
     inset: -4px 0;
@@ -451,7 +499,7 @@ code,
   background: var(--pressed);
 }
 
-/* Rows of actions: the highlighted one takes a full row, the others sit side by side. */
+/* Rows of actions: the highlighted one takes a full row, the others sit side by side, 6px apart. */
 .form-actions,
 .control-row,
 .more-row,
@@ -459,21 +507,19 @@ code,
 .answer-actions,
 .question-actions,
 .chat-q-actions,
-.preview-pad,
-.dialog-actions {
+.preview-pad {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 12px 6px;
 }
 
 :is(.form-actions, .control-row, .more-row, .alert-actions, .answer-actions, .question-actions, .chat-q-actions, .preview-pad) > .btn {
-  flex: 1 1 calc(50% - 4px);
+  flex: 1 1 calc(50% - 3px);
   width: auto;
 }
 
-:is(.form-actions, .control-row, .alert-actions, .answer-actions, .question-actions) > .btn-primary,
-.dialog-actions > .btn {
+:is(.form-actions, .control-row, .alert-actions, .answer-actions, .question-actions) > .btn-primary {
   flex: 1 1 100%;
 }
 
@@ -488,31 +534,131 @@ code,
   letter-spacing: -0.13px;
 }
 
-/* ------------------------------------------------------------ dialog */
+/*
+ * Bottom CTA: the screen's main action stays at the bottom of the screen, in a 72px strip of the page colour
+ * (48px button, 12px around it).
+ */
+.btn.cta {
+  position: fixed;
+  left: max(var(--gutter), env(safe-area-inset-left, 0px), calc(50vw - 240px + var(--gutter)));
+  right: max(var(--gutter), env(safe-area-inset-right, 0px), calc(50vw - 240px + var(--gutter)));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  z-index: 20;
+  width: auto;
+  box-shadow:
+    0 0 0 12px var(--page),
+    0 calc(env(safe-area-inset-bottom, 0px) + 12px) 0 12px var(--page);
+}
+
+/* What is left in the row when its main action moved to the bottom. */
+.form-actions:has(> .cta:only-child) {
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------------ sheet */
 
 .overlay {
   position: fixed;
   inset: 0;
   z-index: 60;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
   background: var(--shade);
 }
 
-.dialog {
-  width: min(345px, 100%);
-  padding: 24px 16px 16px;
-  border-radius: var(--r);
-  background: var(--card);
-  --btn-bg: var(--fill-2);
+/* Anchored to the bottom, page grey, white buttons or rows inside. */
+.sheet:focus {
+  outline: 0;
 }
 
-.dialog-title {
-  margin-bottom: 24px;
+.sheet {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--gutter) calc(env(safe-area-inset-bottom, 0px) + 24px);
+  border-radius: var(--r) var(--r) 0 0;
+  background: var(--page);
+  --btn-bg: var(--card);
+}
+
+.sheet-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 8px 44px 0;
+}
+
+.sheet-title {
   font-size: 17px;
   letter-spacing: -0.17px;
   text-align: center;
+}
+
+.sheet-close {
+  position: absolute;
+  right: -6px;
+  top: 14px;
+}
+
+.sheet-desc {
+  flex: none;
+  padding: 0 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+  letter-spacing: -0.13px;
+  text-align: center;
+}
+
+.sheet-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  margin-top: 24px;
+  overflow-y: auto;
+}
+
+.sheet-head + .sheet-body {
+  margin-top: 4px;
+}
+
+/* Rows to pick from: separate white rows, 6px apart. */
+.pick-rows {
+  display: grid;
+  gap: 6px;
+}
+
+.pick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px var(--pad);
+  border: 0;
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick-row:active {
+  background: var(--pressed);
+}
+
+.pick-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
 /* ------------------------------------------------------------ fields */
@@ -525,12 +671,13 @@ select {
   color: var(--ink);
 }
 
+/* SC-2nd fill, on the page or in a card; no border until it has the focus. 17px text so iOS does not zoom in. */
 :where(input:not([type='checkbox']):not([type='radio'])),
 :where(textarea) {
   width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   padding: 0 12px;
-  background: var(--field-bg);
+  background: var(--field);
   border: 1px solid transparent;
   border-radius: var(--r);
   font-size: 17px;
@@ -564,14 +711,14 @@ input[aria-invalid='true'] {
 .field {
   display: grid;
   align-content: start;
-  gap: 4px;
+  gap: 6px;
   margin-top: 16px;
 }
 
 .field > label,
 .answer-label,
 .num-field::before {
-  color: var(--ink-2);
+  color: var(--ink);
   font-size: 13px;
   letter-spacing: -0.13px;
 }
@@ -583,18 +730,14 @@ input[aria-invalid='true'] {
   letter-spacing: -0.13px;
 }
 
-/* Toggle: a checkbox with role="switch", 36×24, on the right of its row. */
+/* A row with a toggle on the right: 36×20, dark when on. */
 .switch {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   min-height: 56px;
-  padding: 12px 0;
-}
-
-.switch + .switch {
-  border-top: 1px solid var(--divider);
+  padding: 10px 0;
 }
 
 .switch input {
@@ -602,19 +745,19 @@ input[aria-invalid='true'] {
   flex: none;
   position: relative;
   width: 36px;
-  height: 24px;
+  height: 20px;
   margin: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--fill-4);
   cursor: pointer;
   transition: background-color 120ms var(--ease);
 }
 
-/* The 36×24 track keeps a 44px touch target. */
+/* The track keeps a 44px touch target. */
 .switch input::after {
   content: '';
   position: absolute;
-  inset: -10px -4px;
+  inset: -12px -4px;
 }
 
 .switch input::before {
@@ -622,8 +765,8 @@ input[aria-invalid='true'] {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #ffffff;
   transition: transform 120ms var(--ease);
@@ -634,12 +777,11 @@ input[aria-invalid='true'] {
 }
 
 .switch input:checked::before {
-  transform: translateX(12px);
-  background: var(--on-hi);
+  transform: translateX(16px);
 }
 
 .switch input:focus-visible {
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 .switch input:disabled {
@@ -654,8 +796,6 @@ input[aria-invalid='true'] {
 }
 
 .switch-text label {
-  font-size: 17px;
-  letter-spacing: -0.17px;
   cursor: pointer;
 }
 
@@ -664,35 +804,33 @@ input[aria-invalid='true'] {
   cursor: default;
 }
 
-/* A choice between a few things: equal segments, the selected one filled. */
+/* Segmented control: a BC-4th track, the selected segment white. */
 .segmented {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 0;
+  padding: 2px;
+  border-radius: var(--r);
+  background: var(--fill-4);
 }
 
-.segmented > label,
-.segmented > .seg {
+.segmented > label {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
+  min-height: 32px;
   padding: 4px 8px;
-  border: 0;
-  border-radius: var(--r);
-  background: var(--btn-bg);
-  color: var(--ink);
-  font: inherit;
+  border-radius: 4px;
+  color: var(--ink-2);
   text-align: center;
   cursor: pointer;
 }
 
 .segmented > .is-on {
-  background: var(--hi);
-  color: var(--on-hi);
+  background: var(--card);
+  color: var(--ink);
 }
 
 .segmented input {
@@ -708,15 +846,47 @@ input[aria-invalid='true'] {
   outline-offset: 2px;
 }
 
-.segmented .count {
-  background: none;
+/* Filter chips: the selected one dark, the others grey. */
+.chips-filter {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.chips-filter > .seg {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--chip-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: -0.13px;
+  cursor: pointer;
+}
+
+.chips-filter > .is-on {
+  background: var(--hi);
+  color: var(--on-hi);
+}
+
+.chips-filter .count {
   min-width: 0;
+  height: auto;
   padding: 0;
+  background: none;
   color: inherit;
   opacity: 0.6;
 }
 
-/* Disclosures: a row with a pixel chevron on the right. */
+/* Disclosures: a row with the drill-down chevron on the right. */
 summary {
   display: flex;
   align-items: center;
@@ -750,24 +920,22 @@ details[open] > summary::after,
   transform: rotate(180deg);
 }
 
-details > summary {
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
-}
-
-/* Small marks: a pixel shape per level, so state never depends on colour alone. */
+/* Small marks: a shape per level, so state never depends on colour alone. */
 .mark {
   flex: none;
   display: inline-block;
 }
 
 .mark-ok {
-  color: var(--ok);
+  color: var(--green);
 }
 
-.mark-warn {
-  color: var(--ink);
+.mark-ring {
+  fill: var(--ink);
+}
+
+.mark-fill {
+  fill: var(--accent);
 }
 
 .mark-error {
@@ -778,6 +946,7 @@ details > summary {
   color: var(--ink-2);
 }
 
+/* Tags are grey; the one that leads is dark. Never the accent. */
 .tag,
 .chip,
 .cue-label,
@@ -791,6 +960,7 @@ details > summary {
   background: var(--inset-bg);
   color: var(--ink);
   font-size: 13px;
+  font-weight: 400;
   letter-spacing: -0.13px;
 }
 
@@ -817,47 +987,47 @@ details > summary {
   color: var(--ink);
 }
 
-/* Label on the left, value on the right, one row each. */
+/* Title on the left, grey detail on the right, one row each, no lines between them. */
 .facts > div {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 0;
-}
-
-.facts > div + div {
-  border-top: 1px solid var(--divider);
-}
-
-.facts > div:first-child {
-  padding-top: 0;
+  min-height: 44px;
+  padding: 6px 0;
 }
 
 .facts dt {
   flex: none;
-  color: var(--ink-2);
 }
 
 .facts dd {
+  color: var(--ink-2);
   text-align: right;
 }
 
-/* Empty state: icon, title, one line, an optional button. */
-.empty {
+/* Empty, loading and error states: centred on the page: icon, title, one grey line, a small dark button. */
+.empty,
+.loading {
   display: grid;
   justify-items: center;
   gap: 4px;
-  padding: 32px var(--pad);
+  padding: 48px var(--pad);
   text-align: center;
 }
 
-.empty > .icon {
-  margin-bottom: 8px;
+p.loading {
+  padding: 24px var(--pad);
   color: var(--ink-2);
 }
 
-.empty-title {
+.empty > .icon,
+.loading > .icon {
+  margin-bottom: 4px;
+}
+
+.empty-title,
+.loading > p {
   font-size: 17px;
   letter-spacing: -0.17px;
 }
@@ -865,34 +1035,45 @@ details > summary {
 .empty-body {
   display: grid;
   justify-items: center;
-  gap: 16px;
+  gap: 12px;
   width: 100%;
   color: var(--ink-2);
   font-size: 13px;
   letter-spacing: -0.13px;
 }
 
-/* Toast: dark for a plain message; yellow with an alert icon when something went wrong. */
+.empty .btn {
+  width: auto;
+  min-height: 36px;
+  padding: 4px 16px;
+  background: var(--hi);
+  color: var(--on-hi);
+  font-size: 13px;
+  letter-spacing: -0.13px;
+}
+
+/* Toast: white for a plain message; the accent with an alert icon when something went wrong. */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--cta-h) + 24px);
   z-index: 40;
   translate: -50% 0;
   display: flex;
   align-items: center;
   gap: 8px;
   width: max-content;
-  max-width: min(369px, calc(100vw - 24px));
-  padding: 12px 16px;
+  max-width: min(345px, calc(100vw - 48px));
+  min-height: 42px;
+  padding: 10px 12px;
   border-radius: var(--r);
-  background: #232323;
-  color: #ffffff;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.1);
 }
 
 .toast-error {
   background: var(--accent);
-  color: var(--on-accent);
 }
 
 /* ------------------------------------------------------------ shell */
@@ -911,35 +1092,36 @@ details > summary {
   background: var(--page);
 }
 
-/* Nav header: 52px. Logo and the workshop on the left, one icon button on the right. */
+/* Nav header: 52px, the title centred, a 44px slot on each side. */
 .topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: center;
-  gap: 8px;
   height: 52px;
-}
-
-.topbar > .icon-btn:last-child {
-  margin-right: -10px;
-}
-
-.topbar > .icon-btn:first-child {
-  margin-left: -10px;
+  margin: 0 -10px;
 }
 
 .topbar-title {
   font-size: 17px;
   letter-spacing: -0.17px;
+  text-align: center;
+}
+
+.topbar-side {
+  width: 44px;
 }
 
 .brand {
   display: flex;
-  flex: none;
   align-items: center;
   gap: 8px;
   white-space: nowrap;
   font-size: 17px;
   letter-spacing: -0.17px;
+}
+
+.topbar > .brand {
+  justify-content: center;
 }
 
 /* The mark: three strips of spike tape laid as an S. Solid fills, no strokes. */
@@ -957,7 +1139,7 @@ details > summary {
   fill: var(--ink-2);
 }
 
-/* In the header the mark stands in for the wordmark, so the workshop gets the row. */
+/* In the header the mark stands in for the wordmark; the workshop is the title. */
 .topbar .brand-word {
   position: absolute;
   width: 1px;
@@ -967,46 +1149,38 @@ details > summary {
 }
 
 .workshop-switch {
-  position: relative;
   display: flex;
   align-items: center;
-  flex: 1;
-  min-width: 0;
-}
-
-.workshop-switch::after {
-  position: absolute;
-  right: 0;
-  pointer-events: none;
-}
-
-select.workshop-name {
-  appearance: none;
-  width: 100%;
+  justify-content: center;
+  gap: 4px;
   min-width: 0;
   height: 44px;
-  padding: 0 28px 0 0;
+  padding: 0 0 0 20px;
   border: 0;
   border-radius: var(--r);
-  background: transparent;
+  background: none;
+  color: var(--ink);
+  font: inherit;
   font-size: 17px;
   letter-spacing: -0.17px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
 }
 
-select.workshop-name option {
-  background: var(--card);
-  color: var(--ink);
+.workshop-switch::after {
+  width: 16px;
+  height: 16px;
+  -webkit-mask-size: 16px 16px;
+  mask-size: 16px 16px;
 }
 
-/* Tabs: a 52px row under the header, equal items, the selected one underlined. */
-.tabbar {
-  border-bottom: 1px solid var(--fill-4);
+.workshop-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+/* Tabs: a row under the header, equal items, the selected one dark with a line under it. */
 .nav {
   display: grid;
   grid-auto-flow: column;
@@ -1020,7 +1194,7 @@ select.workshop-name option {
   justify-content: center;
   gap: 4px;
   width: 100%;
-  height: 52px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -1040,7 +1214,7 @@ select.workshop-name option {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   background: var(--ink);
 }
@@ -1050,26 +1224,26 @@ select.workshop-name option {
   align-items: center;
   justify-content: center;
   min-width: 18px;
-  height: 20px;
+  height: 18px;
   padding: 0 5px;
   border-radius: 4px;
   background: var(--fill-4);
   color: var(--ink);
-  font-size: 13px;
-  letter-spacing: -0.13px;
+  font-size: 11px;
+  letter-spacing: -0.11px;
   font-variant-numeric: tabular-nums;
 }
 
 .count-alert {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--hi);
+  color: var(--on-hi);
 }
 
 .content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  padding: var(--gutter) max(var(--gutter), env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 96px)
+  padding: var(--gutter) max(var(--gutter), env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + var(--cta-h) + 24px)
     max(var(--gutter), env(safe-area-inset-left, 0px));
 }
 
@@ -1078,9 +1252,6 @@ select.workshop-name option {
 .statusline > summary {
   min-height: 56px;
   padding: 8px var(--pad);
-  color: var(--ink);
-  font-size: 15px;
-  letter-spacing: -0.15px;
 }
 
 .statusline > summary::after {
@@ -1094,23 +1265,15 @@ select.workshop-name option {
   gap: 0 10px;
 }
 
-.status-allset > strong {
-  font-size: 17px;
-  letter-spacing: -0.17px;
-}
-
 .status-headline {
   grid-column: 2;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 4px 0;
 }
 
@@ -1118,7 +1281,6 @@ select.workshop-name option {
   flex: none;
   display: inline-flex;
   align-items: center;
-  color: var(--ink-2);
 }
 
 .statusline-more > span {
@@ -1131,7 +1293,7 @@ select.workshop-name option {
 }
 
 .status-detail {
-  padding: 0 var(--pad);
+  padding: 0 var(--pad) 8px;
 }
 
 .status {
@@ -1139,38 +1301,38 @@ select.workshop-name option {
   grid-template-columns: 10px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 2px 10px;
-  padding: 12px 0;
-  border-top: 1px solid var(--divider);
-}
-
-.status-label {
-  color: var(--ink-2);
+  padding: 8px 0;
 }
 
 .status-text {
+  color: var(--ink-2);
   text-align: right;
+}
+
+/* A working connection reads in green, like "Connected" beside a device. */
+.status-conn.status-ok .status-text {
+  color: var(--green);
+}
+
+.status-error .status-text {
+  color: var(--red);
 }
 
 .status-note {
   grid-column: 2 / -1;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
-/* Something is wrong with the connection: the yellow accent, an explanation and one button. */
+/* Something is wrong with the connection: the accent, an explanation and one button. */
 .banner {
   display: grid;
   gap: 4px;
   padding: var(--pad);
   border-radius: var(--r);
   background: var(--accent);
-  color: var(--on-accent);
-  --btn-bg: #ffffff;
+  --btn-bg: var(--card);
 }
 
 .banner > strong {
-  color: inherit;
   font-size: 17px;
   letter-spacing: -0.17px;
 }
@@ -1182,12 +1344,6 @@ select.workshop-name option {
 
 .banner > .btn {
   margin-top: 12px;
-  color: #232323;
-}
-
-.banner > .btn-primary {
-  background: #232323;
-  color: #ffffff;
 }
 
 /* ------------------------------------------------------------ screens */
@@ -1222,7 +1378,7 @@ select.workshop-name option {
 
 .two-up {
   display: grid;
-  gap: 8px;
+  gap: 12px;
 }
 
 /* ------------------------------------------------------------ live */
@@ -1236,7 +1392,7 @@ select.workshop-name option {
 .live-time {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 12px;
 }
 
 .live-time,
@@ -1245,46 +1401,58 @@ select.workshop-name option {
   min-width: 0;
 }
 
-.clock-state {
-  font-size: 13px;
-  letter-spacing: -0.13px;
+.clock {
+  overflow: hidden;
+}
+
+/* Two figures side by side. While the workshop runs the block takes the accent: an ongoing action. */
+.clock-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: var(--pad);
+}
+
+.clock[data-status='running'] > .clock-stats {
+  background: var(--accent);
+}
+
+.clock[data-status='running'] > .clock-stats :is(.clock-state, .state, .section-index, .clock-sub) {
+  color: var(--ink);
 }
 
 .state {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: var(--ink-2);
+  gap: 6px;
 }
 
 .state::before {
   content: '';
-  width: 8px;
-  height: 8px;
-  background: var(--fill-4);
+  width: 6px;
+  height: 6px;
+  background: var(--ink-2);
 }
 
 .state-running::before {
-  background: var(--ok);
+  background: var(--green);
 }
 
 .state-paused::before {
-  background: var(--accent);
-  outline: 1px solid var(--ink);
+  background: var(--ink);
 }
 
-.state-running,
-.state-paused {
-  color: var(--ink);
+.clock[data-status='running'] .state::before {
+  background: var(--ink);
 }
 
-.clock-digits {
-  margin-top: 4px;
-  font-size: clamp(56px, 19vw, 76px);
-  font-weight: 300;
+.clock-digits,
+.section-remaining {
+  margin-top: 2px;
+  font-size: 24px;
+  letter-spacing: -0.72px;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-  line-height: 1;
   white-space: nowrap;
 }
 
@@ -1293,52 +1461,29 @@ select.workshop-name option {
   color: var(--red);
 }
 
-.clock-sub {
-  margin-top: 4px;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
-}
-
 .clock-section {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--divider);
-}
-
-.section-index,
-.next {
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
+  padding: 12px var(--pad) var(--pad);
 }
 
 .section-title {
-  margin-top: 2px;
-}
-
-.section-remaining {
-  margin-top: 2px;
   font-size: 17px;
   letter-spacing: -0.17px;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
 }
 
 .cue {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin-top: 12px;
-  font-weight: 300;
+  margin-top: 8px;
 }
 
 .cue-label {
   flex: none;
-  font-weight: 400;
 }
 
 .next {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .order {
@@ -1349,7 +1494,7 @@ select.workshop-name option {
 .order-strip {
   display: flex;
   gap: 2px;
-  height: 4px;
+  height: 2px;
 }
 
 .order-seg {
@@ -1369,7 +1514,7 @@ select.workshop-name option {
   position: absolute;
   top: -4px;
   width: 2px;
-  height: 12px;
+  height: 10px;
   margin-left: -1px;
   background: var(--ink);
   transition: left 1s linear;
@@ -1379,7 +1524,6 @@ select.workshop-name option {
   padding: 12px var(--pad);
   border-radius: var(--r);
   background: var(--accent);
-  color: var(--on-accent);
 }
 
 .controls > .note {
@@ -1387,25 +1531,19 @@ select.workshop-name option {
 }
 
 .more-toggle::after {
-  margin: 0 -4px 0 -4px;
+  margin: 0 -4px;
 }
 
 .more-menu {
   display: grid;
   gap: 12px;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .more-label {
   flex: 1 1 100%;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
-}
-
-.more-row-end {
-  padding-top: 12px;
-  border-top: 1px solid var(--divider);
+  margin-bottom: -6px;
+  color: var(--ink);
 }
 
 .follow-line {
@@ -1432,22 +1570,29 @@ select.workshop-name option {
   animation: leave 150ms var(--ease) both;
 }
 
+/* A card's title, a thin line, then its body. */
+.alert-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--divider);
+}
+
 .alert-kind {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-/* The one place the yellow accent leads: the alert that needs the teacher now. */
+/* The alert that needs the teacher now leads with a dark tag. */
 .alert.is-focus .alert-category,
 .alert-ghost .alert-category {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--hi);
+  color: var(--on-hi);
 }
 
-.alert-headline {
-  margin-top: 12px;
+.alert-headline,
+.alert-ghost .alert-title {
+  margin-top: 8px;
 }
 
 .alert-title {
@@ -1456,37 +1601,22 @@ select.workshop-name option {
   line-height: 1.3;
 }
 
-.alert.is-focus .alert-title,
-.alert-ghost .alert-title {
-  font-size: 20px;
-  letter-spacing: -0.6px;
-  line-height: 1.25;
-}
-
-.alert-ghost .alert-title {
-  margin-top: 12px;
-}
-
 .alert-count {
   display: block;
   margin-top: 2px;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
   font-variant-numeric: tabular-nums;
 }
 
 .alert-body {
   margin-top: 8px;
-  font-weight: 300;
 }
 
-.evidence-wrap {
-  margin-top: 12px;
-}
-
+/* Messages: one entry each, a thin line between them. */
 .evidence > li {
   padding: 12px 0;
+}
+
+.evidence > li + li {
   border-top: 1px solid var(--divider);
 }
 
@@ -1495,9 +1625,6 @@ select.workshop-name option {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1507,11 +1634,18 @@ select.workshop-name option {
 
 .evidence-text {
   margin-top: 2px;
-  font-weight: 300;
 }
 
 .is-recovery .evidence-text {
   color: var(--ink-2);
+}
+
+.evidence-wrap > .btn {
+  margin-bottom: 12px;
+}
+
+.alert > .muted {
+  padding-top: 12px;
 }
 
 .answer {
@@ -1521,7 +1655,7 @@ select.workshop-name option {
 
 .answer-label {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .answer textarea {
@@ -1529,7 +1663,6 @@ select.workshop-name option {
 }
 
 .answer-text {
-  font-weight: 300;
   white-space: pre-wrap;
 }
 
@@ -1539,22 +1672,12 @@ select.workshop-name option {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 4px;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
+  margin-top: 6px;
   font-variant-numeric: tabular-nums;
 }
 
 .answer-meta > :first-child {
   flex: none;
-}
-
-.answer-sources,
-.answer-quiet {
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
 .answer-sources {
@@ -1568,10 +1691,6 @@ select.workshop-name option {
 
 .answer-failed .answer-label {
   color: var(--red);
-}
-
-.answer-done .answer-label {
-  color: var(--ink);
 }
 
 .answer + .muted {
@@ -1599,11 +1718,11 @@ select.workshop-name option {
 .other-alerts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 12px;
 }
 
 .other-alerts > .subhead {
-  margin-bottom: -8px;
+  margin-bottom: -6px;
   padding: 0 4px;
 }
 
@@ -1613,7 +1732,7 @@ select.workshop-name option {
 }
 
 .chat-questions > ul {
-  margin-top: 4px;
+  margin-top: 6px;
   padding: 0 var(--pad);
 }
 
@@ -1626,11 +1745,6 @@ select.workshop-name option {
 
 .chat-q + .chat-q {
   border-top: 1px solid var(--divider);
-}
-
-.chat-q-text {
-  font-size: 17px;
-  letter-spacing: -0.17px;
 }
 
 .chat-q-answer:empty {
@@ -1651,17 +1765,11 @@ select.workshop-name option {
   align-items: baseline;
   justify-content: space-between;
   gap: 0 16px;
-  padding: 0 4px;
+  padding: 0 4px 6px;
 }
 
 .glasses-sdk > .subhead {
-  padding: 0 4px;
-}
-
-.preview-label {
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
+  padding: 0 4px 6px;
 }
 
 .g2-wrap {
@@ -1701,7 +1809,8 @@ select.workshop-name option {
   right: 0;
 }
 
-/* Geometry mirrors src/glasses/layout.ts (y and h as % of 288, padding as a share of 576). */
+/* Geometry mirrors src/glasses/layout.ts: a line or two at the top-left, a label-sized action at
+   the bottom-left with the dim note beside it, and nothing in the middle. */
 .g2-hdr {
   top: 0;
   height: 12.5%;
@@ -1710,43 +1819,62 @@ select.workshop-name option {
 
 .g2-body {
   top: 12.5%;
-  height: 43.06%;
-  padding: 1cqw;
+  height: 22.22%;
+  padding: 0.7cqw;
 }
 
-.g2-menu {
+.g2-bottom {
   position: absolute;
-  top: 55.56%;
-  height: 34.03%;
   left: 0;
   right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 2.08cqw;
+}
+
+/* Two rows of 40px at most, as on the device; the rest scrolls. */
+.g2-menu {
+  flex: none;
+  max-height: 13.89cqw;
+  max-width: 100%;
   overflow: hidden;
 }
 
 .g2-menu li {
-  padding: 1.39cqw 2.78cqw;
+  height: 6.94cqw;
+  padding: 0 2.08cqw;
+  display: flex;
+  align-items: center;
   border: 1px solid transparent;
   border-radius: 6px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .g2-menu li.is-sel {
   border-color: var(--g2-fg);
 }
 
-.g2-foot {
-  top: 89.58%;
-  height: 10.42%;
-  padding: 0.2cqw 0.7cqw;
+.g2-canvas pre.g2-foot {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  height: 6.25cqw;
+  padding: 0.7cqw;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--g2-dim);
 }
 
 .try-controls,
 .glasses-sdk > details {
-  margin-top: 8px;
+  margin-top: 12px;
   padding: 0 var(--pad);
+}
+
+.try-controls > summary,
+.glasses-sdk > details > summary {
+  min-height: 56px;
 }
 
 .try-controls[open],
@@ -1759,11 +1887,7 @@ select.workshop-name option {
 }
 
 .glasses-sdk > .facts {
-  padding: var(--pad);
-}
-
-.glasses-sdk > .facts > div:last-child {
-  padding-bottom: 0;
+  padding: 6px var(--pad);
 }
 
 /* ------------------------------------------------------------ settings */
@@ -1773,41 +1897,46 @@ select.workshop-name option {
   gap: 24px;
 }
 
+/* Header label above the card, the description under it. */
 .set-section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
 }
 
 .set-intro {
-  display: grid;
-  gap: 2px;
-  padding: 0 4px 4px;
+  display: contents;
 }
 
-.set-body > * + * {
-  margin-top: 16px;
+.set-intro > h2 {
+  order: 0;
+  padding: 0 4px 6px;
 }
 
-.set-body > .switch,
-.set-body > .switch + * {
-  margin-top: 0;
+.set-body {
+  order: 1;
+  padding: 6px var(--pad);
 }
 
-.set-body > .switch:first-child {
-  margin-top: -12px;
+.set-intro > .hint,
+.set-intro > .ai-state {
+  order: 2;
+  padding: 6px 4px 0;
 }
 
-.set-body > .switch:last-child {
-  margin-bottom: -12px;
+.set-body > .hint {
+  padding: 4px 0 10px;
 }
 
-.set-body > details {
-  margin: 0 0 -12px;
-  border-top: 1px solid var(--divider);
+.set-body > details > summary {
+  min-height: 56px;
 }
 
 .set-body > details[open] {
-  margin-bottom: 0;
+  padding-bottom: 10px;
+}
+
+.set-body > .btn {
+  margin: 6px 0 10px;
 }
 
 /* Devices: a stack of cards rather than one card. */
@@ -1816,19 +1945,24 @@ select.workshop-name option {
   background: none;
   --btn-bg: var(--card);
   --inset-bg: var(--card);
+  --chip-bg: var(--fill-4);
 }
 
 .set-plain > * + * {
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .set-plain > .follow-line {
-  padding: 0 4px 4px;
+  padding: 0 4px;
 }
 
 .set-plain > .list-head {
-  margin-top: 16px;
+  margin-top: 24px;
   padding: 0 0 0 4px;
+}
+
+.set-plain > .list-head + * {
+  margin-top: 6px;
 }
 
 .set-plain > .muted {
@@ -1837,12 +1971,9 @@ select.workshop-name option {
 
 .save-state {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  top: calc(env(safe-area-inset-top, 0px) + 17px);
   right: max(var(--gutter), calc(50vw - 240px + var(--gutter)));
   z-index: 31;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
 .save-state.is-error {
@@ -1853,33 +1984,17 @@ select.workshop-name option {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
 .rule {
-  padding: 16px 0;
-  border-bottom: 1px solid var(--divider);
-}
-
-.rule:first-child {
-  padding-top: 0;
-}
-
-.rule-name,
-.danger-title,
-.device-name,
-.source-title {
-  font-size: 17px;
-  letter-spacing: -0.17px;
+  padding: 10px 0;
 }
 
 /* Two labelled number fields per rule; the inputs keep their full accessible names. */
 .sentence {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
   align-items: end;
   margin-top: 8px;
 }
@@ -1890,11 +2005,12 @@ select.workshop-name option {
 
 .num-field {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
 
 .num-field::before {
   content: attr(data-caption);
+  color: var(--ink-2);
 }
 
 input.num {
@@ -1905,15 +2021,21 @@ input.num {
   margin-top: 8px;
 }
 
+.set-body > p:not([class]) {
+  padding: 10px 0 4px;
+  font-weight: 300;
+}
+
+.set-body > p.muted {
+  padding: 4px 0 10px;
+  font-size: 13px;
+  letter-spacing: -0.13px;
+}
+
 .danger-list > li {
   display: grid;
   gap: 12px;
-  padding: 16px 0;
-  border-top: 1px solid var(--divider);
-}
-
-.danger-list > li:last-child {
-  padding-bottom: 0;
+  padding: 10px 0;
 }
 
 .pair-card {
@@ -1942,11 +2064,7 @@ input.num {
   user-select: all;
 }
 
-.pair-expiry,
-.pair-server {
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
+.pair-expiry {
   font-variant-numeric: tabular-nums;
 }
 
@@ -1956,19 +2074,12 @@ input.num {
   margin: 8px 0;
   padding-left: 20px;
   list-style: decimal;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
-/* Grouped list: rows in one card, a hairline between them. */
+/* Grouped list: rows in one card, nothing between them. */
 .devices,
 .sources {
   padding: 0 var(--pad);
-  border-radius: var(--r);
-  background: var(--card);
-  --btn-bg: var(--fill-2);
-  --inset-bg: var(--fill-2);
 }
 
 .devices > li,
@@ -1977,28 +2088,27 @@ input.num {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 74px;
-  padding: 12px 0;
-}
-
-.devices > li + li,
-.source + .source {
-  border-top: 1px solid var(--divider);
+  min-height: 72px;
+  padding: 10px 0;
 }
 
 .devices > li > .btn,
-.devices > li > .tag,
 .source > .btn {
   flex: none;
   width: auto;
   min-height: 36px;
   padding: 4px 12px;
-  font-size: 15px;
+  font-size: 13px;
+  letter-spacing: -0.13px;
+}
+
+.devices > li > .tag {
+  flex: none;
 }
 
 .device-name > .tag {
   margin-left: 8px;
-  vertical-align: 2px;
+  vertical-align: 1px;
 }
 
 .device-meta,
@@ -2010,9 +2120,6 @@ input.num {
   align-items: center;
   gap: 2px 12px;
   margin-top: 2px;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
 .is-revoked .device-name {
@@ -2053,21 +2160,22 @@ input.num {
 
 .plan-section > h2,
 .plan-section > .list-head {
-  padding: 0 0 0 4px;
+  padding: 0 0 6px 4px;
 }
 
 .plan-section > .hint {
-  padding: 0 4px 8px;
+  padding: 0 4px 6px;
 }
 
 .plan-section > .note {
-  margin: 4px 0 8px;
+  margin: 0 0 12px;
 }
 
 .plan-section > .ai-state {
-  padding: 0 4px 8px;
+  padding: 0 4px 6px;
 }
 
+.plan-section > .sources + details,
 .plan-section > details {
   padding: 0 4px;
 }
@@ -2080,9 +2188,22 @@ input.num {
   margin-top: 24px;
 }
 
+.sections > legend {
+  padding-bottom: 6px;
+}
+
+/* One entry per agenda section, a thin line between them. */
 .section-row {
-  padding: 0 0 16px;
+  padding: 0 0 12px;
+}
+
+.section-row + .section-row {
+  margin-top: 4px;
   border-top: 1px solid var(--divider);
+}
+
+.section-row:first-child > .section-fields > .field:nth-child(-n + 2) {
+  margin-top: 6px;
 }
 
 .section-num {
@@ -2092,7 +2213,7 @@ input.num {
 .section-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 88px;
-  gap: 0 8px;
+  gap: 0 6px;
 }
 
 .section-fields > :nth-child(3) {
@@ -2102,8 +2223,13 @@ input.num {
 .section-tools {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-top: 12px;
+}
+
+.section-tools > .btn-icon {
+  width: 36px;
+  min-height: 36px;
 }
 
 .section-tools > .btn-sm {
@@ -2117,19 +2243,19 @@ input.num {
 
 .brief {
   padding-bottom: 12px;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
-  font-weight: 300;
   white-space: pre-wrap;
 }
 
 .add-source {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .add-source > .subhead {
-  margin-bottom: 4px;
+  margin-bottom: 8px;
+}
+
+.plan-section > .empty {
+  padding: 24px var(--pad);
 }
 
 /* ------------------------------------------------------------ questions */
@@ -2137,7 +2263,7 @@ input.num {
 .questions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 12px;
 }
 
 .question-text {
@@ -2161,7 +2287,7 @@ input.num {
 /* ------------------------------------------------------------ calendar */
 
 .screen > .subhead {
-  margin: 12px 0 -8px;
+  margin: 12px 0 -6px;
   padding: 0 4px;
 }
 
@@ -2175,10 +2301,14 @@ input.num {
   margin-top: 0;
 }
 
+.cal-account {
+  padding: 6px var(--pad) var(--pad);
+}
+
 .candidates {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 12px;
 }
 
 .candidate-title {
@@ -2189,7 +2319,6 @@ input.num {
 
 .candidate-reason {
   margin-top: 12px;
-  font-weight: 300;
 }
 
 .candidate-reason strong {
@@ -2198,21 +2327,18 @@ input.num {
 
 .proposal-head {
   margin-top: 16px;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
+  color: var(--ink);
 }
 
 .proposal {
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .proposal > li {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   column-gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--divider);
+  padding: 6px 0;
 }
 
 .proposal-min {
@@ -2222,9 +2348,6 @@ input.num {
 
 .proposal-cue {
   grid-column: 2;
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
 .other-events > summary {
@@ -2236,32 +2359,31 @@ input.num {
 .onboarding {
   max-width: 480px;
   margin: 0 auto;
-  padding: env(safe-area-inset-top, 0px) max(var(--gutter), env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 64px)
+  padding: env(safe-area-inset-top, 0px) max(var(--gutter), env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + var(--cta-h) + 24px)
     max(var(--gutter), env(safe-area-inset-left, 0px));
 }
 
-.onb-head {
-  padding: 0 4px;
-}
-
 .onb-head .brand {
+  justify-content: center;
   height: 52px;
 }
 
 .onb-head > h1 {
   margin-top: 12px;
+  padding: 0 4px;
 }
 
 .lede {
   margin-top: 4px;
+  padding: 0 4px;
   color: var(--ink-2);
-  font-weight: 300;
 }
 
+/* The steps: separate rows, 6px apart; the current one opens into a card. */
 .steps-seq {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 6px;
   margin-top: 24px;
 }
 
@@ -2293,8 +2415,8 @@ input.num {
 
 .step-name {
   color: var(--ink-2);
-  font-size: 17px;
-  letter-spacing: -0.17px;
+  font-size: 15px;
+  letter-spacing: -0.15px;
 }
 
 .step-summary {
@@ -2305,7 +2427,11 @@ input.num {
   margin-left: auto;
 }
 
-.is-done .step-num,
+.is-done .step-num {
+  background: none;
+  color: var(--ink);
+}
+
 .is-done .step-name {
   color: var(--ink);
 }
@@ -2317,6 +2443,8 @@ input.num {
 
 .is-current .step-name {
   color: var(--ink);
+  font-size: 17px;
+  letter-spacing: -0.17px;
 }
 
 .step-body {
@@ -2328,12 +2456,13 @@ input.num {
   margin-top: 0;
 }
 
-.onb-foot {
-  margin-top: 16px;
+.step-body > .muted,
+.step-body > p {
+  font-weight: 300;
 }
 
-.onb-foot .btn {
-  color: var(--ink-2);
+.onb-foot {
+  margin-top: 12px;
 }
 
 /* Sign in: one main action, then the other ways in. */
@@ -2341,12 +2470,13 @@ input.num {
   margin-top: 16px;
 }
 
-.signin-google > .form-actions {
+.signin-google > .hint {
   margin-top: 0;
 }
 
-.signin-google > .hint {
-  margin-top: 12px;
+.signin-google > details > summary,
+.step-body details > summary {
+  min-height: 48px;
 }
 
 .signin-wait > p + p {
@@ -2355,24 +2485,25 @@ input.num {
 
 .signin-other {
   display: grid;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--divider);
+  gap: 12px;
 }
 
 .signin-other > .btn,
 .signin-server > .btn {
   width: 100%;
+  min-height: 48px;
+  font-size: 17px;
+  letter-spacing: -0.17px;
 }
 
 .signin-server {
-  margin-top: 8px !important;
+  margin-top: 12px !important;
 }
 
 .pick-list {
   display: grid;
   gap: 12px;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .pick-list > li {
@@ -2392,9 +2523,6 @@ input.num {
 
 .workshop-step form > .subhead {
   margin-bottom: 12px;
-  color: var(--ink);
-  font-size: 17px;
-  letter-spacing: -0.17px;
 }
 
 .by-hand > form {
@@ -2405,19 +2533,11 @@ input.num {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 12px 0;
-  border-top: 1px solid var(--divider);
+  padding: 8px 0;
 }
 
 .checks > li:first-child {
   padding-top: 0;
-  border-top: 0;
-}
-
-.check-detail {
-  color: var(--ink-2);
-  font-size: 13px;
-  letter-spacing: -0.13px;
 }
 
 .conn-test .disclosure {

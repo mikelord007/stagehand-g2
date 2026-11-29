@@ -173,8 +173,43 @@ describe('navigation', () => {
     cleanup();
     mount(liveHub(makeSnapshot()).hub);
     expect(names()).toEqual(['Live', 'Questions', 'Plan', 'Calendar']);
-    // The workshop switcher is there too, whatever the device.
-    expect(screen.getByRole('combobox', { name: 'Workshop' })).toBeInTheDocument();
+  });
+
+  it('has the workshop as the header title; a tap opens the list of workshops in a sheet', async () => {
+    const user = userEvent.setup();
+    const snap = makeSnapshot();
+    const other = { ...snap.workshop, id: 'w-other', title: 'Deploying with Docker' };
+    const { hub } = liveHub(snap, { 'GET /api/workshops': () => ({ body: [{ workshop: snap.workshop, currentSession: snap.session, clients: [] }, { workshop: other, currentSession: null, clients: [] }] }), 'GET /api/workshops/w-other': () => ({ body: { workshop: other, currentSession: null, clients: [] } }) }, OWNER);
+    mount(hub);
+    const title = await screen.findByRole('button', { name: `Workshop: ${snap.workshop.title}` });
+    await user.click(title);
+    const sheet = await screen.findByRole('dialog', { name: 'Workshops' });
+    const rows = await within(sheet).findAllByRole('listitem');
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining(snap.workshop.title), expect.stringContaining('Deploying with Docker')]);
+    expect(within(rows[0]!).getByRole('button')).toHaveAttribute('aria-current', 'true');
+    expect(within(sheet).getByRole('button', { name: 'New workshop or calendar import' })).toBeInTheDocument();
+    // Escape closes it without changing anything; picking a row switches the workshop.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hub.state.config.workshopId).toBe(snap.workshop.id);
+    await user.click(title);
+    await user.click(within(await screen.findByRole('dialog', { name: 'Workshops' })).getByRole('button', { name: /Deploying with Docker/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hub.state.config.workshopTitle).toBe('Deploying with Docker');
+  });
+
+  it('asks again in a sheet before a destructive action, and Cancel leaves everything as it was', async () => {
+    const user = userEvent.setup();
+    const { hub } = liveHub(makeSnapshot(), { 'GET /api/workshops': () => ({ body: [] }), 'GET /api/clients': () => ({ body: [] }) }, OWNER);
+    mount(hub);
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    const sheet = screen.getByRole('alertdialog', { name: 'Sign out?' });
+    expect(sheet).toHaveAccessibleDescription('This device only. Your other devices stay signed in.');
+    expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual(['Sign out of this device', 'Cancel']);
+    await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(hub.state.config.token).toBe(OWNER.token);
   });
 });
 

@@ -78,7 +78,7 @@ export function QuestionsScreen({ snapshot }: { snapshot: Snapshot }) {
       <div className="screen-head">
         <h1 id="q-title">Saved questions</h1>
       </div>
-      <div className="segmented segmented-fill" role="tablist" aria-label="Filter questions">
+      <div className="chips-filter" role="tablist" aria-label="Filter questions">
         {FILTERS.map((f) => (
           <button
             key={f.id}

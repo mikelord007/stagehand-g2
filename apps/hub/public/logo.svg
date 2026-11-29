@@ -4,11 +4,6 @@
     .a { fill: #232323; }
     .b { fill: #232323; }
     .c { fill: #7b7b7b; }
-    @media (prefers-color-scheme: dark) {
-      .a { fill: #ffffff; }
-      .b { fill: #ffffff; }
-      .c { fill: #8a8a8a; }
-    }
   </style>
   <rect class="a" x="6.5" y="1.5" width="24" height="10" rx="1.5" transform="rotate(-5 18.5 6.5)"/>
   <rect class="b" x="1.5" y="20.5" width="24" height="10" rx="1.5" transform="rotate(-5 13.5 25.5)"/>

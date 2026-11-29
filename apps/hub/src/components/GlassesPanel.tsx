@@ -13,19 +13,24 @@ function useController(c: GlassesController) {
 export function GlassesScreen({ controller }: { controller: GlassesController }) {
   const ui = useController(controller);
   const page = ui.page;
+  // The device shows two rows and scrolls the rest: show the two that hold the selection.
+  const menu = page?.menu ?? [];
+  const first = Math.max(0, Math.min(ui.selection - 1, menu.length - 2));
   return (
     <div className="g2" role="img" aria-label={page ? `Glasses display: ${page.header}. ${page.body}` : 'Glasses display: empty'}>
       <div className="g2-canvas">
         <pre className="g2-hdr">{page?.header ?? ''}</pre>
         <pre className="g2-body">{page?.body ?? ''}</pre>
-        <ul className="g2-menu">
-          {(page?.menu ?? []).map((m, i) => (
-            <li key={`${m.action}-${i}`} className={i === ui.selection ? 'is-sel' : undefined}>
-              {m.label}
-            </li>
-          ))}
-        </ul>
-        <pre className="g2-foot">{page?.footer ?? ''}</pre>
+        <div className="g2-bottom">
+          <ul className="g2-menu">
+            {menu.slice(first, first + 2).map((m, k) => (
+              <li key={`${m.action}-${first + k}`} className={first + k === ui.selection ? 'is-sel' : undefined}>
+                {m.label}
+              </li>
+            ))}
+          </ul>
+          <pre className="g2-foot">{page?.footer ?? ''}</pre>
+        </div>
       </div>
     </div>
   );

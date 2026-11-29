@@ -36,7 +36,7 @@ export function DataSection({ snapshot }: { snapshot: Snapshot }) {
                 <p className="danger-title">Delete this run's chat</p>
                 <p className="hint">Removes the messages and the message evidence on alerts. The timer and saved question text stay.</p>
               </div>
-              <ConfirmButton confirmLabel="Delete all chat messages" onConfirm={() => void delMessages.run()} busy={delMessages.pending}>
+              <ConfirmButton confirmLabel="Delete all chat messages" description="The messages and the message evidence on alerts are removed. The timer and saved question text stay." onConfirm={() => void delMessages.run()} busy={delMessages.pending}>
                 Delete chat messages
               </ConfirmButton>
             </li>
@@ -47,7 +47,7 @@ export function DataSection({ snapshot }: { snapshot: Snapshot }) {
                   Permanently deletes “{snapshot.workshop.title}” with all its runs, messages, alerts and questions. Your devices stay signed in.
                 </p>
               </div>
-              <ConfirmButton confirmLabel="Delete workshop permanently" onConfirm={() => void delWorkshop.run()} busy={delWorkshop.pending}>
+              <ConfirmButton confirmLabel="Delete workshop permanently" description="All its runs, messages, alerts and questions are deleted. Your devices stay signed in." onConfirm={() => void delWorkshop.run()} busy={delWorkshop.pending}>
                 Delete workshop
               </ConfirmButton>
             </li>

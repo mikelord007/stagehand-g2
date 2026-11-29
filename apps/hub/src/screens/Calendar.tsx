@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CalendarCandidate, CalendarScanResponse, GoogleStatus, WorkshopProposal } from '@stagehand/shared';
 import { AgendaForm, draftFromWorkshop, validateDraft, type AgendaDraft, type DraftErrors } from '../components/AgendaForm';
-import { BrowserLink, Button, ConfirmButton, Empty, ErrorNote, openBlankTab, openInBrowser, timeAgo, useTask } from '../components/ui';
+import { BrowserLink, Button, ConfirmButton, Empty, ErrorNote, Loading, openBlankTab, openInBrowser, timeAgo, useTask } from '../components/ui';
 import { useHub, useHubState, useLocalNow } from '../store/context';
 
 /** How often the connect flow re-checks the status while the Google tab is open. */
@@ -96,9 +96,7 @@ export function CalendarScreen({ onOpenWorkshop, embedded = false }: { onOpenWor
       <ErrorNote error={load.error} />
       {!status ? (
         load.pending ? (
-          <p className="loading" role="status">
-            Checking Google Calendar…
-          </p>
+          <Loading>Checking Google Calendar…</Loading>
         ) : null
       ) : !status.configured ? (
         <NotConfigured status={status} />
@@ -305,7 +303,7 @@ function Connected({
           <Button tone="primary" onClick={() => void scan.run()} busy={scan.pending}>
             {scan.pending ? 'Scanning…' : 'Scan calendar'}
           </Button>
-          <ConfirmButton confirmLabel="Disconnect Google" onConfirm={() => void disconnect.run()} busy={disconnect.pending}>
+          <ConfirmButton confirmLabel="Disconnect Google" description="Stagehand stops reading your calendar." onConfirm={() => void disconnect.run()} busy={disconnect.pending}>
             Disconnect
           </ConfirmButton>
         </div>

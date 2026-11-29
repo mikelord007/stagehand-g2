@@ -14,26 +14,35 @@ export function Countdown({ snapshot }: { snapshot: Snapshot }) {
   const extMin = Math.round(snapshot.session.timer.workshopExtensionSec / 60);
   return (
     <section className="clock" aria-label="Workshop timer" data-status={t.status}>
-      <p className="clock-state">
-        <span className={`state state-${t.status}`}>{STATUS_WORD[t.status]}</span>
-      </p>
-      <p className={`clock-digits ${t.workshopOvertime ? 'is-over' : ''}`} aria-live="off">
-        {t.workshopOvertime ? formatDuration(total) : formatDuration(Math.max(0, total))}
-      </p>
-      <p className="clock-sub">
-        {t.status === 'ready' ? 'planned workshop length' : t.workshopOvertime ? 'over the workshop end time' : 'left in the workshop'}
-        {extMin > 0 ? `, includes +${extMin} min extension` : ''}
-      </p>
+      {/* Two figures side by side; the block turns to the accent colour while the workshop is running. */}
+      <div className="clock-stats">
+        <div className="stat">
+          <p className="clock-state">
+            <span className={`state state-${t.status}`}>{STATUS_WORD[t.status]}</span>
+          </p>
+          <p className={`clock-digits ${t.workshopOvertime ? 'is-over' : ''}`} aria-live="off">
+            {t.workshopOvertime ? formatDuration(total) : formatDuration(Math.max(0, total))}
+          </p>
+          <p className="clock-sub">
+            {t.status === 'ready' ? 'planned workshop length' : t.workshopOvertime ? 'over the workshop end time' : 'left in the workshop'}
+            {extMin > 0 ? `, includes +${extMin} min extension` : ''}
+          </p>
+        </div>
+        {sec ? (
+          <div className="stat">
+            <p className="section-index">
+              Section {sec.index + 1} of {t.sectionCount}
+            </p>
+            <p className={`section-remaining ${sec.overtime ? 'is-over' : ''}`}>
+              {sec.overtime ? `Over by ${formatDuration(-sec.remainingMs).replace('+', '')}` : `${formatDuration(sec.remainingMs)} left`}
+            </p>
+            {sec.extensionSec > 0 ? <p className="clock-sub">extended +{Math.round(sec.extensionSec / 60)} min</p> : null}
+          </div>
+        ) : null}
+      </div>
       {sec ? (
         <div className="clock-section">
-          <p className="section-index">
-            Section {sec.index + 1} of {t.sectionCount}
-          </p>
           <h2 className="section-title">{sec.title}</h2>
-          <p className={`section-remaining ${sec.overtime ? 'is-over' : ''}`}>
-            {sec.overtime ? `Over by ${formatDuration(-sec.remainingMs).replace('+', '')}` : `${formatDuration(sec.remainingMs)} left`}
-            {sec.extensionSec > 0 ? <span className="muted"> (extended +{Math.round(sec.extensionSec / 60)} min)</span> : null}
-          </p>
           {sec.cue ? (
             <p className="cue">
               <span className="cue-label">Cue</span>
@@ -41,13 +50,13 @@ export function Countdown({ snapshot }: { snapshot: Snapshot }) {
             </p>
           ) : null}
           <p className="next">{t.nextSectionTitle ? `Next: ${t.nextSectionTitle}` : 'Last section'}</p>
+          <RunningOrder snapshot={snapshot} now={now} />
         </div>
       ) : (
         <div className="clock-section">
           <p className="muted">No agenda sections yet. Add some in Plan.</p>
         </div>
       )}
-      <RunningOrder snapshot={snapshot} now={now} />
     </section>
   );
 }
@@ -95,31 +104,31 @@ export function SessionControls({ snapshot }: { snapshot: Snapshot }) {
     <section className="controls" aria-label="Session controls">
       <div className="control-row">
         {t.status === 'ready' ? (
-          <Button tone="primary" className="btn-lg" onClick={() => act({ type: 'start' })} busy={task.pending}>
+          <Button tone="primary" className="cta" onClick={() => act({ type: 'start' })} busy={task.pending}>
             Start workshop
           </Button>
         ) : null}
         {t.status === 'running' ? (
-          <Button className="btn-lg" onClick={() => act({ type: 'pause' })}>
+          <Button onClick={() => act({ type: 'pause' })}>
             Pause
           </Button>
         ) : null}
         {t.status === 'paused' ? (
-          <Button tone="primary" className="btn-lg" onClick={() => act({ type: 'resume' })}>
+          <Button tone="primary" className="cta" onClick={() => act({ type: 'resume' })}>
             Resume
           </Button>
         ) : null}
         {ended ? (
-          <Button tone="primary" className="btn-lg" onClick={() => void task.run(() => hub.newSession())}>
+          <Button tone="primary" className="cta" onClick={() => void task.run(() => hub.newSession())}>
             Start a new run
           </Button>
         ) : null}
         {!ended ? (
           <>
-            <Button className="btn-lg" onClick={() => act({ type: 'next_section' })} disabled={idx >= t.sectionCount - 1}>
+            <Button onClick={() => act({ type: 'next_section' })} disabled={idx >= t.sectionCount - 1}>
               Next section
             </Button>
-            <Button tone="quiet" className="btn-lg more-toggle" aria-expanded={more} aria-controls={menuId} onClick={() => setMore(!more)}>
+            <Button tone="quiet" className="more-toggle" aria-expanded={more} aria-controls={menuId} onClick={() => setMore(!more)}>
               More
             </Button>
           </>
@@ -162,7 +171,7 @@ export function SessionControls({ snapshot }: { snapshot: Snapshot }) {
               Previous section
             </Button>
             {t.status === 'running' || t.status === 'paused' ? (
-              <ConfirmButton confirmLabel="End workshop now" onConfirm={() => act({ type: 'end' })}>
+              <ConfirmButton confirmLabel="End workshop now" description="This run ends on every device. You can start a new run afterwards." onConfirm={() => act({ type: 'end' })}>
                 End workshop
               </ConfirmButton>
             ) : null}

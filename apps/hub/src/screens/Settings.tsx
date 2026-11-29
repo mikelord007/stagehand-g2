@@ -106,7 +106,7 @@ export function SettingsScreen({ snapshot, waiting }: { snapshot: Snapshot | nul
             ) : null}
           </dl>
           <p className="hint">Signing out affects this device only. Your other devices stay signed in.</p>
-          <ConfirmButton confirmLabel="Sign out of this device" onConfirm={() => hub.signOut()}>
+          <ConfirmButton confirmLabel="Sign out of this device" description="This device only. Your other devices stay signed in." onConfirm={() => hub.signOut()}>
             Sign out
           </ConfirmButton>
         </div>
