@@ -11,10 +11,12 @@ import { PROMPT_CSS, markSvg } from './view.js';
 
 type PromptState = { ok: boolean; paired?: boolean; capturing?: boolean; error?: string };
 
-const DISMISS_KEY = 'stagehand.prompt.dismissed';
 let host: HTMLElement | null = null;
-let shownFor: string | null = null;
+/** The meeting this join has been settled for (shown, started, or "Not now"). Forgotten when you leave the call. */
+let settledFor: string | null = null;
+let lastAskAt = 0;
 let busy = false;
+const RETRY_MS = 10_000;
 
 function ask(type: 'prompt_state' | 'prompt_start'): Promise<PromptState> {
   return new Promise((resolve) => {
@@ -35,23 +37,7 @@ function remove(): void {
   host = null;
 }
 
-function dismissed(key: string): boolean {
-  try {
-    return sessionStorage.getItem(DISMISS_KEY) === key;
-  } catch {
-    return false;
-  }
-}
-
-function setDismissed(key: string): void {
-  try {
-    sessionStorage.setItem(DISMISS_KEY, key);
-  } catch {
-    /* private mode: ask again next time */
-  }
-}
-
-function show(key: string): void {
+function show(_key: string): void {
   remove();
   host = document.createElement('div');
   host.setAttribute('data-stagehand-prompt', '');
@@ -93,10 +79,7 @@ function show(key: string): void {
   root.append(style, card);
   document.documentElement.append(host);
 
-  later.addEventListener('click', () => {
-    setDismissed(key);
-    remove();
-  });
+  later.addEventListener('click', () => remove()); // settled for this join; asked again next time you join
   start.addEventListener('click', () => {
     if (busy) return;
     busy = true;
@@ -112,7 +95,6 @@ function show(key: string): void {
         card.classList.add('done');
         title.textContent = 'Capturing chat';
         sub.textContent = 'Stop any time from the Stagehand icon in the toolbar.';
-        setDismissed(key);
         setTimeout(remove, 3500);
       } else {
         card.classList.add('failed');
@@ -127,16 +109,20 @@ function show(key: string): void {
 async function tick(): Promise<void> {
   const key = meetingKey(window.location);
   if (!key || !isInCall(document, MEET)) {
-    // Left the call (or not in one yet): a later join may be offered again.
+    // Left the call (or not in one yet): the next join is offered again, also for the same meeting link.
     if (!busy) remove();
-    shownFor = null;
+    settledFor = null;
+    lastAskAt = 0;
     return;
   }
-  if (shownFor === key || dismissed(key)) return;
-  shownFor = key;
+  if (settledFor === key) return;
+  // Not paired yet, or the worker did not answer: look again in a while instead of giving up for the whole call.
+  if (Date.now() - lastAskAt < RETRY_MS) return;
+  lastAskAt = Date.now();
   const st = await ask('prompt_state');
-  if (!st.ok || !st.paired || st.capturing) return;
-  if (!isInCall(document, MEET)) return;
+  if (!st.ok || !st.paired) return;
+  settledFor = key;
+  if (st.capturing || !isInCall(document, MEET)) return;
   show(key);
 }
 
