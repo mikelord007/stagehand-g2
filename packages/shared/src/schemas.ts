@@ -296,6 +296,9 @@ export const SessionEventType = z.enum([
   'ai_status',
   'capture_status',
   'data_deleted',
+  'answer_requested',
+  'answer_approved',
+  'answer_skipped',
 ]);
 export type SessionEventType = z.infer<typeof SessionEventType>;
 

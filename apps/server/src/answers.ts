@@ -125,6 +125,9 @@ const POST_ERRORS: Record<string, string> = {
   timeout: 'The extension did not confirm posting',
   text_too_long: 'The answer is too long for the chat',
   session_ended: 'The workshop run ended before the answer was posted',
+  chat_input_busy: 'The chat box already had text in it; clear it and try again',
+  input_rejected: 'The meeting chat did not accept the text',
+  empty_text: 'The answer was empty',
 };
 
 /* ------------------------------------------------------------------ drafting */
