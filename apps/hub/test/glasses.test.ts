@@ -133,16 +133,16 @@ describe('layout', () => {
     expect(buildGlassesPage(paused, { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0 + 15_000).body).toBe('');
   });
 
-  it('agenda: the item coming up is the bottom-left row; Back appears once there is something behind', () => {
+  it('agenda: the item coming up is the bottom-left row; Prev appears once there is something behind', () => {
     const at = (index: number, status: 'running' | 'paused' = 'running') => {
       const base = runningSnapshot();
       const s = { ...base, session: { ...base.session, status, timer: { ...base.session.timer, currentSectionIndex: index, pauses: status === 'paused' ? [{ start: T0 - 1000, end: null }] : [] } } };
       return buildGlassesPage(s, { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0).menu.map((m) => `${m.label}=${m.action}`);
     };
     expect(at(0)).toEqual(['Next: Deploy=next_section']);
-    expect(at(1)).toEqual(['Next: Q&A=next_section', 'Back: Welcome=prev_section']);
-    expect(at(2)).toEqual(['Back: Deploy=prev_section']); // last item: nothing coming up
-    expect(at(1, 'paused')).toEqual(['Resume=resume', 'Next: Q&A=next_section', 'Back: Welcome=prev_section']);
+    expect(at(1)).toEqual(['Next: Q&A=next_section', 'Prev: Welcome=prev_section']);
+    expect(at(2)).toEqual(['Prev: Deploy=prev_section']); // last item: nothing coming up
+    expect(at(1, 'paused')).toEqual(['Resume=resume', 'Next: Q&A=next_section', 'Prev: Welcome=prev_section']);
     // No agenda, no rows; and a long title is cut to fit the row.
     const none = runningSnapshot();
     const empty = { ...none, workshop: { ...none.workshop, sections: [] } };

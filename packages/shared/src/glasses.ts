@@ -245,14 +245,14 @@ export function buildGlassesPage(
   if (focus) menu.push({ label: truncate(focus.title, 24), action: 'open_alert' });
   if (t.status === 'ready') menu.push({ label: 'Start workshop', action: 'start' });
   if (t.status === 'paused') menu.push({ label: 'Resume', action: 'resume' });
-  // The agenda: the item coming up sits at the bottom-left; tapping it moves on. "Back" is the row under it.
+  // The agenda: the item coming up sits at the bottom-left; tapping it moves on. "Prev" is the row under it.
   const agenda = s.workshop.sections;
   if (agenda.length > 0 && (t.status === 'running' || t.status === 'paused')) {
     const at = Math.min(Math.max(0, s.session.timer.currentSectionIndex), agenda.length - 1);
     const next = agenda[at + 1];
     const prev = agenda[at - 1];
     if (next) menu.push({ label: `Next: ${truncate(next.title, AGENDA_LABEL)}`, action: 'next_section' });
-    if (prev) menu.push({ label: `Back: ${truncate(prev.title, AGENDA_LABEL)}`, action: 'prev_section' });
+    if (prev) menu.push({ label: `Prev: ${truncate(prev.title, AGENDA_LABEL)}`, action: 'prev_section' });
   }
   // Open questions come last: they wait for a quiet moment, the agenda is what you tap most.
   if (questions.length) menu.push({ label: `Questions (${questions.length})`, action: 'open_questions' });
