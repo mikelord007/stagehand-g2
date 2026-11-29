@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, initialTimer, type Alert, type SavedQuestion, type Snapshot } from '@stagehand/shared';
+import { DEFAULT_SETTINGS, initialTimer, type Alert, type AnswerDraft, type SavedQuestion, type Snapshot, type WorkshopContext } from '@stagehand/shared';
 import type { EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import type { HubConfig } from '../src/config';
 import { Hub } from '../src/store/hub';
@@ -21,6 +21,7 @@ export function makeSnapshot(over: Partial<Snapshot> = {}, sessionOver: Partial<
         { id: 's3', title: 'Q&A', plannedSec: 600, cue: '' },
       ],
       settings: { ...DEFAULT_SETTINGS },
+      calendar: null,
       createdAt: T0,
       updatedAt: T0,
       revision: 3,
@@ -46,6 +47,7 @@ export function makeSnapshot(over: Partial<Snapshot> = {}, sessionOver: Partial<
       plugins: [],
     },
     messageCount: 0,
+    context: { status: 'empty', sourceCount: 0, updatedAt: null },
   };
   return { ...base, ...over };
 }
@@ -75,8 +77,38 @@ export function makeAlert(over: Partial<Alert> = {}): Alert {
     statusChangedAt: null,
     recurrence: 0,
     classifiedBy: 'rules',
+    answer: null,
     latencyMs: 120,
     revision: 1,
+    ...over,
+  };
+}
+
+export function makeAnswer(over: Partial<AnswerDraft> = {}): AnswerDraft {
+  return {
+    status: 'ready',
+    text: 'Run `npm run deploy -- --prod` from the repo root; the slides (step 4) show the env vars it needs.',
+    glassesText: 'npm run deploy -- --prod (slide step 4)',
+    sources: ['Deploy slides'],
+    reason: null,
+    edited: false,
+    outboxId: null,
+    updatedAt: T0,
+    ...over,
+  };
+}
+
+export function makeContext(over: Partial<WorkshopContext> = {}): WorkshopContext {
+  return {
+    workshopId: 'w1',
+    status: 'ready',
+    sources: [
+      { id: 'src1', kind: 'google_slides', title: 'Deploy slides', url: 'https://docs.google.com/presentation/d/abc', chars: 4200, status: 'ok', error: null, manual: false, fetchedAt: T0 },
+      { id: 'src2', kind: 'web_page', title: 'Host docs', url: 'https://host.example/docs', chars: 0, status: 'failed', error: 'HTTP 403', manual: true, fetchedAt: T0 },
+    ],
+    brief: 'Workshop on deploying a web app with env vars.',
+    error: null,
+    updatedAt: T0,
     ...over,
   };
 }

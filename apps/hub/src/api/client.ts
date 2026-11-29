@@ -1,7 +1,14 @@
 import type { z } from 'zod';
 import {
   ApiError,
+  CalendarCandidate,
+  CalendarScanResponse,
   CreatePairingCodeResponse,
+  GoogleConnectResponse,
+  GoogleStatus,
+  WorkshopContext,
+  type AddContextSourceRequest,
+  type ImportCandidateRequest,
   OwnerLoginResponse,
   PairResponse,
   PairedClient,
@@ -89,9 +96,9 @@ export class ApiClient {
     this.onAuthError = opts.onAuthError;
   }
 
-  async request<T>(method: string, path: string, body?: unknown, schema?: z.ZodType<T>, auth = true): Promise<T> {
+  async request<T>(method: string, path: string, body?: unknown, schema?: z.ZodType<T>, auth = true, timeoutMs = this.timeoutMs): Promise<T> {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (auth && this.token) headers.Authorization = `Bearer ${this.token}`;
@@ -109,7 +116,7 @@ export class ApiClient {
         0,
         aborted ? 'timeout' : 'network',
         aborted
-          ? `The server at ${this.baseUrl} did not answer within ${Math.round(this.timeoutMs / 1000)} s.`
+          ? `The server at ${this.baseUrl} did not answer within ${Math.round(timeoutMs / 1000)} s.`
           : `Cannot reach the server at ${this.baseUrl}. Check the address and that the server is running.${e instanceof Error && e.message ? ` (${e.message})` : ''}`,
       );
     } finally {
@@ -202,7 +209,50 @@ export class ApiClient {
   exportSession(sid: string) {
     return this.request('GET', `/api/sessions/${enc(sid)}/export`, undefined, ExportResponse);
   }
+
+  /* ------------------------------------------------- google + calendar */
+
+  googleStatus() {
+    return this.request('GET', '/api/google/status', undefined, GoogleStatus);
+  }
+  googleConnect() {
+    return this.request('POST', '/api/google/connect', {}, GoogleConnectResponse);
+  }
+  googleDisconnect() {
+    return this.request('POST', '/api/google/disconnect', {}, OkResponse);
+  }
+  calendarCandidates() {
+    return this.request('GET', '/api/calendar/candidates', undefined, zod.array(CalendarCandidate));
+  }
+  /** Claude reads the events and their materials: allow well over the usual timeout. */
+  calendarScan() {
+    return this.request('POST', '/api/calendar/scan', {}, CalendarScanResponse, true, LONG_TIMEOUT_MS);
+  }
+  importCandidate(eventId: string, req: ImportCandidateRequest = {}) {
+    return this.request('POST', `/api/calendar/candidates/${enc(eventId)}/import`, req, WorkshopSummary, true, LONG_TIMEOUT_MS);
+  }
+  ignoreCandidate(eventId: string) {
+    return this.request('POST', `/api/calendar/candidates/${enc(eventId)}/ignore`, {}, OkResponse);
+  }
+
+  /* ---------------------------------------------------- workshop context */
+
+  getContext(wid: string) {
+    return this.request('GET', `/api/workshops/${enc(wid)}/context`, undefined, WorkshopContext);
+  }
+  addContextSource(wid: string, req: AddContextSourceRequest) {
+    return this.request('POST', `/api/workshops/${enc(wid)}/context/sources`, req, WorkshopContext, true, 30_000);
+  }
+  removeContextSource(wid: string, sourceId: string) {
+    return this.request('DELETE', `/api/workshops/${enc(wid)}/context/sources/${enc(sourceId)}`, undefined, WorkshopContext);
+  }
+  rebuildContext(wid: string) {
+    return this.request('POST', `/api/workshops/${enc(wid)}/context/rebuild`, {}, WorkshopContext);
+  }
 }
+
+/** Calendar scan / import: the server asks Claude to read events and materials (up to ~60 s). */
+export const LONG_TIMEOUT_MS = 90_000;
 
 function enc(s: string): string {
   return encodeURIComponent(s);
