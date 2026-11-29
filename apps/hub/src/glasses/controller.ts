@@ -361,7 +361,7 @@ export class GlassesController {
       this.flash = { text: `Done: ${DONE_LABEL[action] ?? action}`, until: Date.now() + 3000 };
       if (goHome) this.view = { ...this.view, page: 'home' };
     } catch (e) {
-      this.flash = { text: `Failed: ${describeError(e)}`.slice(0, 44), until: Date.now() + 5000 };
+      this.flash = { text: `Failed: ${describeError(e)}`.slice(0, 30), until: Date.now() + 5000 };
     } finally {
       this.ui.set({ busy: null });
     }

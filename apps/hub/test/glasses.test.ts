@@ -86,6 +86,35 @@ describe('layout', () => {
     for (const i of items) expect(i.length).toBeLessThanOrEqual(64);
   });
 
+  it('keeps the page minimal: a small action at the bottom-left, nothing drawn for "fine"', () => {
+    const page = buildGlassesPage(runningSnapshot(), { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0);
+    // One header line and at most two body lines.
+    expect(page.header.includes('\n')).toBe(false);
+    expect(page.body.split('\n').length).toBeLessThanOrEqual(2);
+    const spec = pageToSpec({ ...page, menu: [{ label: 'Next section', action: 'next_section' }], footer: '' });
+    const list = spec.listObject[0]!;
+    // The outline wraps the label instead of spanning the display, and sits on the bottom edge.
+    expect(list.width).toBeLessThan(576 / 2);
+    expect(list.itemContainer.itemWidth).toBe(list.width);
+    expect(list.yPosition + list.height).toBe(288);
+    expect(list.height).toBe(40);
+    expect(list.borderWidth).toBe(0);
+    // The dim note sits beside the menu, not under the text.
+    const note = spec.textObject.find((t) => t.containerName === 'foot')!;
+    expect(note.xPosition).toBeGreaterThan(list.width);
+    expect(note.yPosition).toBeGreaterThanOrEqual(list.yPosition);
+    // The middle of the view stays empty.
+    const body = spec.textObject.find((t) => t.containerName === 'body')!;
+    expect(body.yPosition + body.height).toBeLessThanOrEqual(100);
+  });
+
+  it('with nothing to do there is no outlined row', () => {
+    const page = buildGlassesPage(runningSnapshot(), { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0);
+    const spec = pageToSpec({ ...page, menu: [] });
+    expect(validateSpec(spec)).toEqual([]);
+    expect(spec.listObject[0]!.itemContainer.isItemSelectBorderEn).toBe(0);
+  });
+
   it('flags violations', () => {
     const page = buildGlassesPage(null, { page: 'home', questionIndex: 0 }, { online: false, offlineForMs: 0 }, T0);
     const spec = pageToSpec(page);
@@ -146,7 +175,7 @@ describe('SDK glasses renderer', () => {
     expect(env.bridge.methods()).not.toContain('createStartUpPageContainer');
     const spec = specOf(env.bridge.calls.find((c) => c.method === 'rebuildPageContainer')!);
     expect(validateSpec(spec)).toEqual([]);
-    expect(spec.listObject[0]!.itemContainer.itemName).toEqual(['Acknowledge', 'Dismiss', 'Back']);
+    expect(spec.listObject[0]!.itemContainer.itemName).toEqual(['Acknowledge', 'Dismiss']);
   });
 
   it('serialises bridge calls (no concurrent sends)', async () => {
@@ -285,12 +314,12 @@ describe('SDK glasses renderer', () => {
     const withDraft = (over = {}) =>
       runningSnapshot({ alerts: [makeAlert({ category: 'repeated_question', title: 'How to deploy?', answer: makeAnswer(over) })], focusAlertId: 'a1' });
 
-    it('shows "Post answer to chat" first; tapping it sends approve_answer (no text) and confirms honestly', async () => {
+    it('shows "Post answer" first; tapping it sends approve_answer (no text) and confirms honestly', async () => {
       const posting = runningSnapshot({ seq: 5, alerts: [makeAlert({ category: 'repeated_question', title: 'How to deploy?', answer: makeAnswer({ status: 'posting' }) })], focusAlertId: 'a1' });
       const env = await setup(withDraft(), { 'POST /api/sessions/sess1/actions': () => ({ body: { ok: true, duplicate: false, snapshot: posting } }) });
       const page = env.rt.controller.ui.get().page!;
-      expect(page.menu.map((m) => m.label)).toEqual(['Post answer to chat', 'Acknowledge', 'Skip answer', 'Save question', 'Dismiss', 'Back']);
-      env.bridge.emit({ listEvent: { containerID: 4, containerName: 'menu', currentSelectItemName: 'Post answer to chat' } });
+      expect(page.menu.map((m) => m.label)).toEqual(['Post answer', 'Acknowledge', 'Skip answer', 'Save question', 'Dismiss']);
+      env.bridge.emit({ listEvent: { containerID: 4, containerName: 'menu', currentSelectItemName: 'Post answer' } });
       await flush(10);
       const sent = env.actionCalls();
       expect(sent).toHaveLength(1);
@@ -303,7 +332,7 @@ describe('SDK glasses renderer', () => {
       vi.setSystemTime(T0 + 4000);
       env.setSnapshot(runningSnapshot({ seq: 6, alerts: [makeAlert({ category: 'repeated_question', title: 'How to deploy?', answer: makeAnswer({ status: 'posted' }) })], focusAlertId: 'a1' }));
       await env.rt.controller.render();
-      expect(env.rt.controller.ui.get().page!.footer).toBe('Answer posted in chat');
+      expect(env.rt.controller.ui.get().page!.footer).toBe('Answer posted');
     });
 
     it('"Skip answer" sends skip_answer and keeps the alert in view', async () => {

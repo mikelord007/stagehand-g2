@@ -10,7 +10,9 @@ import { truncate } from './text.js';
  *
  * Design rules (Even "quiet tech" guidance + SDK limits):
  *  - one thing at a time: home OR one alert OR one question;
- *  - short lines (≤ ~44 chars), no scrolling walls of text;
+ *  - the wearer is looking at a room through this: show the fewest words that still say what is
+ *    happening, hug the top-left and bottom-left edges and leave the middle of the view empty;
+ *  - short lines (≤ ~44 chars), at most two body lines, no status that is merely "fine";
  *  - actions are a native list (scroll to select, tap to confirm); the selected row is the
  *    only outlined element on screen (Even OS "focus based navigation");
  *  - sentence case, no ALL CAPS: the display has one font and one size, so hierarchy comes
@@ -64,6 +66,8 @@ export interface ConnectionInfo {
 }
 
 export const LINE = 44;
+/** The dim note beside the menu is short: it shares the bottom row with the action. */
+export const NOTE = 30;
 
 const CATEGORY_LABEL: Record<Alert['category'], string> = {
   session_problem: 'Issue',
@@ -77,8 +81,8 @@ export function alertHeadline(a: Alert): string {
     a.distinctAuthorCount !== null
       ? `${a.distinctAuthorCount} ${a.distinctAuthorCount === 1 ? 'person' : 'people'}`
       : `${a.supportingMessageIds.length} msgs`;
-  // Session problems already read as issues ("Audio issue · 3 people"); others get a category prefix.
-  const prefix = a.category === 'session_problem' ? '' : `${CATEGORY_LABEL[a.category]}: `;
+  // The title already says what it is ("Audio issue", "Shared blocker"); only a bare question needs its label.
+  const prefix = a.category === 'question' || a.category === 'repeated_question' ? `${CATEGORY_LABEL[a.category]}: ` : '';
   return truncate(`${prefix}${a.title} · ${who}`, LINE);
 }
 
@@ -103,6 +107,12 @@ export function captureLine(s: Snapshot): string {
   }
 }
 
+/** What is wrong with the chat link, or null while it is capturing (nothing is shown for "fine"). */
+export function captureProblem(s: Snapshot): string | null {
+  const line = captureLine(s);
+  return line === 'Chat: live' ? null : line;
+}
+
 /**
  * Open alerts eligible for the glasses. Ordinary single `question` alerts stay
  * on the phone/desktop unless the workshop opts in (ordinaryQuestionsOnGlasses).
@@ -124,14 +134,14 @@ function openQuestions(s: Snapshot): SavedQuestion[] {
 
 /** Footer note for the answer-draft lifecycle (null = show how the alert was classified). */
 const ANSWER_NOTE: Record<AnswerDraftStatus, string | null> = {
-  drafting: 'Drafting an answer…',
-  ready: 'Suggested answer from your materials',
+  drafting: 'Drafting answer…',
+  ready: null,
   no_answer: null,
   failed: null,
   skipped: null,
-  posting: 'Posting answer to chat…',
-  posted: 'Answer posted in chat',
-  post_failed: 'Could not post answer — see phone',
+  posting: 'Posting…',
+  posted: 'Answer posted',
+  post_failed: 'Not posted — see phone',
 };
 
 export function buildGlassesPage(
@@ -145,43 +155,38 @@ export function buildGlassesPage(
       kind: 'connecting',
       layoutKey: 'connecting',
       header: 'Stagehand',
-      body: conn.online ? 'Loading workshop…' : 'Connecting to Stagehand server…\nPair on the phone if this persists.',
-      footer: 'Double-tap to exit',
+      body: conn.online ? 'Loading…' : 'Connecting…\nSign in on the phone if this stays.',
+      footer: '',
       menu: [{ label: 'Retry', action: 'back' }],
     };
   }
   const offline = !conn.online && conn.offlineForMs > 3000;
-  const offlineTag = offline ? `Offline ${formatDuration(conn.offlineForMs)} ` : '';
+  const offlineNote = offline ? `Offline ${formatDuration(conn.offlineForMs)}` : null;
   const alerts = glassesEligibleAlerts(s);
   const focus = glassesFocusAlert(s);
   const questions = openQuestions(s);
 
   if (view.page === 'alert' && focus) {
-    const quotes = focus.evidence
-      .filter((e) => !e.isRecovery)
-      .slice(-2)
-      .map((e) => truncate(`"${e.text}" — ${e.authorName}`, LINE));
-    const recovered = focus.recoveredAuthorCount > 0 ? `\n${focus.recoveredAuthorCount} now say it works` : '';
-    const more = alerts.length > 1 ? ` (+${alerts.length - 1} more)` : '';
     const answer = focus.answer;
     const answerReady = answer?.status === 'ready' && !!answer.glassesText;
     const menu: GlassesMenuItem[] = [];
-    if (answerReady) menu.push({ label: 'Post answer to chat', action: 'approve_answer' });
+    if (answerReady) menu.push({ label: 'Post answer', action: 'approve_answer' });
     menu.push({ label: 'Acknowledge', action: 'ack_alert' });
     if (answerReady) menu.push({ label: 'Skip answer', action: 'skip_answer' });
     if (focus.category !== 'session_problem') menu.push({ label: 'Save question', action: 'save_question' });
-    menu.push({ label: 'Dismiss', action: 'dismiss_alert' }, { label: 'Back', action: 'back' });
+    menu.push({ label: 'Dismiss', action: 'dismiss_alert' });
+    // Two lines at most: the suggested answer when there is one, otherwise what people are saying.
     const body = answerReady
-      ? [truncate(focus.body, LINE), truncate(`Answer: ${answer.glassesText}`, LINE * 2)].join('\n')
-      : [truncate(focus.body, LINE * 2), ...quotes].join('\n') + recovered;
+      ? truncate(`Answer: ${answer.glassesText}`, LINE * 2)
+      : truncate(focus.body, LINE * 2) + (focus.recoveredAuthorCount > 0 ? `\n${focus.recoveredAuthorCount} now say it works` : '');
     const answerNote = answer ? ANSWER_NOTE[answer.status] : null;
-    const classified = focus.classifiedBy === 'ai' ? 'AI grouped' : focus.classifiedBy === 'fallback' ? 'Rules (AI fallback)' : 'Rules';
+    const more = alerts.length > 1 ? `+${alerts.length - 1} more` : null;
     return {
       kind: 'alert',
       layoutKey: `alert:${focus.id}:${menu.map((m) => m.action).join(',')}`,
-      header: truncate(offlineTag + alertHeadline(focus), LINE),
+      header: alertHeadline(focus),
       body,
-      footer: truncate(`${answerNote ?? classified}${more}`, LINE),
+      footer: truncate(offlineNote ?? answerNote ?? more ?? '', NOTE),
       menu,
     };
   }
@@ -189,66 +194,58 @@ export function buildGlassesPage(
   if (view.page === 'questions' && questions.length > 0) {
     const i = Math.min(view.questionIndex, questions.length - 1);
     const q = questions[i]!;
-    const askers = new Set(q.evidence.map((e) => e.authorName)).size;
+    const menu: GlassesMenuItem[] = [
+      { label: 'Answered', action: 'question_answered' },
+      { label: 'Defer', action: 'question_defer' },
+    ];
+    if (questions.length > 1) menu.push({ label: 'Next', action: 'question_next' });
     return {
       kind: 'questions',
-      layoutKey: `questions:${q.id}`,
-      header: truncate(`${offlineTag}Question ${i + 1}/${questions.length}`, LINE),
-      body: truncate(q.text, LINE * 4) + (askers > 0 ? `\nAsked by ${askers}` : ''),
-      footer: 'Tap an option · double-tap: back',
-      menu: [
-        { label: 'Mark answered', action: 'question_answered' },
-        { label: 'Defer', action: 'question_defer' },
-        { label: 'Next question', action: 'question_next' },
-        { label: 'Back', action: 'back' },
-      ],
+      layoutKey: `questions:${q.id}:${menu.length}`,
+      header: `Question ${i + 1}/${questions.length}`,
+      body: truncate(q.text, LINE * 2),
+      footer: truncate(offlineNote ?? '', NOTE),
+      menu,
     };
   }
 
-  // Home
+  // Home: one line that says where the workshop is, one optional line of cue, one small action.
   const t = computeTimer(s.session.timer, s.workshop.sections, s.workshop.totalDurationSec, serverNow);
-  const statusWord = { ready: 'Ready', running: 'Live', paused: 'Paused', ended: 'Ended' }[t.status];
-  const totalText =
-    t.status === 'ready'
-      ? `${formatMinutes(t.deadlineMs)} planned`
-      : t.workshopOvertime
-        ? `${formatMinutes(t.totalRemainingMs)} over`
-        : `${formatMinutes(t.totalRemainingMs)} left`;
-  const header = truncate(`${offlineTag}${statusWord} · ${totalText}`, LINE);
+  const sectionTime = t.section
+    ? t.section.overtime
+      ? `${formatDuration(-t.section.remainingMs).replace('+', '')} over`
+      : formatDuration(t.section.remainingMs)
+    : null;
+  let header: string;
   const lines: string[] = [];
-  if (t.section) {
-    lines.push(truncate(`${t.section.index + 1}/${t.sectionCount} ${t.section.title}`, LINE));
-    lines.push(
-      t.section.overtime
-        ? `Section over by ${formatDuration(-t.section.remainingMs).replace('+', '')}`
-        : `Section ${formatDuration(t.section.remainingMs)} left`,
-    );
-    if (t.section.cue) lines.push(truncate(`Cue: ${t.section.cue}`, LINE));
-    else if (t.nextSectionTitle) lines.push(truncate(`Next: ${t.nextSectionTitle}`, LINE));
+  if (t.status === 'ready') {
+    header = `Ready · ${formatMinutes(t.deadlineMs)}`;
+    if (t.section) lines.push(truncate(t.section.title, LINE));
+  } else if (t.status === 'ended') {
+    header = 'Ended';
   } else {
-    lines.push('No agenda sections');
+    const where = t.section
+      ? `${sectionTime} · ${t.section.title}`
+      : `${formatMinutes(t.totalRemainingMs)} ${t.workshopOvertime ? 'over' : 'left'}`;
+    header = truncate(t.status === 'paused' ? `Paused · ${where}` : where, LINE);
+    if (t.section?.cue) lines.push(truncate(t.section.cue, LINE));
   }
-  if (s.milestone && serverNow - s.milestone.at < 15_000) lines.push(truncate(`! ${s.milestone.message}`, LINE));
-  const quietOrStale = captureLine(s);
-  const footer = truncate(
-    `${quietOrStale} · ${s.status.ai.mode === 'ai' ? 'AI on' : s.status.ai.mode === 'disabled' ? 'AI off' : 'AI fallback'}${alerts.length ? ` · ${alerts.length} alert` : ''}`,
-    LINE,
-  );
+  if (s.milestone && serverNow - s.milestone.at < 15_000) lines.push(truncate(s.milestone.message, LINE));
   const menu: GlassesMenuItem[] = [];
-  if (focus) menu.push({ label: truncate(`Alert: ${focus.title}`, 30), action: 'open_alert' });
+  if (focus) menu.push({ label: truncate(focus.title, 24), action: 'open_alert' });
   if (questions.length) menu.push({ label: `Questions (${questions.length})`, action: 'open_questions' });
   if (t.status === 'ready') menu.push({ label: 'Start workshop', action: 'start' });
   if (t.status === 'paused') menu.push({ label: 'Resume', action: 'resume' });
   if (t.status === 'running' && t.section && t.section.index < t.sectionCount - 1) {
     menu.push({ label: 'Next section', action: 'next_section' });
   }
-  if (menu.length === 0) menu.push({ label: 'All quiet', action: 'back' });
   return {
     kind: 'home',
     layoutKey: `home:${menu.map((m) => m.label).join('|')}`,
     header,
-    body: lines.join('\n'),
-    footer,
+    body: lines.slice(0, 2).join('\n'),
+    // Only problems are worth a word: nothing is shown while the chat link and the server are fine.
+    footer: truncate(offlineNote ?? (t.status === 'ended' ? null : captureProblem(s)) ?? '', NOTE),
     menu,
   };
 }

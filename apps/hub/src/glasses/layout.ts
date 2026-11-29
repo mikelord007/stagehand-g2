@@ -1,27 +1,32 @@
 import type { GlassesPage } from '@stagehand/shared';
 
 /**
- * Fixed G2 page geometry (576×288 canvas). Four containers on every page so
- * layout changes are only ever "different menu items", and text changes can be
- * applied in place with textContainerUpgrade.
+ * G2 page geometry (576×288 canvas). The wearer looks at a room through this, so the page is a
+ * few words at the top-left, one small action at the bottom-left, and nothing in the middle.
  *
  *   y   0 ┌──────────────────────────────────────────┐
- *         │ hdr  (id 1) status · total remaining      │  h 36
- *   y  36 ├──────────────────────────────────────────┤
- *         │ body (id 2) section / alert / question    │  h 140 (≈5 lines)
- *   y 176 ├──────────────────────────────────────────┤
- *         │ menu (id 4) native list, isEventCapture=1 │  h 80 (exactly 2 rows, scrolls; no border)
- *   y 256 ├──────────────────────────────────────────┤
- *         │ foot (id 3) chat / AI status, dim         │  h 30
- *   y 288 └──────────────────────────────────────────┘
+ *         │ hdr  (id 1) where things stand, one line  │  h 36
+ *   y  36 │ body (id 2) at most two lines             │  h 64
+ *   y 100 │                                           │
+ *         │            (empty: the real world)        │
+ *         │                                           │
+ *         │┌ menu (id 4) ─┐                           │  1–2 rows of 40px, bottom-aligned,
+ *         ││ Next section │  foot (id 3) dim note     │  only as wide as its longest label
+ *   y 288 └┴──────────────┴───────────────────────────┘
  *
  * Follows the Even OS 2.0 guidelines for the app (background) layer:
- *  - edge-to-edge: every container spans the full 576px, no outer frame or margin;
- *  - focus-based navigation: nothing is outlined except the selected menu row;
- *  - one firmware font at one size, so hierarchy is position + brightness (the footer is dimmed);
+ *  - edge-to-edge: content sits against the screen edges, no outer frame or margin;
+ *  - selection list: the outline hugs the selected row and is the only outline on screen;
+ *  - one firmware font at one size, so hierarchy is position + brightness (the note is dimmed);
  *  - 6px corner radius wherever a corner is drawn.
  */
 export const RADIUS = 6;
+/** Height of one native list row, and how many are visible before the list scrolls. */
+export const ROW_H = 40;
+export const VISIBLE_ROWS = 2;
+/** Rough advance of one glyph of the firmware font, used only to size the menu to its labels. */
+const GLYPH_W = 10;
+const ROW_PAD = 12;
 export const CANVAS = { width: 576, height: 288 } as const;
 
 export const LIMITS = {
@@ -75,15 +80,26 @@ export type TextSlot = 'header' | 'body' | 'footer';
 
 export const TEXT_SLOTS: Record<TextSlot, { id: number; name: string; box: Box; textColor?: number; padding: number }> = {
   header: { id: 1, name: 'hdr', box: { xPosition: 0, yPosition: 0, width: 576, height: 36 }, padding: 4 },
-  body: { id: 2, name: 'body', box: { xPosition: 0, yPosition: 36, width: 576, height: 140 }, padding: 6 },
-  footer: { id: 3, name: 'foot', box: { xPosition: 0, yPosition: 258, width: 576, height: 30 }, padding: 4, textColor: 2 },
+  body: { id: 2, name: 'body', box: { xPosition: 0, yPosition: 36, width: 576, height: 64 }, padding: 4 },
+  // The note's real box sits beside the menu (see noteBox); this is its widest form.
+  footer: { id: 3, name: 'foot', box: { xPosition: 0, yPosition: 252, width: 576, height: 36 }, padding: 4, textColor: 2 },
 };
 
-export const MENU_SLOT = {
-  id: 4,
-  name: 'menu',
-  box: { xPosition: 0, yPosition: 176, width: 576, height: 80 },
-} as const;
+export const MENU_SLOT = { id: 4, name: 'menu' } as const;
+
+/** Menu box: bottom-left, as tall as its visible rows and as wide as its longest label. */
+export function menuBox(labels: string[]): Box {
+  const longest = labels.reduce((n, l) => Math.max(n, l.length), 1);
+  const width = Math.min(CANVAS.width, Math.max(72, longest * GLYPH_W + ROW_PAD * 2));
+  const height = Math.min(Math.max(labels.length, 1), VISIBLE_ROWS) * ROW_H;
+  return { xPosition: 0, yPosition: CANVAS.height - height, width, height };
+}
+
+/** The dim note shares the bottom row with the menu, to its right. */
+export function noteBox(menu: Box): Box {
+  const x = Math.min(menu.xPosition + menu.width + 12, CANVAS.width - 120);
+  return { xPosition: x, yPosition: 252, width: CANVAS.width - x, height: 36 };
+}
 
 /** Text sent on create/rebuild (≤1000 chars). Empty strings become a space so the container exists. */
 export function clampText(s: string, max: number = LIMITS.maxTextCreate): string {
@@ -91,12 +107,15 @@ export function clampText(s: string, max: number = LIMITS.maxTextCreate): string
   return t.length === 0 ? ' ' : t;
 }
 
+/** A page with nothing to do still needs one event-capturing row; it is shown without an outline. */
+export const IDLE_ROW = '·';
+
 export function menuItems(page: GlassesPage): string[] {
   const items = page.menu.slice(0, LIMITS.maxListItems).map((m) => {
-    const label = m.label.trim() || '—';
+    const label = m.label.trim() || IDLE_ROW;
     return label.length > LIMITS.maxListItemChars ? `${label.slice(0, LIMITS.maxListItemChars - 1)}…` : label;
   });
-  return items.length ? items : ['—'];
+  return items.length ? items : [IDLE_ROW];
 }
 
 export function slotText(page: GlassesPage, slot: TextSlot): string {
@@ -104,10 +123,12 @@ export function slotText(page: GlassesPage, slot: TextSlot): string {
 }
 
 export function pageToSpec(page: GlassesPage): PageSpec {
+  const names = menuItems(page);
+  const menu = menuBox(names);
   const textObject: TextSpec[] = (Object.keys(TEXT_SLOTS) as TextSlot[]).map((slot) => {
     const d = TEXT_SLOTS[slot];
     const spec: TextSpec = {
-      ...d.box,
+      ...(slot === 'footer' ? noteBox(menu) : d.box),
       containerID: d.id,
       containerName: d.name,
       content: clampText(slotText(page, slot)),
@@ -120,20 +141,19 @@ export function pageToSpec(page: GlassesPage): PageSpec {
     if (d.textColor !== undefined) spec.textColor = d.textColor;
     return spec;
   });
-  const names = menuItems(page);
   const listObject: ListSpec[] = [
     {
-      ...MENU_SLOT.box,
+      ...menu,
       containerID: MENU_SLOT.id,
       containerName: MENU_SLOT.name,
       isEventCapture: 1,
-      // Even OS "focus based navigation": only one outlined element per view. The list itself has
-      // no border; the firmware outlines the selected row (the single actionable target).
+      // Even OS "selection list": the list has no frame; the firmware outlines the selected row,
+      // which is the only outlined element on screen. With nothing to select there is no outline.
       borderWidth: 0,
       borderColor: 0,
       borderRadius: RADIUS,
       paddingLength: 0,
-      itemContainer: { itemCount: names.length, itemWidth: MENU_SLOT.box.width, isItemSelectBorderEn: 1, itemName: names },
+      itemContainer: { itemCount: names.length, itemWidth: menu.width, isItemSelectBorderEn: page.menu.length ? 1 : 0, itemName: names },
     },
   ];
   return { containerTotalNum: textObject.length + listObject.length, textObject, listObject };
