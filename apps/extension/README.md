@@ -35,12 +35,21 @@ the UI as above.)
 3. Chrome asks for permission to access **that server only** (`chrome.permissions.request` for
    `<scheme>://<host>/*`; no port in the pattern, so any port on that host). The extension then calls
    `POST {server}/api/pair` with `kind: "extension"` and stores the returned token in `chrome.storage.local`.
-4. The popup shows the paired workshop title. **Unpair** stops capture, deletes the token, the pending queue and
+4. The popup shows “Paired to <server host>”. **Unpair** stops capture, deletes the token, the pending queue and
    the dedupe history, and gives the host permission back.
 
-Pairing to a *different* workshop stops any capture and clears the pending queue (queue entries carry their
-workshop id and are dropped if they don't match the current pairing). A `401/403` from the server marks the
-pairing invalid and stops capture — pair again with a new code.
+**Pair once.** The pairing belongs to the teacher's *account*, not to one workshop: the server sends captured chat
+to the owner's **active workshop** (the most recently started live run; otherwise the workshop last created,
+imported or selected in the dashboard). Running a different workshop needs no re-pairing. The extension stores
+only server URL + token; the workshop chat currently goes to is stored separately, taken from the pair response
+and refreshed by every heartbeat. While capturing, the popup shows “Sending chat to: <workshop title>”, or “No
+workshop yet — create one in the dashboard”. Without a workshop or live run the server answers `409
+no_active_session`; messages stay buffered and are sent once one exists.
+
+Pairing again with a code that yields a different client record (or a different server) stops any capture and
+clears the pending queue (queue entries carry the pairing's client id and are dropped if they don't match). A
+`401/403` from the server marks the pairing invalid and stops capture — pair again with a new code. State saved by
+older versions (pairing tied to one workshop) keeps working after an update, without pairing again.
 
 ## Start / Stop
 
@@ -119,8 +128,8 @@ On Zoom the message goes to whichever recipient the composer has selected — ke
 
 Platform, state (`capturing`, `no_chat_panel`, `unsupported_layout`, `not_in_meeting`, `meeting_ended`,
 `stopped`), last message seen, messages sent (+ server duplicates), buffered (queue size / 500), dropped
-(queue overflow, oversize, other-workshop entries), skipped private / ambiguous / own, last delivery result,
-server session (`active` / “no active session — buffering”), backend reachability, and — once anything was posted —
+(queue overflow, oversize, entries from an earlier pairing), skipped private / ambiguous / own, last delivery result,
+server session (`active` / “no active session — buffering”), the workshop chat is going to, backend reachability, and — once anything was posted —
 a quiet line “Answers posted: N · failed: M (last error: code)”. The same health is sent to
 the server via `POST /api/ingest/heartbeat` (at most every ~15 s while capturing) so the dashboard shows it.
 
@@ -151,7 +160,7 @@ src/
   content/engine.ts       generic engine: MutationObserver (throttled 250 ms) + 5 s rescan + 10 s health,
                           computeSourceKeys dedupe, history baseline, skip self/private/ambiguous
   content/bootstrap.ts    idempotent activation, stop + post_chat listener (posts serialised), pagehide cleanup
-  background/controller.ts  worker logic (chrome-free, unit-tested): pairing, capture lifecycle, queue,
+  background/controller.ts  worker logic (chrome-free, unit-tested): pairing (account-level), capture lifecycle, queue,
                           delivery (batches ≤ 100, backoff+jitter, 401/403/409/413 handling), heartbeat,
                           outbox loop (long-poll, post to the captured tab, result report, idempotency)
   background/outbox.ts    outbox constants, bounded posted-id history, target-frame choice
@@ -163,7 +172,7 @@ src/
   protocol.ts / messages.ts  message shapes (zod-free subset for the content bundle)
 ```
 
-The service worker keeps **no** state in globals: pairing, active capture, stats, queue, sent-key history,
+The service worker keeps **no** state in globals: pairing, current workshop, active capture, stats, queue, sent-key history,
 delivery/backoff state, backend status, outbox backoff/counters and posted outbox ids are all in
 `chrome.storage.local` (only the running outbox long-poll lives in memory; the alarm/heartbeat restart it), so termination at any point is
 harmless (the alarm resumes delivery; the server dedupes on `(sessionId, sourceKey)` too). `observedAt` is the
