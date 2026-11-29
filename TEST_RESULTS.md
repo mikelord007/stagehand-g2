@@ -18,7 +18,8 @@ Run on 2026-11-27 (overnight build); updated 2026-11-29 after removing demo mode
 | Live Zoom Web App capture | ❌ Not verified | No controlled Zoom meeting/account was available. See BLOCKERS.md |
 | Dashboard + phone UI | ✅ Verified by automated tests + real browser render | 67 hub tests (jsdom) + Edge screenshots of desktop (1366×900, incl. Calendar and Materials tabs) and phone (390×844) |
 | Even Hub SDK integration on the **official simulator** | ✅ Verified | `evenhub-simulator` 0.9.5 driven via its automation API by `scripts/simulator-e2e.mjs` (details below) |
-| Real AI (Anthropic): chat grouping, workshop detection, agenda, brief, answer drafts | ❌ Not verified live | No `ANTHROPIC_API_KEY` on this machine. Covered by tests with scripted models; live calls untested. See BLOCKERS.md |
+| Real AI (Anthropic): chat grouping, materials brief, answer drafts | ✅ Verified live 2026-11-29 (`claude-opus-5-5`) | Note added as material → brief written; three differently worded 403 messages (test chat via the ingestion API) → AI-grouped "Deploy fails with 403" blocker → ready draft "A 403 Forbidden on deploy means the Vercel CLI isn't logged in…" (2,083 tokens for the session) |
+| Real AI: workshop detection + agenda from a real calendar | ❌ Not verified live | needs the Google connection (BLOCKERS §3b) |
 | AI-unavailable fallback | ✅ Verified | tests + every simulator/browser run (status "Rules only", glasses footer "AI fallback") |
 | Physical G2 glasses / Even app on phone | ❌ Not verified | No hardware available. See BLOCKERS.md |
 | `.ehpk` packaging with the official CLI | ✅ Verified | `evenhub pack … --sdk-ver 0.0.16` → `artifacts/stagehand-0.1.0.ehpk` (168,293 bytes) |
