@@ -153,19 +153,26 @@ describe('status line', () => {
 });
 
 describe('navigation', () => {
-  it('has the same five tabs on every signed-in device, with aria-current on the active one', async () => {
+  it('has the same four tabs on every signed-in device, with aria-current on the active one, and Settings behind the header', async () => {
     const user = userEvent.setup();
     const names = () => within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole('button').map((b) => b.textContent);
     mount(liveHub(makeSnapshot(), { 'GET /api/workshops': () => ({ body: [] }) }, OWNER).hub);
-    expect(names()).toEqual(['Live', 'Questions', 'Plan', 'Calendar', 'Settings']);
+    expect(names()).toEqual(['Live', 'Questions', 'Plan', 'Calendar']);
     expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-current', 'page');
     await user.click(screen.getByRole('button', { name: 'Plan' }));
     expect(screen.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Live' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument();
+    // Settings opens from the header, replaces the tabs with a way back, and returns to the tab it came from.
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument();
     cleanup();
     mount(liveHub(makeSnapshot()).hub);
-    expect(names()).toEqual(['Live', 'Questions', 'Plan', 'Calendar', 'Settings']);
+    expect(names()).toEqual(['Live', 'Questions', 'Plan', 'Calendar']);
     // The workshop switcher is there too, whatever the device.
     expect(screen.getByRole('combobox', { name: 'Workshop' })).toBeInTheDocument();
   });

@@ -393,7 +393,7 @@ describe('workshops and devices', () => {
     expect(done).toHaveTextContent('Already paired: Chrome on laptop');
     expect(done).not.toHaveTextContent('Old Edge');
     const stepper = screen.getByRole('list', { name: 'Setup steps' });
-    expect(within(stepper).getByText('Browser extension (optional)').closest('li')).toHaveTextContent('✓');
+    expect(within(stepper).getByText('Browser extension (optional)').closest('li')).toHaveTextContent('already done');
     expect(posts(env.fetchMock.calls, '/api/pairing-codes')).toHaveLength(0); // no code wasted
     expect(within(stepper).getAllByRole('listitem').map((li) => li.querySelector('h2')?.textContent)).toEqual([
       'Sign in',

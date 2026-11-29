@@ -2,7 +2,7 @@
 //   node scripts/ui-shots.mjs <token> <workshopId> <outDir> [serverUrl] [light|dark] [phoneWidths]
 // <token> is any app token of the account (a signed-in device, or the older owner-login token).
 // Saves <outDir>/desktop-<tab>.png and phone-<tab>.png (full page), plus phone-<tab>-screen.png
-// (one phone screen, so the fixed bottom tab bar is seen where it really sits).
+// (one phone screen). Settings is not a tab: it opens from the gear in the header.
 // phoneWidths is a comma list (default 390); other widths save as phone<width>-<tab>.png, e.g. 360,390,430.
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -23,7 +23,7 @@ for (const [name, vp] of [['desktop', { width: 1366, height: 900 }], ...phones])
   await p.evaluate((c) => localStorage.setItem('stagehand.hub.config.v1', c), JSON.stringify({ serverUrl: server, token, workshopId: wid, workshopTitle: null, onboarded: true }));
   await p.goto(server + '/');
   await sleep(2000);
-  // The section tabs: a top row on desktop, a bottom tab bar on the phone (same <nav>).
+  // The section tabs: a row under the header.
   // eslint-disable-next-line no-undef -- runs in the page
   const tabs = await p.evaluate(() => [...document.querySelectorAll('nav button')].map((x) => x.firstChild?.textContent?.trim() ?? ''));
   for (const t of tabs) {
@@ -33,6 +33,11 @@ for (const [name, vp] of [['desktop', { width: 1366, height: 900 }], ...phones])
     if (name !== 'desktop') await p.screenshot({ path: join(out, `${name}-${t.toLowerCase()}-screen.png`) });
     await p.screenshot({ path: join(out, `${name}-${t.toLowerCase()}.png`), fullPage: true });
   }
+  // eslint-disable-next-line no-undef -- runs in the page
+  await p.evaluate(() => document.querySelector('header button[aria-label="Settings"]')?.click());
+  await sleep(900);
+  if (name !== 'desktop') await p.screenshot({ path: join(out, `${name}-settings-screen.png`) });
+  await p.screenshot({ path: join(out, `${name}-settings.png`), fullPage: true });
   await p.close();
 }
 await b.close();
