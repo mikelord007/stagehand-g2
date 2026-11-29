@@ -25,3 +25,10 @@ export function formatAgo(ms: number): string {
   if (m < 60) return `${m} min ago`;
   return `${Math.round(m / 60)} h ago`;
 }
+
+/** Quiet one-liner for answers posted into the meeting chat; empty until something happened. */
+export function describeOutbox(o: { posted: number; failed: number; lastError: string | null } | undefined): string {
+  if (!o || (o.posted === 0 && o.failed === 0)) return '';
+  const last = o.failed > 0 && o.lastError ? ` (last error: ${o.lastError})` : '';
+  return `Answers posted: ${o.posted} · failed: ${o.failed}${last}`;
+}

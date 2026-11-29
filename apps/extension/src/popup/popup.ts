@@ -1,7 +1,7 @@
 import type { CommandResponse, PublicState } from '../background/controller.js';
 import { MEETING_URL_PATTERNS, normalizeServerUrl, platformForUrl } from '../urls.js';
 import type { PopupCommand } from '../messages.js';
-import { describeState, formatAgo } from './format.js';
+import { describeOutbox, describeState, formatAgo } from './format.js';
 
 /** Popup UI. Talks only to the service worker; never sees the token. Uses textContent only. */
 
@@ -89,6 +89,9 @@ function render(): void {
         ? 'No active session — messages are buffered until you start one in Stagehand'
         : '—',
   );
+  const outboxLine = describeOutbox(s?.outbox);
+  setText('outbox-line', outboxLine);
+  $('outbox-line').hidden = !outboxLine;
   const b = s?.backend;
   setText(
     'h-backend',
