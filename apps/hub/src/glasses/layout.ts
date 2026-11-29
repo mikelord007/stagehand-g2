@@ -1,4 +1,4 @@
-import type { GlassesPage } from '@stagehand/shared';
+import { HOURGLASS, type GlassesPage } from '@stagehand/shared';
 
 /**
  * G2 page geometry (576×288 canvas). The wearer looks at a room through this, so the page is a
@@ -70,10 +70,16 @@ export interface ListSpec extends Box {
   itemContainer: { itemCount: number; itemWidth: number; isItemSelectBorderEn: 0 | 1; itemName: string[] };
 }
 
+export interface ImageSpec extends Box {
+  containerID: number;
+  containerName: string;
+}
+
 export interface PageSpec {
   containerTotalNum: number;
   textObject: TextSpec[];
   listObject: ListSpec[];
+  imageObject: ImageSpec[];
 }
 
 export type TextSlot = 'header' | 'body' | 'footer';
@@ -86,6 +92,14 @@ export const TEXT_SLOTS: Record<TextSlot, { id: number; name: string; box: Box; 
 };
 
 export const MENU_SLOT = { id: 4, name: 'menu' } as const;
+
+/** The hourglass before the header (an image container; its pixels are sent after the page is built). */
+export const ICON_SLOT = { id: 5, name: 'icon', box: { xPosition: 0, yPosition: 2, width: HOURGLASS.width, height: HOURGLASS.height } } as const;
+const ICON_GAP = 8;
+
+export function hasIcon(page: GlassesPage): boolean {
+  return page.icon !== null && page.icon !== undefined;
+}
 
 /** Menu box: bottom-left, as tall as its visible rows and as wide as its longest label. */
 export function menuBox(labels: string[]): Box {
@@ -122,10 +136,11 @@ export function slotText(page: GlassesPage, slot: TextSlot): string {
 export function pageToSpec(page: GlassesPage): PageSpec {
   const names = menuItems(page);
   const menu = menuBox(names);
+  const icon = hasIcon(page);
   const textObject: TextSpec[] = (Object.keys(TEXT_SLOTS) as TextSlot[]).map((slot) => {
     const d = TEXT_SLOTS[slot];
     const spec: TextSpec = {
-      ...(slot === 'footer' && names.length > 0 ? noteBox(menu) : d.box),
+      ...(slot === 'footer' && names.length > 0 ? noteBox(menu) : slot === 'header' && icon ? { ...d.box, xPosition: HOURGLASS.width + ICON_GAP, width: d.box.width - HOURGLASS.width - ICON_GAP } : d.box),
       containerID: d.id,
       containerName: d.name,
       content: clampText(slotText(page, slot)),
@@ -154,13 +169,16 @@ export function pageToSpec(page: GlassesPage): PageSpec {
       itemContainer: { itemCount: names.length, itemWidth: menu.width, isItemSelectBorderEn: 1, itemName: names },
     },
   ];
-  return { containerTotalNum: textObject.length + listObject.length, textObject, listObject };
+  const imageObject: ImageSpec[] = icon ? [{ ...ICON_SLOT.box, containerID: ICON_SLOT.id, containerName: ICON_SLOT.name }] : [];
+  return { containerTotalNum: textObject.length + listObject.length + imageObject.length, textObject, listObject, imageObject };
 }
 
 /** Returns a list of violated SDK limits (empty = valid). Used by the renderer and tests. */
 export function validateSpec(spec: PageSpec): string[] {
   const errs: string[] = [];
-  const all = [...spec.textObject, ...spec.listObject];
+  const all = [...spec.textObject, ...spec.listObject, ...spec.imageObject.map((i) => ({ ...i, isEventCapture: 0 as const }))];
+  if (spec.imageObject.length > LIMITS.maxImage) errs.push('too many image containers');
+  for (const i of spec.imageObject) if (i.width < 20 || i.width > 288 || i.height < 20 || i.height > 144) errs.push(`image size out of range: ${i.containerName}`);
   if (all.length > LIMITS.maxContainers) errs.push(`too many containers (${all.length})`);
   if (spec.textObject.length > LIMITS.maxText) errs.push('too many text containers');
   if (spec.containerTotalNum !== all.length) errs.push('containerTotalNum mismatch');

@@ -1,5 +1,7 @@
 import {
   CreateStartUpPageContainer,
+  ImageContainerProperty,
+  ImageRawDataUpdate,
   ListContainerProperty,
   ListItemContainerProperty,
   RebuildPageContainer,
@@ -9,8 +11,8 @@ import {
   type DeviceStatus,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import type { GlassesPage } from '@stagehand/shared';
-import { TEXT_SLOTS, pageToSpec, validateSpec, type PageSpec, type TextSlot } from './layout';
+import { hourglassGray8, type GlassesPage } from '@stagehand/shared';
+import { ICON_SLOT, TEXT_SLOTS, hasIcon, pageToSpec, validateSpec, type PageSpec, type TextSlot } from './layout';
 
 /** The subset of EvenAppBridge this app uses (lets tests pass a recording fake). */
 export interface BridgeLike {
@@ -18,6 +20,8 @@ export interface BridgeLike {
   rebuildPageContainer(c: RebuildPageContainer): Promise<boolean>;
   textContainerUpgrade(c: TextContainerUpgrade): Promise<boolean>;
   shutDownPageContainer(exitMode?: number): Promise<boolean>;
+  /** Pixels of an image container (Gray8 bytes). Optional so older hosts and test fakes still work. */
+  updateImageRawData?(d: ImageRawDataUpdate): Promise<unknown>;
   onEvenHubEvent(cb: (e: EvenHubEvent) => void): () => void;
   getDeviceInfo?(): Promise<DeviceInfo | null>;
   onDeviceStatusChanged?(cb: (s: DeviceStatus) => void): () => void;
@@ -52,6 +56,7 @@ function toSdk(spec: PageSpec) {
   return {
     containerTotalNum: spec.containerTotalNum,
     textObject: spec.textObject.map((t) => new TextContainerProperty({ ...t })),
+    imageObject: spec.imageObject.map((i) => new ImageContainerProperty({ ...i })),
     listObject: spec.listObject.map(
       (l) => new ListContainerProperty({ ...l, itemContainer: new ListItemContainerProperty({ ...l.itemContainer }) }),
     ),
@@ -73,6 +78,8 @@ export class SdkRenderer {
   private latest: GlassesPage | null = null;
   private queued = false;
   private lastResult: RenderResult | null = null;
+  /** Sand level currently drawn in the icon container (null = no pixels sent since the last build). */
+  private shownIcon: number | null = null;
 
   constructor(
     private readonly bridge: BridgeLike,
@@ -82,6 +89,7 @@ export class SdkRenderer {
   /** Forget what is on screen so the next render rebuilds (e.g. after foreground re-entry). */
   invalidate(): void {
     this.shown = null;
+    this.shownIcon = null;
     // The page may be gone altogether (the exit dialog closes it, and so does the simulator):
     // start again with a startup page; doRender falls back to a rebuild when one still exists.
     this.created = false;
@@ -94,7 +102,7 @@ export class SdkRenderer {
       this.chain = this.chain.then(async () => {
         this.queued = false;
         const p = this.latest!;
-        const r = await this.doRender(p);
+        const r = await this.render1(p);
         this.lastResult = r;
         if (r.op !== 'none' || !r.ok) this.onResult(r, p);
       });
@@ -116,6 +124,32 @@ export class SdkRenderer {
 
   get result(): RenderResult | null {
     return this.lastResult;
+  }
+
+  /**
+   * An image container is empty until its pixels are sent. Sent after every build and whenever the
+   * sand level changes. A failure here is not a failed page: the text beside the icon still shows.
+   */
+  private async drawIcon(page: GlassesPage, rebuilt: boolean): Promise<void> {
+    if (!hasIcon(page)) {
+      this.shownIcon = null;
+      return;
+    }
+    const level = page.icon as number;
+    if (!rebuilt && this.shownIcon === level) return;
+    if (!this.bridge.updateImageRawData) return;
+    try {
+      await this.bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: ICON_SLOT.id, containerName: ICON_SLOT.name, imageData: hourglassGray8(level) }));
+      this.shownIcon = level;
+    } catch {
+      this.shownIcon = null;
+    }
+  }
+
+  private async render1(page: GlassesPage): Promise<RenderResult> {
+    const r = await this.doRender(page);
+    if (r.ok) await this.drawIcon(page, r.layoutChanged);
+    return r;
   }
 
   private async doRender(page: GlassesPage): Promise<RenderResult> {

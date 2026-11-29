@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { HOURGLASS, hourglassBitmap } from '@stagehand/shared';
 import type { GlassesController } from '../glasses/controller';
 import type { GlassesInput } from '../glasses/input';
 import { useHubState } from '../store/context';
@@ -9,17 +10,29 @@ function useController(c: GlassesController) {
   return useSyncExternalStore(c.ui.subscribe, c.ui.get, c.ui.get);
 }
 
+/** The same pixels the glasses get, as an SVG of lit squares. */
+function Hourglass({ level }: { level: number }) {
+  const px = hourglassBitmap(level);
+  return (
+    <svg className="g2-icon" viewBox={`0 0 ${HOURGLASS.width} ${HOURGLASS.height}`} shapeRendering="crispEdges" aria-hidden="true">
+      {px.map((on, i) => (on ? <rect key={i} x={i % HOURGLASS.width} y={Math.floor(i / HOURGLASS.width)} width="1" height="1" fill="currentColor" /> : null))}
+    </svg>
+  );
+}
+
 /** 576×288 monochrome rendering of exactly the text that would be sent to the glasses. */
 export function GlassesScreen({ controller }: { controller: GlassesController }) {
   const ui = useController(controller);
   const page = ui.page;
   // The device shows two rows and scrolls the rest: show the two that hold the selection.
   const menu = page?.menu ?? [];
+  const icon = page?.icon ?? null;
   const first = Math.max(0, Math.min(ui.selection - 1, menu.length - 2));
   return (
     <div className="g2" role="img" aria-label={page ? `Glasses display: ${page.header}. ${page.body}` : 'Glasses display: empty'}>
       <div className="g2-canvas">
-        <pre className="g2-hdr">{page?.header ?? ''}</pre>
+        {icon !== null ? <Hourglass level={icon} /> : null}
+        <pre className={`g2-hdr ${icon !== null ? 'has-icon' : ''}`}>{page?.header ?? ''}</pre>
         <pre className="g2-body">{page?.body ?? ''}</pre>
         <div className="g2-bottom">
           <ul className="g2-menu">

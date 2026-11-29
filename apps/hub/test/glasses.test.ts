@@ -89,7 +89,8 @@ describe('layout', () => {
   it('keeps the page minimal: a small action at the bottom-left, nothing drawn for "fine"', () => {
     const page = buildGlassesPage(runningSnapshot(), { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0);
     // One line saying how much time is left, nothing else: no agenda, no section, no cue.
-    expect(page.header).toMatch(/min left$/);
+    expect(page.header).toMatch(/^[0-9]+ min$/); // the hourglass before it says "left"
+    expect(page.icon).toBeGreaterThan(0);
     expect(page.body).toBe('');
     expect(page.menu).toEqual([]);
     const spec = pageToSpec({ ...page, menu: [{ label: 'Acknowledge', action: 'ack_alert' }], footer: '' });
@@ -116,7 +117,7 @@ describe('layout', () => {
     // No list, no dot, no outline: the header line takes the taps so double-tap still works.
     expect(spec.listObject).toEqual([]);
     expect(spec.textObject.find((t) => t.containerName === 'hdr')!.isEventCapture).toBe(1);
-    expect(spec.containerTotalNum).toBe(3);
+    expect(spec.containerTotalNum).toBe(4); // three lines of text and the hourglass;
   });
 
   it('a reminder appears under the time when it is due, for 20 seconds, and never while paused', () => {
@@ -143,11 +144,11 @@ describe('layout', () => {
 });
 
 describe('SDK glasses renderer', () => {
-  it('first render uses createStartUpPageContainer with a valid 4-container page', async () => {
+  it('first render uses createStartUpPageContainer with a valid page (three texts, the menu and the hourglass)', async () => {
     const { bridge } = await setup(makeSnapshot());
     expect(bridge.methods()).toEqual(['createStartUpPageContainer']);
     const spec = specOf(bridge.calls[0]!);
-    expect(spec.containerTotalNum).toBe(4);
+    expect(spec.containerTotalNum).toBe(5);
     expect(validateSpec(spec)).toEqual([]);
     expect(spec.listObject[0]).toMatchObject({ containerID: 4, containerName: 'menu', isEventCapture: 1 });
     expect(spec.textObject.map((t) => t.containerName)).toEqual(['hdr', 'body', 'foot']);
@@ -469,5 +470,31 @@ describe('preview mode', () => {
     const fake = {} as never;
     expect(await detectBridge(60, () => Promise.resolve(fake), () => false)).toBeNull();
     expect(await detectBridge(60, () => Promise.resolve(fake), () => true)).toBe(fake);
+  });
+});
+
+describe('hourglass', () => {
+  it('sand level follows the time left and the icon is a legal image container', async () => {
+    const { hourglassLevel, hourglassGray8, HOURGLASS } = await import('@stagehand/shared');
+    expect(hourglassLevel(3600_000, 3600_000)).toBe(8);
+    expect(hourglassLevel(1800_000, 3600_000)).toBe(4);
+    expect(hourglassLevel(1, 3600_000)).toBe(1);
+    expect(hourglassLevel(-5, 3600_000)).toBe(0);
+    const full = hourglassGray8(8);
+    const empty = hourglassGray8(0);
+    expect(full).toHaveLength(HOURGLASS.width * HOURGLASS.height);
+    expect(new Set(full)).toEqual(new Set([0, 255])); // on or off only, no anti-aliasing
+    // Same amount of sand whichever bulb holds it, give or take the falling grain.
+    const lit = (a: number[]) => a.filter((v) => v).length;
+    expect(Math.abs(lit(full) - lit(empty))).toBeLessThan(40);
+    const page = buildGlassesPage(runningSnapshot(), { page: 'home', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0);
+    const spec = pageToSpec(page);
+    expect(validateSpec(spec)).toEqual([]);
+    expect(spec.imageObject).toHaveLength(1);
+    const hdr = spec.textObject.find((t) => t.containerName === 'hdr')!;
+    expect(hdr.xPosition).toBeGreaterThanOrEqual(spec.imageObject[0]!.width); // the number sits beside the icon
+    // Alert pages have no icon: the headline starts at the edge.
+    const alertPage = buildGlassesPage(runningSnapshot({ alerts: [makeAlert()], focusAlertId: 'a1' }), { page: 'alert', questionIndex: 0 }, { online: true, offlineForMs: 0 }, T0);
+    expect(pageToSpec(alertPage).imageObject).toEqual([]);
   });
 });

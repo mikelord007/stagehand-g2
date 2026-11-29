@@ -1,6 +1,7 @@
 import type { Snapshot } from './api.js';
 import { REMINDER_SHOW_SEC, type Alert, type AnswerDraftStatus, type SavedQuestion } from './schemas.js';
 import { computeTimer, formatDuration, formatMinutes } from './timer.js';
+import { hourglassLevel } from './hourglass.js';
 import { truncate } from './text.js';
 
 /**
@@ -51,6 +52,11 @@ export interface GlassesPage {
   body: string;
   footer: string;
   menu: GlassesMenuItem[];
+  /**
+   * Sand level (0..8) of the hourglass drawn before the header, or null/absent for no icon.
+   * The icon says "time left", so the header beside it is just the number.
+   */
+  icon?: number | null;
 }
 
 export interface GlassesViewState {
@@ -226,7 +232,9 @@ export function buildGlassesPage(
 
   // Home: one line that says how much time is left, and an action only when there is one.
   const t = computeTimer(s.session.timer, [], s.workshop.totalDurationSec, serverNow);
-  const left = `${formatMinutes(t.totalRemainingMs).replace('+', '')} ${t.workshopOvertime ? 'over' : 'left'}`;
+  // The hourglass stands for "left"; only running over needs a word.
+  const left = `${formatMinutes(t.totalRemainingMs).replace('+', '')}${t.workshopOvertime ? ' over' : ''}`;
+  const icon = t.status === 'ended' ? null : t.status === 'ready' ? 8 : hourglassLevel(t.totalRemainingMs, t.deadlineMs);
   const header =
     t.status === 'ready' ? `Ready · ${formatMinutes(t.deadlineMs)}` : t.status === 'ended' ? 'Ended' : t.status === 'paused' ? `Paused · ${left}` : left;
   const menu: GlassesMenuItem[] = [];
@@ -236,8 +244,9 @@ export function buildGlassesPage(
   if (t.status === 'paused') menu.push({ label: 'Resume', action: 'resume' });
   return {
     kind: 'home',
-    layoutKey: `home:${menu.map((m) => m.label).join('|')}`,
+    layoutKey: `home:${icon === null ? 'plain' : 'icon'}:${menu.map((m) => m.label).join('|')}`,
     header,
+    icon,
     // The one thing that may sit under the time: a reminder the teacher wrote for this moment.
     body: reminder ? truncate(reminder, LINE) : '',
     // Only problems are worth a word: nothing is shown while the chat link and the server are fine.

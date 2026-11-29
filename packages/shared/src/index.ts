@@ -6,4 +6,5 @@ export * from './dedupe.js';
 export * from './clock.js';
 export * from './ids.js';
 export * from './glasses.js';
+export * from './hourglass.js';
 export * from './calendar.js';
