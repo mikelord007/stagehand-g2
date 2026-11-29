@@ -87,7 +87,7 @@ describe('calendar tab', () => {
     const env = liveHub(makeSnapshot());
     mount(env.hub);
     expect(screen.queryByRole('button', { name: 'Calendar' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Materials' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plan' })).toBeInTheDocument();
   });
 
   it('shows server setup steps with the redirect URI when Google is not configured', async () => {
@@ -233,16 +233,18 @@ describe('materials', () => {
     const env = liveHub(makeSnapshot({ context: { status: 'ready', sourceCount: 2, updatedAt: T0 } }), { 'GET /api/workshops/w1/context': () => ({ body: makeContext() }) });
     mount(env.hub);
     expect(screen.getByTestId('status-materials')).toHaveTextContent('2 sources');
-    await user.click(screen.getByRole('button', { name: 'Materials' }));
+    await user.click(screen.getByRole('button', { name: 'Plan' }));
+    expect(screen.getByRole('heading', { name: 'Agenda' })).toBeInTheDocument(); // agenda first, materials below
+    expect(screen.getByRole('heading', { name: 'Materials' })).toBeInTheDocument();
     const items = await screen.findAllByTestId('source');
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent('Google Slides · from the calendar event');
+    expect(items[0]).toHaveTextContent('Google Slides, from the calendar event');
     expect(within(items[0]!).getByRole('link', { name: 'Deploy slides' })).toHaveAttribute('href', 'https://docs.google.com/presentation/d/abc');
     expect(items[1]).toHaveTextContent('added by you');
     expect(items[1]).toHaveTextContent('Failed: HTTP 403');
     expect(screen.getByText(/drafted only from these materials/)).toBeInTheDocument();
     expect(screen.getByText("Claude's brief of these materials")).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Sources' })).queryByRole('button', { name: /Remove/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add link' })).toBeNull();
   });
 
@@ -259,7 +261,7 @@ describe('materials', () => {
     );
     mount(env.hub);
     expect(screen.getByTestId('status-materials')).toHaveTextContent('None');
-    await user.click(screen.getByRole('button', { name: 'Materials' }));
+    await user.click(screen.getByRole('button', { name: 'Plan' }));
     expect(await screen.findByText('No materials yet', { selector: '.empty-title' })).toBeInTheDocument();
     const link = screen.getByLabelText('Link address');
     await user.type(link, 'not a url');
@@ -302,10 +304,13 @@ describe('answer drafts on alerts', () => {
     const env = liveHub(withAnswer(makeAnswer()));
     mount(env.hub);
     const card = screen.getByTestId('alert-card');
-    const box = within(card).getByLabelText('Suggested answer for the meeting chat');
+    const box = within(card).getByLabelText('Suggested answer');
     expect(box).toHaveValue(makeAnswer().text);
     expect(within(card).getByText(`${makeAnswer().text!.length}/500`)).toBeInTheDocument();
-    expect(within(card).getByText('From: Deploy slides')).toBeInTheDocument();
+    expect(within(within(card).getByTestId('alert-details')).getByText('From: Deploy slides')).toBeInTheDocument();
+    expect(within(card).getByText('Nothing is posted until you press Post to chat.')).toBeVisible();
+    // While a draft waits, Post to chat is the one primary action; Acknowledge returns once it is posted or skipped.
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Post to chat', 'Save question', 'Skip answer', 'Dismiss']);
     expect(actions(env.fetchMock.calls)).toHaveLength(0); // never auto-approved
     await user.click(within(card).getByRole('button', { name: 'Post to chat' }));
     await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(1));
@@ -318,7 +323,7 @@ describe('answer drafts on alerts', () => {
     const user = userEvent.setup();
     const env = liveHub(withAnswer(makeAnswer()));
     mount(env.hub);
-    const box = screen.getByLabelText('Suggested answer for the meeting chat');
+    const box = screen.getByLabelText('Suggested answer');
     await user.clear(box);
     await user.type(box, 'Use npm run deploy, see slide 4.');
     expect(screen.getByText('32/500')).toBeInTheDocument();
@@ -330,7 +335,7 @@ describe('answer drafts on alerts', () => {
     const user = userEvent.setup();
     const env = liveHub(withAnswer(makeAnswer()));
     mount(env.hub);
-    await user.click(within(screen.getByTestId('answer')).getByRole('button', { name: 'Skip' }));
+    await user.click(within(screen.getByTestId('answer')).getByRole('button', { name: 'Skip answer' }));
     await waitFor(() => expect(actions(env.fetchMock.calls)[0]).toMatchObject({ type: 'skip_answer', alertId: 'a1' }));
   });
 
@@ -363,6 +368,7 @@ describe('answer drafts on alerts', () => {
     cleanup();
     mount(liveHub(withAnswer(makeAnswer({ status: 'posted' }))).hub);
     expect(screen.getByTestId('answer')).toHaveTextContent('Posted in meeting chat');
+    expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeInTheDocument();
     cleanup();
     mount(liveHub(withAnswer(makeAnswer({ status: 'no_answer', text: null, reason: 'Not covered by the slides' }))).hub);
     expect(screen.getByTestId('answer')).toHaveTextContent('No answer in your materials: Not covered by the slides');
@@ -376,7 +382,7 @@ describe('answer drafts on alerts', () => {
 });
 
 describe('settings', () => {
-  it('saves the draftAnswers switch and discloses what is sent to Anthropic', async () => {
+  it('saves the draftAnswers switch by itself and discloses what is sent to Anthropic', async () => {
     const user = userEvent.setup();
     let patched: unknown = null;
     const s = makeSnapshot();
@@ -389,11 +395,15 @@ describe('settings', () => {
     });
     mount(env.hub);
     await user.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.getByText(/calendar event details, the Drive files linked or attached to them and the web pages you link/)).toBeInTheDocument();
-    const sw = screen.getByRole('checkbox', { name: /Draft answers/ });
+    await user.click(screen.getByText('What is sent to the AI?'));
+    expect(screen.getByText(/calendar event details, the Drive files linked or attached to them and the web pages you link/)).toBeVisible();
+    const sw = screen.getByRole('switch', { name: /Draft answers/ });
     expect(sw).toBeChecked();
     await user.click(sw);
-    await user.click(screen.getByRole('button', { name: 'Save settings' }));
-    await waitFor(() => expect(patched).toMatchObject({ settings: { draftAnswers: false } }));
+    // Autosave: there is no Save button to press.
+    expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
+    await waitFor(() => expect(patched).toMatchObject({ settings: { draftAnswers: false }, expectedRevision: 3 }), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByTestId('save-state')).toHaveTextContent('Saved'));
+    expect(sw).not.toBeChecked();
   });
 });

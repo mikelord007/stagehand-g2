@@ -203,29 +203,37 @@ describe('owner dashboard', () => {
 
   it('shows which workshop devices follow, and notes when another workshop is running live', async () => {
     const live = otherWorkshop();
+    let active = { workshopId: 'w2', workshopTitle: 'Afternoon cohort' };
     const env = makeHub({
       config: OWNER,
       routes: {
-        'GET /api/active-workshop': () => ({ body: { workshopId: 'w2', workshopTitle: 'Afternoon cohort' } }),
+        'GET /api/active-workshop': () => ({ body: active }),
         'GET /api/workshops/w2': () => ({ body: { ...summaryOf(live), currentSession: { ...live.session, status: 'running' } } }),
         'GET /api/workshops/w1': () => ({ body: summaryOf(makeSnapshot()) }),
         'GET /api/sessions/sess1/snapshot': () => ({ body: makeSnapshot() }),
+        'GET /api/clients': () => ({ body: [] }),
       },
     });
+    const user = userEvent.setup();
     env.hub.store.set({ live: 'open' });
     env.hub.applySnapshot(makeSnapshot());
     await env.hub.loadActiveWorkshop();
     mount(env.hub);
+    // On Live the line appears only while the devices are somewhere else.
     const line = screen.getByTestId('follow-line');
     expect(line).toHaveTextContent('Your extension and phone follow: Afternoon cohort');
     expect(line).toHaveTextContent(/running live/);
 
-    env.hub.store.set({ activeWorkshop: { workshopId: 'w1', workshopTitle: 'Intro to Web Deploys', otherIsLive: null } });
-    await waitFor(() => expect(screen.getByTestId('follow-line')).toHaveTextContent('Your extension and phone follow: Intro to Web Deploys'));
+    active = { workshopId: 'w1', workshopTitle: 'Intro to Web Deploys' };
+    env.hub.store.set({ activeWorkshop: { ...active, otherIsLive: null } });
+    await waitFor(() => expect(screen.queryByTestId('follow-line')).not.toBeInTheDocument());
+    // Settings → Devices always says which workshop they follow.
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByTestId('follow-line')).toHaveTextContent('Your extension and phone follow: Intro to Web Deploys');
     expect(screen.getByTestId('follow-line')).not.toHaveTextContent(/running live/);
   });
 
-  it('Pairing uses the account endpoints and lists devices with kind, label, last seen and revoke', async () => {
+  it('Settings → Devices uses the account endpoints and lists devices with kind, label, last seen and revoke', async () => {
     const user = userEvent.setup();
     let clients = [makeClient(), makeClient({ id: 'cl2', kind: 'plugin', label: 'Even G2 phone', lastSeenAt: null })];
     const env = makeHub({
@@ -243,9 +251,11 @@ describe('owner dashboard', () => {
     env.hub.applySnapshot(makeSnapshot());
     env.hub.store.set({ activeWorkshop: { workshopId: 'w1', workshopTitle: 'Intro to Web Deploys', otherIsLive: null } });
     mount(env.hub);
-    await user.click(screen.getByRole('button', { name: 'Pairing' }));
-    expect(screen.getByText('Pair once — devices follow whichever workshop you start.')).toBeInTheDocument();
-    const table = await screen.findByRole('table');
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('heading', { name: 'Devices' })).toBeInTheDocument();
+    expect(screen.getByText('Pair once. Devices follow whichever workshop you start.')).toBeInTheDocument();
+    const table = await screen.findByRole('list', { name: 'Paired devices' });
+    expect(within(table).getByText(/Last seen never/)).toBeInTheDocument();
     expect(within(table).getByText('Chrome on laptop')).toBeInTheDocument();
     expect(within(table).getByText('Chat-capture extension')).toBeInTheDocument();
     expect(within(table).getByText('Even G2 phone')).toBeInTheDocument();
@@ -255,10 +265,10 @@ describe('owner dashboard', () => {
     expect(await screen.findByText('WXYZ-2345')).toBeInTheDocument();
     expect(posts(env.fetchMock.calls, '/api/pairing-codes').map((c) => c.body)).toEqual([{ kind: 'plugin' }]);
 
-    const row = within(table).getByText('Even G2 phone').closest('tr')!;
+    const row = within(table).getByText('Even G2 phone').closest('li')!;
     await user.click(within(row).getByRole('button', { name: 'Revoke' }));
     await user.click(await screen.findByRole('button', { name: 'Revoke Even G2 phone' }));
-    await waitFor(() => expect(within(screen.getByRole('table')).getByText(/^Revoked/)).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Paired devices' })).getByText(/^Revoked/)).toBeInTheDocument());
     expect(env.fetchMock.calls.some((c) => /\/api\/workshops\/[^/]+\/(pairing-codes|clients)/.test(c.url))).toBe(false);
   });
 

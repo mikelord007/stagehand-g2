@@ -98,18 +98,17 @@ describe('onboarding', () => {
     const url = screen.getByLabelText('Stagehand server address');
     await user.clear(url);
     await user.type(url, 'ftp://nope');
-    await user.click(screen.getByRole('button', { name: 'Check connection' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(await screen.findByText(/Enter a server address like/)).toBeInTheDocument();
 
     await user.clear(url);
     await user.type(url, '192.168.1.20:8787/');
-    await user.click(screen.getByRole('button', { name: 'Check connection' }));
-    expect(await screen.findByText(/Connected to Stagehand 0.1.0/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    // A successful check moves on by itself: one action per step.
+    const code = await screen.findByLabelText('Owner login code');
     expect(fetchMock.calls[0]!.url).toBe('http://192.168.1.20:8787/api/health');
     expect(hub.state.config.serverUrl).toBe('http://192.168.1.20:8787');
-
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-    const code = screen.getByLabelText('Owner login code');
+    expect(screen.getByText('http://192.168.1.20:8787')).toBeInTheDocument();
     await user.type(code, 'WRONG-CODE');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText(/not authorised|not valid/i)).toBeInTheDocument();
@@ -128,7 +127,7 @@ describe('onboarding', () => {
     });
     mount(hub);
     await user.type(screen.getByLabelText('Stagehand server address'), 'http://10.0.0.5:8787');
-    await user.click(screen.getByRole('button', { name: 'Check connection' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Cannot reach the server at http:\/\/10.0.0.5:8787/);
   });
 
@@ -145,9 +144,8 @@ describe('onboarding', () => {
     });
     hub.store.set({ bridgeMode: 'sdk' });
     mount(hub);
-    await user.click(screen.getByRole('button', { name: 'Check connection' }));
-    await user.click(await screen.findByRole('button', { name: 'Continue' }));
-    expect(screen.getByRole('radio', { name: /Pair this phone/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByRole('radio', { name: /Pair this phone/ })).toBeChecked();
     await user.type(screen.getByLabelText('Plugin pairing code'), 'abc');
     await user.click(screen.getByRole('button', { name: 'Pair phone' }));
     expect(await screen.findByText('Codes are at least 6 characters.')).toBeInTheDocument();
@@ -189,13 +187,15 @@ describe('live view', () => {
     const env = liveHub(running());
     mount(env.hub);
     await user.click(screen.getByRole('button', { name: 'Pause' }));
-    const sectionGroup = screen.getByRole('group', { name: 'Extend this section only' });
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const sectionGroup = screen.getByRole('group', { name: 'Add time to this section' });
     await user.click(within(sectionGroup).getByRole('button', { name: '+5 min' }));
-    const workshopGroup = screen.getByRole('group', { name: 'Extend the whole workshop' });
+    const workshopGroup = screen.getByRole('group', { name: 'Add time to the workshop' });
     await user.click(within(workshopGroup).getByRole('button', { name: '+10 min' }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: 'Previous' }));
-    await user.click(screen.getByRole('button', { name: 'End…' }));
+    await user.click(screen.getByRole('button', { name: 'Next section' }));
+    await user.click(screen.getByRole('button', { name: 'Previous section' }));
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('button', { name: 'End workshop' }));
     expect(actions(env.fetchMock.calls).map((a) => a.type)).not.toContain('end'); // needs confirmation
     await user.click(screen.getByRole('button', { name: 'End workshop now' }));
     await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(6));
@@ -205,6 +205,41 @@ describe('live view', () => {
     expect(sent[2]).toMatchObject({ seconds: 600 });
     expect(new Set(sent.map((a) => a.clientActionId)).size).toBe(6);
     expect(env.fetchMock.calls.find((c) => c.url.endsWith('/actions'))!.headers.Authorization).toBe('Bearer tok_plugin_0123456789');
+  });
+
+  it('keeps one primary control and Next section on the page; everything else is in More', async () => {
+    const user = userEvent.setup();
+    const env = liveHub(running());
+    mount(env.hub);
+    const controls = screen.getByRole('region', { name: 'Session controls' });
+    expect(within(controls).getAllByRole('button').map((b) => b.textContent)).toEqual(['Pause', 'Next section', 'More']);
+    const more = within(controls).getByRole('button', { name: 'More' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: 'More session controls' })).toBeNull();
+
+    await user.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    const menu = screen.getByRole('group', { name: 'More session controls' });
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['+1 min', '+5 min', '+5 min', '+10 min', 'Previous section', 'End workshop']);
+    expect(within(menu).getByText('Adding time to a section does not move the workshop end.')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('group', { name: 'Add time to this section' })).getByRole('button', { name: '+1 min' }));
+    await user.click(within(screen.getByRole('group', { name: 'Add time to the workshop' })).getByRole('button', { name: '+5 min' }));
+    await waitFor(() => expect(actions(env.fetchMock.calls)).toHaveLength(2));
+    expect(actions(env.fetchMock.calls)).toMatchObject([
+      { type: 'extend_section', seconds: 60 },
+      { type: 'extend_workshop', seconds: 300 },
+    ]);
+    // Adding time keeps the menu open (it is often pressed twice); Escape closes it.
+    expect(screen.getByRole('group', { name: 'More session controls' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'More session controls' })).toBeNull();
+  });
+
+  it('an ended run offers only Start a new run', () => {
+    const env = liveHub(makeSnapshot({}, { status: 'ended', timer: { ...running().session.timer, endedAt: Date.now() } }));
+    mount(env.hub);
+    const controls = screen.getByRole('region', { name: 'Session controls' });
+    expect(within(controls).getAllByRole('button').map((b) => b.textContent)).toEqual(['Start a new run']);
   });
 
   it('starts a ready workshop', async () => {
@@ -233,13 +268,51 @@ describe('live view', () => {
     expect(container.querySelector('img')).toBeNull();
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
     expect(within(card).getByText('Says it works now')).toBeInTheDocument();
-    expect(within(card).getByText('Rules (AI fallback)')).toBeInTheDocument();
+    // AI fallback stays visible on the card itself, not only inside Details.
+    expect(within(card).getByTestId('fallback-tag')).toHaveTextContent('Rules (AI fallback)');
+    expect(within(card).getByTestId('fallback-tag')).toBeVisible();
     expect(within(card).getByText('3 people')).toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: 'Acknowledge' }));
     await waitFor(() => expect(actions(env.fetchMock.calls)[0]).toMatchObject({ type: 'ack_alert', alertId: 'a1' }));
   });
 
-  it('lists ordinary chat questions separately with a Save button', async () => {
+  it('keeps provenance in a Details disclosure and shows the latest two messages until asked for all', async () => {
+    const user = userEvent.setup();
+    const evidence = ['first', 'second', 'third'].map((text, i) => ({ id: `e${i}`, authorName: `P${i}`, text: `${text} report`, observedAt: T0 + i * 1000, isRecovery: false }));
+    const alert = makeAlert({ classifiedBy: 'ai', evidence, identityNote: 'Counted by display name — names are not verified identities.', recoveredAuthorCount: 1 });
+    const env = liveHub(running({ alerts: [alert], focusAlertId: 'a1', status: { ...makeSnapshot().status, capture: liveCapture } }));
+    mount(env.hub);
+    const card = screen.getByTestId('alert-card');
+    expect(within(card).queryByTestId('fallback-tag')).toBeNull(); // grouped by AI: no tag
+    expect(within(card).getByRole('heading', { name: 'Audio issue' })).toBeInTheDocument();
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Show all 3', 'Acknowledge', 'Dismiss']);
+
+    expect(within(card).queryByText('first report')).toBeNull();
+    expect(within(card).getByText('second report')).toBeInTheDocument();
+    expect(within(card).getByText('third report')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Show all 3' }));
+    expect(within(card).getByText('first report')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
+
+    const details = within(card).getByTestId('alert-details');
+    expect(details).not.toHaveAttribute('open');
+    await user.click(within(details).getByText('Details'));
+    expect(details).toHaveAttribute('open');
+    expect(within(details).getByText('Grouped by AI')).toBeVisible();
+    expect(within(details).getByText(/^First seen /)).toBeVisible();
+    expect(within(details).getByText('1 now say it works')).toBeVisible();
+    expect(within(details).getByText('Counted by display name — names are not verified identities.')).toBeVisible();
+  });
+
+  it('a fallback-grouped alert says so in Details as well as on its tag', async () => {
+    const env = liveHub(running({ alerts: [makeAlert({ classifiedBy: 'fallback' })], focusAlertId: 'a1' }));
+    mount(env.hub);
+    const card = screen.getByTestId('alert-card');
+    expect(within(card).getByTestId('fallback-tag')).toHaveTextContent('Rules (AI fallback)');
+    expect(within(within(card).getByTestId('alert-details')).getByText('Grouped by Rules (AI fallback)')).toBeInTheDocument();
+  });
+
+  it('lists ordinary chat questions separately with a Save question button', async () => {
     const user = userEvent.setup();
     const q = makeAlert({ id: 'qa', category: 'question', title: 'Question', evidence: [{ id: 'm', authorName: 'Cy', text: 'Is the repo public?', observedAt: T0, isRecovery: false }] });
     const env = liveHub(running({ alerts: [q], focusAlertId: null, status: { ...makeSnapshot().status, capture: liveCapture } }));
@@ -247,7 +320,7 @@ describe('live view', () => {
     expect(screen.getByText('Chat is quiet')).toBeInTheDocument();
     const item = screen.getByTestId('chat-question');
     expect(item).toHaveTextContent('Is the repo public?');
-    await user.click(within(item).getByRole('button', { name: 'Save' }));
+    await user.click(within(item).getByRole('button', { name: 'Save question' }));
     await waitFor(() => expect(actions(env.fetchMock.calls)[0]).toMatchObject({ type: 'save_question', alertId: 'qa', text: null }));
   });
 
@@ -257,7 +330,7 @@ describe('live view', () => {
     expect(screen.getByText('Chat is quiet')).toBeInTheDocument();
     expect(screen.queryByTestId('offline-banner')).toBeNull();
     env.hub.store.set({ live: 'reconnecting', offlineSince: Date.now(), nextRetryAt: Date.now() + 4000 });
-    expect(await screen.findByTestId('offline-banner')).toHaveTextContent('OFFLINE — reconnecting');
+    expect(await screen.findByTestId('offline-banner')).toHaveTextContent('Offline, reconnecting');
     expect(screen.getByText('No live updates')).toBeInTheDocument();
     expect(screen.queryByText('Chat is quiet')).toBeNull();
     expect(screen.getByTestId('status-backend')).toHaveTextContent('Offline');
@@ -267,8 +340,14 @@ describe('live view', () => {
     const user = userEvent.setup();
     const env = liveHub(makeSnapshot());
     mount(env.hub, true);
-    expect(screen.getByTestId('preview-label')).toHaveTextContent('Browser preview — not the Even SDK / not real glasses rendering');
-    await user.click(screen.getByRole('button', { name: 'Tap' }));
+    // Never presented as the real thing: the label is always visible, the simulator buttons are tucked away.
+    expect(screen.getByTestId('preview-label')).toHaveTextContent('Browser preview, not real glasses');
+    expect(screen.getByTestId('preview-label')).toBeVisible();
+    const tryIt = screen.getByText('Try the controls').closest('details')!;
+    expect(tryIt).not.toHaveAttribute('open');
+    await user.click(screen.getByText('Try the controls'));
+    expect(within(tryIt).getAllByRole('button').map((b) => b.textContent)).toEqual(['Scroll up', 'Scroll down', 'Tap', 'Double-tap']);
+    await user.click(within(tryIt).getByRole('button', { name: 'Tap' }));
     await waitFor(() => expect(actions(env.fetchMock.calls)[0]).toMatchObject({ type: 'start' }));
   });
 
@@ -320,7 +399,7 @@ describe('agenda editor', () => {
       },
     });
     mount(env.hub);
-    await user.click(screen.getByRole('button', { name: 'Agenda' }));
+    await user.click(screen.getByRole('button', { name: 'Plan' }));
     const cue = screen.getAllByLabelText('Teaching cue (optional)')[1]!;
     await user.type(cue, 'Show the deploy log');
     await user.click(screen.getByRole('button', { name: 'Save agenda' }));
@@ -333,7 +412,7 @@ describe('agenda editor', () => {
     const user = userEvent.setup();
     const env = liveHub(makeSnapshot());
     mount(env.hub);
-    await user.click(screen.getByRole('button', { name: 'Agenda' }));
+    await user.click(screen.getByRole('button', { name: 'Plan' }));
     const cue = screen.getAllByLabelText('Teaching cue (optional)')[0]!;
     await user.clear(cue);
     await user.type(cue, 'x'.repeat(81));
